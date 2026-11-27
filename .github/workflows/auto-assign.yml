@@ -1,19 +1,32 @@
+# Assigns every new issue and pull request to the maintainer.
 name: Auto Assign
+
 on:
   issues:
     types: [opened]
   pull_request:
     types: [opened]
+
+permissions:
+  contents: read
+
 jobs:
-  run:
+  assign:
     runs-on: ubuntu-latest
     permissions:
       issues: write
       pull-requests: write
     steps:
-    - name: 'Auto-assign issue'
-      uses: pozil/auto-assign-issue@v1
-      with:
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-          assignees: numb-netizen
-          numOfAssignee: 1
+      - name: Assign to the maintainer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AUTHOR: ${{ github.event.pull_request.user.login || github.event.issue.user.login }}
+          NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+        run: |
+          # Nothing to do when the maintainer opens it themselves (including PRs
+          # from a branch in this same repo): that is a no-op, not a failure.
+          if [ "$AUTHOR" = "numb-netizen" ]; then
+            echo "Opened by the maintainer — nothing to assign."
+            exit 0
+          fi
+          gh issue edit "$NUMBER" --repo "$GITHUB_REPOSITORY" --add-assignee numb-netizen
