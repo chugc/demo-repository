@@ -15,6 +15,5 @@ Thumbs.db
 coverage/
 *.png.tmp
 
-# native packaging output
+# native packaging output (icons are tracked on purpose: PKGBUILD/Flatpak use them)
 release/
-build/icons/

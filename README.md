@@ -60,6 +60,45 @@ npm run electron        # run the native window straight from source
 - **Settings → Desktop** — switch between the GNOME/COSMIC shell and the Windows 11 shell,
   workspace count, dock position, lock screen, and native runtime info when installed.
 
+## Make it public, then let GitHub do the building
+
+You do **not** need to publish anything from a laptop — every workflow is already in the repo.
+The short version:
+
+1. **Make the repository public** — *Settings → General → Danger Zone → Change visibility → Make
+   public*. (Private repos burn Actions minutes from your monthly quota; public repos are free.)
+2. **Enable Pages** — *Settings → Pages → Build and deployment → Source: **GitHub Actions***.
+   Without this the "Deploy to GitHub Pages" workflow fails with
+   `Failed to create deployment (status: 404)`, which is exactly what happened on the last merge.
+3. **Give the workflows write access** — *Settings → Actions → General → Workflow permissions →
+   **Read and write permissions***. Needed so a release can upload its packages.
+4. **Push a tag** (or run the workflow by hand from the Actions tab):
+
+   ```bash
+   git tag v1.0.0
+   git push origin v1.0.0
+   ```
+
+   → the **Release packages** workflow builds the `.deb`, `.rpm`, `.AppImage`, `.tar.gz` and the
+   offline `arena-os.html`, then attaches all of them to a GitHub Release.
+   → the **Deploy to GitHub Pages** workflow publishes the playable demo at
+   `https://<your-user>.github.io/<repo>/`.
+
+| Workflow | Runs on | Produces |
+| --- | --- | --- |
+| `checks.yml` | every push / PR | engine unit tests, headless desktop boot test, single-file build, icon generation |
+| `pages.yml` | push to `main` | the playable web demo on GitHub Pages |
+| `release.yml` | tag `v*` or manual | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, `arena-os.html` on a Release |
+
+Notes that save time:
+
+- The **AppImage** needs no root and works on every distro, so it is the one to share in an issue
+  or a README download button.
+- **Arch** users build from `distro/arch/PKGBUILD`; publishing to the AUR is a separate repo
+  (`arena-os` on aur.archlinux.org) and is not automated here.
+- On a private repo the Linux build may be skipped by your org's Actions policy; public is simpler.
+- Everything is reproducible locally: `npm run dist` → `release/`.
+
 ## What is actually implemented
 
 The downloads are simulated (no bytes leave your machine), but the *engine* is real:

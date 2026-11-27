@@ -132,5 +132,25 @@
       "license": "LICENSE",
       "synopsis": "GNOME-style desktop environment with an IDM-inspired download manager"
     }
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/chugc/demo-repository.git"
+  },
+  "bugs": {
+    "url": "https://github.com/chugc/demo-repository/issues"
+  },
+  "keywords": [
+    "linux",
+    "desktop-environment",
+    "gnome",
+    "download-manager",
+    "idm",
+    "electron",
+    "react",
+    "appimage",
+    "deb",
+    "rpm",
+    "arch-linux"
+  ]
 }
