@@ -70,9 +70,7 @@ The short version:
 2. **Enable Pages** — *Settings → Pages → Build and deployment → Source: **GitHub Actions***.
    Without this the "Deploy to GitHub Pages" workflow fails with
    `Failed to create deployment (status: 404)`, which is exactly what happened on the last merge.
-3. **Give the workflows write access** — *Settings → Actions → General → Workflow permissions →
-   **Read and write permissions***. Needed so a release can upload its packages.
-4. **Push a tag** (or run the workflow by hand from the Actions tab):
+3. **Push a tag** (or run the workflow by hand from the Actions tab):
 
    ```bash
    git tag v1.0.0
@@ -89,6 +87,32 @@ The short version:
 | `checks.yml` | every push / PR | engine unit tests, headless desktop boot test, single-file build, icon generation, 55-check browser QA |
 | `pages.yml` | push to `main` | the playable web demo on GitHub Pages |
 | `release.yml` | tag `v*` or manual | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, `arena-os.html` on a Release |
+
+### About the "Workflow permissions" radio buttons
+
+You do **not** have to flip *Settings → Actions → General → Workflow permissions* to
+**Read and write permissions**. Every workflow here declares exactly the scopes it needs:
+
+```yaml
+# release.yml — needs to create a Release
+permissions:
+  contents: write
+# pages.yml — needs to publish a deployment
+permissions:
+  pages: write
+  id-token: write
+# checks.yml — only reads the code
+permissions: { contents: read }
+```
+
+A workflow-level `permissions:` block **grants** those scopes on top of the repository default,
+so the default can stay on the safe "Read repository contents and packages permissions" setting.
+That checkbox looking disabled (greyed out) is a GitHub display quirk, not a problem — and
+"Allow GitHub Actions to create and approve pull requests" is only for bots that open PRs, which
+none of these do. Leave both alone.
+
+The one exception is an organisation that has locked *Organisation settings → Actions → General*
+to read-only: that policy is a hard ceiling, and then an org owner has to relax it.
 
 Notes that save time:
 
@@ -187,7 +211,7 @@ without someone noticing.
 
 `index.html` uses relative asset paths, so the folder works from any static host (Netlify,
 Cloudflare Pages, Vercel, a plain nginx). The Pages workflow only exists so GitHub can host the
-demo for free — see "Make it public" above for the two settings it needs.
+demo for free — see "Make it public" above for the setting it needs.
 
 ## Layout
 
