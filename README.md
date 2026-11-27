@@ -17,11 +17,13 @@ with its own window and icon, or in any browser tab.
 
 Every package below ships the same app. Pick whichever matches your distro:
 
+Grab them from **[the latest release](https://github.com/chugc/demo-repository/releases/latest)**.
+
 | Distro | Package | Command |
 | --- | --- | --- |
-| Ubuntu · Debian · Kali · Mint · Pop!_OS | `arena-os_1.0.0_amd64.deb` | `sudo apt install ./arena-os_1.0.0_amd64.deb` |
-| Fedora · RHEL · openSUSE (rpm) | `arena-os-1.0.0.x86_64.rpm` | `sudo dnf install ./arena-os-1.0.0.x86_64.rpm` |
-| Any distro (no root needed) | `arena-os-1.0.0.AppImage` | `chmod +x arena-os-*.AppImage && ./arena-os-*.AppImage` |
+| Ubuntu · Debian · Kali · Mint · Pop!_OS | `arena-os_1.0.2_amd64.deb` | `sudo apt install ./arena-os_1.0.2_amd64.deb` |
+| Fedora · RHEL · openSUSE (rpm) | `arena-os-1.0.2.x86_64.rpm` | `sudo dnf install ./arena-os-1.0.2.x86_64.rpm` |
+| Any distro (no root needed) | `Arena.OS-1.0.2.AppImage` | `chmod +x Arena.OS-*.AppImage && ./Arena.OS-*.AppImage` |
 | Arch · Manjaro · EndeavourOS | `distro/arch/PKGBUILD` | `cd distro/arch && makepkg -si` |
 | Any distro (sandboxed) | `distro/flatpak/*.yml` | `flatpak-builder --user --install …` |
 
@@ -30,10 +32,12 @@ packages install a `.desktop` entry (`Utility;Network;FileTransfer;`), a hicolor
 `/usr/bin/arena-os` launcher — the same conventions as any other Linux app.
 
 > **Where the binaries come from:** electron-builder needs to download a ~90 MB Electron runtime,
-> and this development sandbox has no access to GitHub releases. The `.github/workflows/linux-packaging.yml`
-> workflow builds the real `.deb`, `.rpm`, `.AppImage` and `.tar.gz` on a runner that does have
-> network access — push a tag (`git tag v1.0.0 && git push --tags`) and the files land on the
-> release page. Locally, `npm run dist` does the same thing on your machine.
+> which the development sandbox cannot reach. `release.yml` builds the real `.deb`, `.rpm`,
+> `.AppImage` and `.tar.gz` on a GitHub runner — push a tag (`git tag v1.0.2 && git push origin v1.0.2`)
+> and they land on the release page. Locally, `npm run dist` does the same on your own machine.
+> The version in the file names comes from `package.json`, so bump it **before** tagging.
+> See [v1.0.2](https://github.com/chugc/demo-repository/releases/tag/v1.0.2) for a run that
+> produced all five files.
 
 ### Build the packages yourself
 
@@ -73,8 +77,9 @@ The short version:
 3. **Push a tag** (or run the workflow by hand from the Actions tab):
 
    ```bash
-   git tag v1.0.0
-   git push origin v1.0.0
+   # the file names come from package.json, so bump "version" first
+   git tag v1.0.2
+   git push origin v1.0.2
    ```
 
    → the **Release packages** workflow builds the `.deb`, `.rpm`, `.AppImage`, `.tar.gz` and the
@@ -94,7 +99,7 @@ You do **not** have to flip *Settings → Actions → General → Workflow permi
 **Read and write permissions**. Every workflow here declares exactly the scopes it needs:
 
 ```yaml
-# release.yml — needs to create a Release
+# release.yml — creates the Release and uploads the packages
 permissions:
   contents: write
 # pages.yml — needs to publish a deployment
@@ -116,12 +121,16 @@ to read-only: that policy is a hard ceiling, and then an org owner has to relax 
 
 Notes that save time:
 
-- The **AppImage** (`Arena.OS-1.0.0.AppImage`) needs no root and works on every distro, so it is
+- The **AppImage** (`Arena.OS-1.0.2.AppImage`) needs no root and works on every distro, so it is
   the one to share in an issue or a README download button.
-- The **`.rpm` is built on a best-effort basis**: `rpmbuild` needs a Fedora-style build root, so
-  the workflow writes `~/.rpmmacros` first (that is what makes it succeed on the Ubuntu runner).
-  If a future runner image breaks it, that step is allowed to fail and the run still publishes the
-  `.deb`, `.AppImage` and `.tar.gz` — with a warning naming the missing rpm.
+- The **Linux job is pinned to `ubuntu-24.04` on purpose.** `ubuntu-latest` is Ubuntu 26.04 since
+  late 2026 and ships **rpm 6**; electron-builder's bundled fpm 1.9.3 tells `rpmbuild` where the
+  files are staged only via `--define buildroot`, which rpm ≥ 4.20 ignores, so the rpm target dies
+  with a bare `rpmbuild failed (exit code 1)` (upstream fpm fixed this in 1.16.0). 24.04 has rpm
+  4.18 and builds it fine. Unpin after upgrading to an electron-builder that bundles fpm ≥ 1.16.
+- The rpm step is still **best-effort** (`continue-on-error`), and the "Flatten artefacts" step
+  refuses to publish a release that is missing a package — it names the missing pattern instead of
+  silently shipping four files. That guard is what caught the bug above.
 - **Arch** users build from `distro/arch/PKGBUILD`; publishing to the AUR is a separate repo
   (`arena-os` on aur.archlinux.org) and is not automated here.
 - On a private repo the Linux build may be skipped by your org's Actions policy; public is simpler.
