@@ -60,6 +60,16 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? '✓' : '✗'} ${name}${detail ? ` — ${detail}` : ''}`);
 };
 
+/**
+ * Progress marker for CI.
+ *
+ * When a browser check dies in a way the annotation path cannot see (a killed
+ * browser, a wedged renderer), the only evidence left is the log — and the run
+ * log zip is not always downloadable. A short marker survives truncation and
+ * tells us the step we reached.
+ */
+const stage = (name) => console.log(`::group::stage: ${name}`);
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // --- static server -----------------------------------------------------------
@@ -154,6 +164,7 @@ try {
   await sleep(900);
 
   // ---------------------------------------------------------------- boot
+  stage('boot');
   check('desktop boots', (await page.$('.desktop')) !== null);
   check('no page errors on boot', pageErrors.length === 0, pageErrors[0]);
   check('no failed asset requests', failedRequests.length === 0, failedRequests.join(', '));
@@ -187,6 +198,7 @@ try {
   await sleep(300);
 
   // ------------------------------------------------------- dock launches
+  stage('windows');
   const windowsBefore = await page.evaluate(() => document.querySelectorAll('.window').length);
   await clickSelector('.dock-item', 1);
   await sleep(500);
@@ -282,6 +294,7 @@ try {
   await shot('03-maximised');
 
   // ------------------------------------------------ workspaces
+  stage('workspaces');
   await pressSuper('2');
   check('Super+2 switches workspace', await page.evaluate(() => document.querySelectorAll('.ws-dot')[1].classList.contains('active')));
   check('windows from other workspaces are hidden', await page.evaluate(() => [...document.querySelectorAll('.window')].every((w) => w.style.display === 'none')));
@@ -289,6 +302,7 @@ try {
   check('Super+1 comes back to workspace 1', await page.evaluate(() => document.querySelectorAll('.ws-dot')[0].classList.contains('active')));
 
   // ------------------------------------------------ overview behaviour
+  stage('overview');
   await page.keyboard.down('Control');
   await page.keyboard.down('Alt');
   await page.keyboard.press('Space');
@@ -315,6 +329,7 @@ try {
   }
 
   // ------------------------------------------------ system menu + theme
+  stage('system menu');
   await clickSelector('.gpanel-btn.tray');
   check('system menu opens from the panel', (await page.$('.quick-menu')) !== null);
   await shot('05-quick-menu');
@@ -343,6 +358,7 @@ try {
   await sleep(200);
 
   // ------------------------------------------------ download engine in UI
+  stage('downloads');
   await page.keyboard.press('Escape'); // dismiss any leftover popover
   await sleep(200);
   await clickSelector('.dock-item', 2); // Download Manager
@@ -417,6 +433,7 @@ try {
 
 
   // ------------------------------------------------ extension hand-off
+  stage('extension hand-off');
   // The extension hands files over in the URL fragment; the app must queue them
   // and show the capture receipt without asking for the same URL again.
   const b64url = (obj) => {
@@ -462,6 +479,7 @@ try {
   await sleep(300);
 
   // ------------------------------------------------ lock screen round trip
+  stage('lock screen');
   await pressSuper('l');
   await sleep(500);
   check('Super+L locks the session', (await page.$('.lockscreen')) !== null);
@@ -471,6 +489,7 @@ try {
   check('Enter unlocks', (await page.$('.lockscreen')) === null);
 
   // ------------------------------------------------ browser app nav
+  stage('browser');
   await clickSelector('.dock-item', 0); // CGC Browser
   await sleep(500);
   await page.evaluate(() => {
@@ -486,6 +505,7 @@ try {
   await shot('09-browser');
 
   // ------------------------------------------------ responsive layout
+  stage('responsive');
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
   await sleep(700);
   check('mobile: panel still visible', await page.evaluate(() => {
@@ -615,6 +635,7 @@ try {
   }
 
   // ------------------------------------------------ terminal drives the shell
+  stage('terminal');
   await clickSelector('.dock-item', 4); // Terminal
   await sleep(500);
   const hasTerminal = await page.evaluate(
@@ -712,6 +733,7 @@ try {
   await shot('11-taskmanager');
 
   // ------------------------------------------------ every app opens cleanly
+  stage('apps');
   const opened = [];
   for (const name of ['Music', 'Photos', 'Calculator', 'Task Manager', 'File Explorer', 'Notepad']) {
     const titled = await page.evaluate((n) => {
@@ -752,6 +774,7 @@ try {
   await page.screenshot({ path: path.join(ROOT, SHOTS || 'docs/e2e', '13-apps.png') }).catch(() => {});
 
   // ------------------------------------------------ reload persistence
+  stage('persistence');
   await page.reload({ waitUntil: 'networkidle0' });
   await sleep(900);
   check('theme + shell survive a reload', await page.evaluate(

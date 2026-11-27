@@ -24,7 +24,7 @@ npm run pack:extension        # or: just load the extension/ folder
 1. Open `chrome://extensions`
 2. Turn on **Developer mode** (top right)
 3. **Load unpacked** → choose the `extension/` folder
-   (or drag `extension/chunarughat-download-manager-<version>.zip` onto the page)
+   (or drag `extension/chunarughat-download-manager-1.0.4.zip` onto the page)
 
 Pin the toolbar button. Firefox: `about:debugging` → *This Firefox* → *Load
 Temporary Add-on* → pick `extension/manifest.json`; the `action` key becomes
