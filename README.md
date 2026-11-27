@@ -116,8 +116,11 @@ to read-only: that policy is a hard ceiling, and then an org owner has to relax 
 
 Notes that save time:
 
-- The **AppImage** needs no root and works on every distro, so it is the one to share in an issue
-  or a README download button.
+- The **AppImage** (`Arena.OS-1.0.0.AppImage`) needs no root and works on every distro, so it is
+  the one to share in an issue or a README download button.
+- The **`.rpm` is best-effort**: `rpmbuild` on the Ubuntu runner is flaky, so that step is allowed
+  to fail and the run keeps the `.deb`, `.AppImage` and `.tar.gz`. Fedora users can install the
+  AppImage, or build the rpm locally with `npm run dist:rpm`.
 - **Arch** users build from `distro/arch/PKGBUILD`; publishing to the AUR is a separate repo
   (`arena-os` on aur.archlinux.org) and is not automated here.
 - On a private repo the Linux build may be skipped by your org's Actions policy; public is simpler.

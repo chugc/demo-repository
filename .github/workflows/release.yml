@@ -76,6 +76,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends rpm fakeroot
+          # rpm's default macros on Debian/Ubuntu do not define a build root
+          # layout the way Fedora does, which makes rpmbuild fail with a bare
+          # exit code. This is the layout electron-builder's spec expects.
+          if [ ! -f "$HOME/.rpmmacros" ]; then
+            printf '%%_topdir %%{getenv:HOME}/rpmbuild\n%%_dbpath %%{getenv:HOME}/.rpmdb\n%%__os_install_post %%{nil}\n' > "$HOME/.rpmmacros"
+          fi
+          rpmbuild --version
 
       # Each target gets its own output folder. Building all four into one
       # folder makes electron-builder reuse release/linux-unpacked and blow up
@@ -121,6 +128,17 @@ jobs:
             tail -n 40 "$f" || true
             echo "::endgroup::"
           done
+          # rpmbuild writes its reason to a log file, not to stdout
+          for lf in /tmp/package-rpm-build-*/rpmbuild.log ~/.cache/electron-builder/*/rpmbuild.log; do
+            [ -f "$lf" ] || continue
+            echo "::group::$lf"
+            tail -n 60 "$lf" || true
+            echo "::endgroup::"
+            while IFS= read -r line; do
+              echo "::error title=rpmbuild.log::$line"
+            done < <(grep -E "error|Error|not found|No such" "$lf" | tr -d '\r' | head -n 6 | cut -c1-280)
+          done
+
           # turn the interesting lines into annotations: the run log zip cannot
           # always be downloaded, annotations always can
           n=0
@@ -129,7 +147,7 @@ jobs:
               n=$((n+1))
               [ "$n" -gt 12 ] && break
               echo "::error title=$(basename "$f")::$line"
-            done < <(grep -E "⨯|rpmbuild failed|Error:|error:|error=|cannot|Failed|failed" "$f" | tr -d '\r' | cut -c1-280)
+            done < <(grep -E "⨯|rpmbuild|Error:|error|Error|not found|No such|%files|spec|Bad exit|exit code" "$f" | tr -d '\r' | cut -c1-280)
           done
 
       - name: Verify what came out
