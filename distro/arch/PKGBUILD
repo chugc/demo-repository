@@ -2,7 +2,7 @@
 # Build with:  cd distro/arch && makepkg -si
 # (makepkg refuses to run as root — that is on purpose.)
 pkgname=chunarughat-govt-college
-pkgver=1.0.3
+pkgver=1.0.4
 pkgrel=1
 pkgdesc="Chunarughat Govt. College desktop environment with an IDM-inspired download manager"
 arch=('x86_64')

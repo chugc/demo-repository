@@ -1,6 +1,6 @@
 {
   "name": "chunarughat-govt-college",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "type": "module",
   "description": "Chunarughat Govt. College \u2014 a GNOME-style Linux desktop environment and IDM-style download manager (web + native shell)",

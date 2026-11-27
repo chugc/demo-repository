@@ -32,7 +32,7 @@ This is the piece people come for. It is a real scheduler, not a progress bar:
   → [docs/EXTENSION.md](docs/EXTENSION.md)
 
 ```bash
-npm run pack:extension      # -> extension/chunarughat-download-manager-1.0.0.zip
+npm run pack:extension      # -> extension/chunarughat-download-manager-1.0.4.zip
 ```
 
 ## Install on Linux
@@ -43,9 +43,9 @@ Grab them from **[the latest release](https://github.com/chugc/demo-repository/r
 
 | Distro | Package | Command |
 | --- | --- | --- |
-| Ubuntu · Debian · Kali · Mint · Pop!_OS | `chunarughat-govt-college_1.0.3_amd64.deb` | `sudo apt install ./chunarughat-govt-college_1.0.3_amd64.deb` |
-| Fedora · RHEL · openSUSE (rpm) | `chunarughat-govt-college-1.0.3.x86_64.rpm` | `sudo dnf install ./chunarughat-govt-college-1.0.3.x86_64.rpm` |
-| Any distro (no root needed) | `Chunarughat.Govt.College-1.0.3.AppImage` | `chmod +x Chunarughat.Govt.College-*.AppImage && ./Chunarughat.Govt.College-*.AppImage` |
+| Ubuntu · Debian · Kali · Mint · Pop!_OS | `chunarughat-govt-college_1.0.4_amd64.deb` | `sudo apt install ./chunarughat-govt-college_1.0.4_amd64.deb` |
+| Fedora · RHEL · openSUSE (rpm) | `chunarughat-govt-college-1.0.4.x86_64.rpm` | `sudo dnf install ./chunarughat-govt-college-1.0.4.x86_64.rpm` |
+| Any distro (no root needed) | `Chunarughat.Govt.College-1.0.4.AppImage` | `chmod +x Chunarughat.Govt.College-*.AppImage && ./Chunarughat.Govt.College-*.AppImage` |
 | Arch · Manjaro · EndeavourOS | `distro/arch/PKGBUILD` | `cd distro/arch && makepkg -si` |
 | Any distro (sandboxed) | `distro/flatpak/*.yml` | `flatpak-builder --user --install …` |
 
@@ -143,7 +143,7 @@ to read-only: that policy is a hard ceiling, and then an org owner has to relax 
 
 Notes that save time:
 
-- The **AppImage** (`Chunarughat.Govt.College-1.0.3.AppImage`) needs no root and works on every distro, so it is
+- The **AppImage** (`Chunarughat.Govt.College-1.0.4.AppImage`) needs no root and works on every distro, so it is
   the one to share in an issue or a README download button.
 - The **Linux job is pinned to `ubuntu-24.04` on purpose.** `ubuntu-latest` is Ubuntu 26.04 since
   late 2026 and ships **rpm 6**; electron-builder's bundled fpm 1.9.3 tells `rpmbuild` where the
