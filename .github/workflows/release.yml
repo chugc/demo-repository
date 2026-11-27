@@ -103,6 +103,8 @@ jobs:
           set -o pipefail
           npx electron-builder --linux rpm --publish never \
             --config.directories.output=release/rpm 2>&1 | tee /tmp/builder-rpm.log
+          echo "=== rpm output:"; find release/rpm -name '*.rpm' -printf '%p %s\n' || true
+          test -n "$(find release/rpm -name '*.rpm' -print -quit)" || echo "::warning title=rpm::the rpm step finished but produced no .rpm file"
         env: *builder_env
 
       - name: Build AppImage

@@ -1,6 +1,6 @@
 {
   "name": "arena-os",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "private": true,
   "type": "module",
   "description": "Arena OS \u2014 a GNOME-style Linux desktop environment and IDM-style download manager (web + native shell)",
