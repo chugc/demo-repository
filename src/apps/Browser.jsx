@@ -22,74 +22,74 @@ import { useOS } from '../store.jsx';
 import { clsx } from '../lib/utils.js';
 
 const SITES = [
-  { id: 'home', url: 'arena://newtab', title: 'New tab' },
-  { id: 'files', url: 'https://files.arenaos.dev/', title: 'Arena Files' },
-  { id: 'media', url: 'https://media.arenaos.dev/', title: 'Media Library' },
-  { id: 'dev', url: 'https://dev.arenaos.dev/', title: 'Dev Hub' },
+  { id: 'home', url: 'cgc://newtab', title: 'New tab' },
+  { id: 'files', url: 'https://files.cgc.edu.bd/', title: 'CGC Files' },
+  { id: 'media', url: 'https://media.cgc.edu.bd/', title: 'Media Library' },
+  { id: 'dev', url: 'https://dev.cgc.edu.bd/', title: 'Dev Hub' },
 ];
 
 const CATALOG = {
   files: {
-    host: 'files.arenaos.dev',
-    heading: 'Arena Files',
+    host: 'files.cgc.edu.bd',
+    heading: 'CGC Files',
     blurb: 'Public mirrors for docs, fonts and assets. Click a download link and watch Download Manager take over.',
     icon: Package,
     items: [
-      { name: 'arena-os-icons.zip', size: '12.4 MB', url: 'https://files.arenaos.dev/assets/arena-os-icons.zip' },
-      { name: 'inter-font-family.pdf', size: '3.4 MB', url: 'https://files.arenaos.dev/type/inter-font-family.pdf' },
-      { name: 'wallpaper-pack-4k.zip', size: '184 MB', url: 'https://files.arenaos.dev/walls/wallpaper-pack-4k.zip' },
-      { name: 'source-map-tools.tar.gz', size: '7.1 MB', url: 'https://files.arenaos.dev/tools/source-map-tools.tar.gz' },
+      { name: 'cgc-icons.zip', size: '12.4 MB', url: 'https://files.cgc.edu.bd/assets/cgc-icons.zip' },
+      { name: 'inter-font-family.pdf', size: '3.4 MB', url: 'https://files.cgc.edu.bd/type/inter-font-family.pdf' },
+      { name: 'wallpaper-pack-4k.zip', size: '184 MB', url: 'https://files.cgc.edu.bd/walls/wallpaper-pack-4k.zip' },
+      { name: 'source-map-tools.tar.gz', size: '7.1 MB', url: 'https://files.cgc.edu.bd/tools/source-map-tools.tar.gz' },
     ],
   },
   media: {
-    host: 'media.arenaos.dev',
+    host: 'media.cgc.edu.bd',
     heading: 'Media Library',
     blurb: 'Sample media used by the demo. Big files, perfect for testing 8 connections at once.',
     icon: Film,
     items: [
-      { name: 'sintel-4k-trailer.mp4', size: '412 MB', url: 'https://media.arenaos.dev/movies/sintel-4k-trailer.mp4' },
-      { name: 'tears-of-steel-1080p.mkv', size: '1.2 GB', url: 'https://media.arenaos.dev/movies/tears-of-steel-1080p.mkv' },
-      { name: 'lofi-loop-01.mp3', size: '9.8 MB', url: 'https://media.arenaos.dev/audio/lofi-loop-01.mp3' },
-      { name: 'ambient-bloom.flac', size: '48 MB', url: 'https://media.arenaos.dev/audio/ambient-bloom.flac' },
+      { name: 'sintel-4k-trailer.mp4', size: '412 MB', url: 'https://media.cgc.edu.bd/movies/sintel-4k-trailer.mp4' },
+      { name: 'tears-of-steel-1080p.mkv', size: '1.2 GB', url: 'https://media.cgc.edu.bd/movies/tears-of-steel-1080p.mkv' },
+      { name: 'lofi-loop-01.mp3', size: '9.8 MB', url: 'https://media.cgc.edu.bd/audio/lofi-loop-01.mp3' },
+      { name: 'ambient-bloom.flac', size: '48 MB', url: 'https://media.cgc.edu.bd/audio/ambient-bloom.flac' },
     ],
   },
   dev: {
-    host: 'dev.arenaos.dev',
+    host: 'dev.cgc.edu.bd',
     heading: 'Dev Hub',
     blurb: 'Toolchain builds and sample datasets.',
     icon: FileCode2,
     items: [
-      { name: 'node-runtime-linux-x64.tar.gz', size: '52 MB', url: 'https://dev.arenaos.dev/toolchain/node-runtime-linux-x64.tar.gz' },
-      { name: 'arena-sdk-1.4.0.zip', size: '22 MB', url: 'https://dev.arenaos.dev/sdk/arena-sdk-1.4.0.zip' },
-      { name: 'sample-database.sqlite', size: '88 MB', url: 'https://dev.arenaos.dev/data/sample-database.sqlite' },
-      { name: 'release-notes.pdf', size: '640 KB', url: 'https://dev.arenaos.dev/docs/release-notes.pdf' },
+      { name: 'node-runtime-linux-x64.tar.gz', size: '52 MB', url: 'https://dev.cgc.edu.bd/toolchain/node-runtime-linux-x64.tar.gz' },
+      { name: 'cgc-sdk-1.4.0.zip', size: '22 MB', url: 'https://dev.cgc.edu.bd/sdk/cgc-sdk-1.4.0.zip' },
+      { name: 'sample-database.sqlite', size: '88 MB', url: 'https://dev.cgc.edu.bd/data/sample-database.sqlite' },
+      { name: 'release-notes.pdf', size: '640 KB', url: 'https://dev.cgc.edu.bd/docs/release-notes.pdf' },
     ],
   },
 };
 
 export default function Browser({ win }) {
   const { notify, openApp } = useOS();
-  const [tabs, setTabs] = useState([{ id: 't1', title: 'New tab', url: 'arena://newtab' }]);
+  const [tabs, setTabs] = useState([{ id: 't1', title: 'New tab', url: 'cgc://newtab' }]);
   const [activeId, setActiveId] = useState('t1');
-  const [address, setAddress] = useState('arena://newtab');
+  const [address, setAddress] = useState('cgc://newtab');
   const [grabbed, setGrabbed] = useState(null);
   const seq = useRef(1);
 
   const active = tabs.find((t) => t.id === activeId) || tabs[0];
   const site = useMemo(() => {
-    if (active.url === 'arena://newtab') return { id: 'home' };
+    if (active.url === 'cgc://newtab') return { id: 'home' };
     const entry = Object.entries(CATALOG).find(([, v]) => active.url.includes(v.host));
     return entry ? { id: entry[0], ...entry[1] } : { id: 'home' };
   }, [active.url]);
 
   const navigate = (url) => {
-    const normalized = url.startsWith('arena://') || url.startsWith('http') ? url : `https://${url}`;
+    const normalized = url.startsWith('cgc://') || url.startsWith('http') ? url : `https://${url}`;
     setAddress(normalized);
     setTabs((ts) => ts.map((t) => (t.id === activeId ? { ...t, url: normalized, title: titleFor(normalized) } : t)));
   };
 
   const titleFor = (url) => {
-    if (url === 'arena://newtab') return 'New tab';
+    if (url === 'cgc://newtab') return 'New tab';
     const entry = Object.values(CATALOG).find((c) => url.includes(c.host));
     return entry ? entry.heading : new URL(url).hostname;
   };
@@ -97,15 +97,15 @@ export default function Browser({ win }) {
   const newTab = () => {
     seq.current += 1;
     const id = `t${seq.current}`;
-    setTabs((ts) => [...ts, { id, title: 'New tab', url: 'arena://newtab' }]);
+    setTabs((ts) => [...ts, { id, title: 'New tab', url: 'cgc://newtab' }]);
     setActiveId(id);
-    setAddress('arena://newtab');
+    setAddress('cgc://newtab');
   };
 
   const closeTab = (id) => {
     setTabs((ts) => {
       const next = ts.filter((t) => t.id !== id);
-      if (!next.length) return [{ id: 't1', title: 'New tab', url: 'arena://newtab' }];
+      if (!next.length) return [{ id: 't1', title: 'New tab', url: 'cgc://newtab' }];
       if (id === activeId) setActiveId(next[next.length - 1].id);
       return next;
     });
@@ -201,7 +201,7 @@ export default function Browser({ win }) {
           flex: 'none',
         }}
       >
-        <button className="btn ghost icon sm" onClick={() => navigate('arena://newtab')} title="Back">
+        <button className="btn ghost icon sm" onClick={() => navigate('cgc://newtab')} title="Back">
           <ArrowLeft size={15} />
         </button>
         <button className="btn ghost icon sm" title="Forward">
@@ -210,7 +210,7 @@ export default function Browser({ win }) {
         <button className="btn ghost icon sm" onClick={() => navigate(active.url)} title="Reload">
           <RotateCw size={14} />
         </button>
-        <button className="btn ghost icon sm" onClick={() => navigate('arena://newtab')} title="Home">
+        <button className="btn ghost icon sm" onClick={() => navigate('cgc://newtab')} title="Home">
           <Home size={14} />
         </button>
         <form
@@ -354,7 +354,7 @@ export default function Browser({ win }) {
               </div>
               <div>
                 <div style={{ fontWeight: 600 }}>Download this file?</div>
-                <div className="muted" style={{ fontSize: 11.5 }}>Intercepted by Arena Download Assistant</div>
+                <div className="muted" style={{ fontSize: 11.5 }}>Intercepted by CGC Download Assistant</div>
               </div>
             </div>
             <div style={{ background: 'var(--surface)', border: '1px solid var(--stroke)', borderRadius: 8, padding: 10, marginBottom: 12 }}>
@@ -419,7 +419,7 @@ function NewTab({ onOpen }) {
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10 }}>
         {[
-          { id: 'files', label: 'Arena Files', sub: 'Docs, fonts, assets', icon: Package, color: '#a78bfa' },
+          { id: 'files', label: 'CGC Files', sub: 'Docs, fonts, assets', icon: Package, color: '#a78bfa' },
           { id: 'media', label: 'Media Library', sub: 'Movies and audio', icon: Film, color: '#fb7185' },
           { id: 'dev', label: 'Dev Hub', sub: 'Toolchain builds', icon: FileCode2, color: '#38bdf8' },
         ].map((s) => (

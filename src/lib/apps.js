@@ -27,7 +27,7 @@ export const APPS = [
   },
   {
     id: 'browser',
-    name: 'Arena Browser',
+    name: 'CGC Browser',
     short: 'Browser',
     icon: Globe,
     gradient: ['#4facfe', '#00d4ff'],

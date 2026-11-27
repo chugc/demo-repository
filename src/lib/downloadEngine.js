@@ -10,7 +10,7 @@
  */
 import { uid, hashCode, fileNameFromUrl, categoryOf, extOf, seededRandom } from './utils.js';
 
-export const STORAGE_KEY = 'arenaos.dm.v1';
+export const STORAGE_KEY = 'cgc.dm.v1';
 
 export const SERVERS = [
   { id: 'eu', label: 'Frankfurt mirror', color: '#60a5fa', factor: 1 },
@@ -469,15 +469,15 @@ export function seedIfEmpty(files = []) {
   const now = Date.now();
   const seedTasks = [
     {
-      name: 'arena-os-wallpapers.zip',
-      url: 'https://cdn.arenaos.dev/packs/arena-os-wallpapers.zip',
+      name: 'cgc-wallpapers.zip',
+      url: 'https://cdn.cgc.edu.bd/packs/cgc-wallpapers.zip',
       size: 264 * MB,
       done: 264 * MB,
       when: now - 1000 * 60 * 60 * 27,
     },
     {
       name: 'inter-font-family.pdf',
-      url: 'https://files.arenaos.dev/type/inter-font-family.pdf',
+      url: 'https://files.cgc.edu.bd/type/inter-font-family.pdf',
       size: 3.4 * MB,
       done: 3.4 * MB,
       when: now - 1000 * 60 * 60 * 3,

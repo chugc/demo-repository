@@ -104,7 +104,7 @@ export default function FileExplorer({ win }) {
           <div className="row" style={{ gap: 8, fontSize: 11.5 }}>
             <HardDrive size={14} className="muted" />
             <div style={{ flex: 1 }}>
-              <div>Arena SSD</div>
+              <div>CGC SSD</div>
               <div style={{ height: 4, background: 'var(--surface-3)', borderRadius: 2, marginTop: 4 }}>
                 <div style={{ width: '22%', height: '100%', background: 'var(--accent)', borderRadius: 2 }} />
               </div>

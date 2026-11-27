@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
-Name=Arena OS
+Name=Chunarughat Govt. College
 GenericName=Desktop Environment
 Comment=A GNOME-style desktop and IDM-style download manager
-Exec=arena-os %U
-Icon=arena-os
+Exec=chunarughat-govt-college %U
+Icon=chunarughat-govt-college
 Terminal=false
 Categories=Utility;Network;FileTransfer;
-Keywords=download;desktop;manager;idm;gnome;workspaces;
+Keywords=download;desktop;manager;idm;gnome;workspaces;college;
 StartupNotify=true
-StartupWMClass=Arena OS
+StartupWMClass=Chunarughat Govt. College

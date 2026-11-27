@@ -95,7 +95,7 @@ export default function TopPanel() {
             <span className="mono">{formatSpeed(dl.totalSpeed)}</span>
           </button>
         )}
-        <button className="gpanel-btn icon" title="Network — Arena 5G">
+        <button className="gpanel-btn icon" title="Network — CGC Campus Wi-Fi">
           <Wifi size={14} />
         </button>
         <button className="gpanel-btn icon" title="Volume 64%">
@@ -146,7 +146,7 @@ export default function TopPanel() {
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 12.5, fontWeight: 600 }}>{prefs.userName}</div>
               <div className="muted" style={{ fontSize: 10.5 }}>
-                Arena Linux
+                CGC Linux
               </div>
             </div>
             <button className="icon-btn" title="Settings" onClick={() => openApp('settings')}>
@@ -160,7 +160,7 @@ export default function TopPanel() {
               title="Shut down"
               onClick={() => {
                 setMenu(null);
-                if (confirm('Shut down Arena OS and clear saved demo data?')) {
+                if (confirm('Shut down Chunarughat Govt. College and clear saved demo data?')) {
                   localStorage.clear();
                   window.location.reload();
                 }
@@ -172,7 +172,7 @@ export default function TopPanel() {
 
           <div className="quick-tiles">
             {[
-              { icon: Wifi, label: 'Wi-Fi', sub: 'Arena 5G', on: true },
+              { icon: Wifi, label: 'Wi-Fi', sub: 'CGC Campus Wi-Fi', on: true },
               { icon: Bluetooth, label: 'Bluetooth', sub: 'Off', on: false },
               { icon: prefs.theme === 'dark' ? Moon : Sun, label: 'Dark style', sub: prefs.theme, on: prefs.theme === 'dark' },
               { icon: Accessibility, label: 'Motion', sub: prefs.reduceMotion ? 'reduced' : 'full', on: !prefs.reduceMotion },

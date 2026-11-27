@@ -98,7 +98,7 @@ const textarea = doc.querySelector('.dm-dialog textarea');
 check('new download dialog opens', () => !!textarea);
 if (textarea) {
   const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
-  setter.call(textarea, 'https://media.arenaos.dev/movies/smoke-test.mp4');
+  setter.call(textarea, 'https://media.cgc.edu.bd/movies/smoke-test.mp4');
   textarea.dispatchEvent(new window.Event('input', { bubbles: true }));
   textarea.dispatchEvent(new window.Event('change', { bubbles: true }));
   await sleep(60);

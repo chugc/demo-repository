@@ -190,7 +190,7 @@ export default function Desktop() {
                 onClick={() => {
                   setMenu(null);
                   os.notify({
-                    title: 'Arena OS',
+                    title: 'Chunarughat Govt. College',
                     body: 'Everything runs locally. No data leaves this tab.',
                     timeout: 5000,
                   });

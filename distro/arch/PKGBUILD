@@ -1,10 +1,10 @@
-# Maintainer: Arena <hello@arenaos.dev>
+# Maintainer: Chunarughat Govt. College <info@cgc.edu.bd>
 # Build with:  cd distro/arch && makepkg -si
 # (makepkg refuses to run as root — that is on purpose.)
-pkgname=arena-os
-pkgver=1.0.0
+pkgname=chunarughat-govt-college
+pkgver=1.0.3
 pkgrel=1
-pkgdesc="GNOME-style Linux desktop environment with an IDM-inspired download manager"
+pkgdesc="Chunarughat Govt. College desktop environment with an IDM-inspired download manager"
 arch=('x86_64')
 url="https://github.com/chugc/demo-repository"
 license=('MIT')
@@ -14,7 +14,7 @@ source=("$pkgname-$pkgver.tar.gz")
 sha256sums=('SKIP')
 
 # The tarball is produced by: npm run build && node scripts/make-icons.mjs
-# then:  tar czf arena-os-$pkgver.tar.gz index.html dist public electron package.json build
+# then:  tar czf chunarughat-govt-college-$pkgver.tar.gz index.html dist public electron package.json build
 prepare() {
   cd "$srcdir"
 }
@@ -27,11 +27,11 @@ package() {
   install -dm755 "$pkgdir/usr/lib/$pkgname" "$pkgdir/usr/bin" "$pkgdir/usr/share/applications" \
     "$pkgdir/usr/share/icons/hicolor/512x512/apps" "$pkgdir/usr/share/doc/$pkgname"
   cp -r index.html dist public electron package.json "$pkgdir/usr/lib/$pkgname/"
-  install -Dm755 "$srcdir/arena-os.sh" "$pkgdir/usr/bin/$pkgname"
-  install -Dm644 "build/arena-os.desktop" "$pkgdir/usr/share/applications/$pkgname.desktop"
+  install -Dm755 "$srcdir/cgc.sh" "$pkgdir/usr/bin/$pkgname"
+  install -Dm644 "build/chunarughat-govt-college.desktop" "$pkgdir/usr/share/applications/$pkgname.desktop"
   install -Dm644 "build/icons/512x512.png" "$pkgdir/usr/share/icons/hicolor/512x512/apps/$pkgname.png"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-  install -Dm644 build/arena-os.desktop "$pkgdir/usr/share/doc/$pkgname/arena-os.desktop"
+  install -Dm644 build/chunarughat-govt-college.desktop "$pkgdir/usr/share/doc/$pkgname/chunarughat-govt-college.desktop"
 }
 
 # AUR note: depending on Arch's own `electron` package keeps the download small

@@ -1,0 +1,30 @@
+# Flatpak wrapper — works on every distribution (Fedora, Ubuntu, Debian, Arch, Kali…)
+#   flatpak install flathub org.electronjs.Electron2.BaseApp//24.08
+#   flatpak-builder --user --install --force-clean build-dir edu.bd.chunarughat.cgc.yml
+app-id: edu.bd.chunarughat.cgc
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+base: org.electronjs.Electron2.BaseApp
+base-version: '24.08'
+command: chunarughat-govt-college
+separate-locales: false
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --share=network
+  - --filesystem=xdg-download
+modules:
+  - name: chunarughat-govt-college
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/chunarughat-govt-college
+      - cp -r index.html dist public electron package.json /app/chunarughat-govt-college/
+      - install -Dm755 cgc.sh /app/bin/chunarughat-govt-college
+      - install -Dm644 build/chunarughat-govt-college.desktop /app/share/applications/edu.bd.chunarughat.cgc.desktop
+      - install -Dm644 build/icons/512x512.png /app/share/icons/hicolor/512x512/apps/edu.bd.chunarughat.cgc.png
+    sources:
+      - type: dir
+        path: ../..

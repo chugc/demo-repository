@@ -32,7 +32,7 @@ jobs:
       - name: Single-file build
         run: |
           node scripts/package.mjs
-          test -s arena-os.html
+          test -s chunarughat-govt-college.html
       - name: Icons generate for packaging
         run: node scripts/make-icons.mjs && test -s build/icons/512x512.png
 

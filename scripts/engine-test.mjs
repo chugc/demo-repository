@@ -38,8 +38,8 @@ engine.updateSettings({ maxConcurrent: 2, connections: 4, speedLimit: 0, soundOn
 const stop = engine.startEngine();
 
 const small = 220 * 1024; // completes in a tick or two
-const id = engine.addTask({ url: 'https://cdn.arenaos.dev/test/small-file.zip', size: small, startImmediately: true });
-const big = engine.addTask({ url: 'https://cdn.arenaos.dev/test/big-movie.mp4', startImmediately: true });
+const id = engine.addTask({ url: 'https://cdn.cgc.edu.bd/test/small-file.zip', size: small, startImmediately: true });
+const big = engine.addTask({ url: 'https://cdn.cgc.edu.bd/test/big-movie.mp4', startImmediately: true });
 
 await sleep(1300);
 const running = engine.getState().tasks.find((t) => t.id === id);
@@ -91,8 +91,8 @@ check('speed limit applied', () => ({
 
 // "Start now" must not exceed the concurrency limit — extra tasks queue up.
 const extra = [
-  engine.addTask({ url: 'https://cdn.arenaos.dev/test/extra-1.zip', startImmediately: true }),
-  engine.addTask({ url: 'https://cdn.arenaos.dev/test/extra-2.zip', startImmediately: true }),
+  engine.addTask({ url: 'https://cdn.cgc.edu.bd/test/extra-1.zip', startImmediately: true }),
+  engine.addTask({ url: 'https://cdn.cgc.edu.bd/test/extra-2.zip', startImmediately: true }),
 ];
 const activeAfter = engine.getState().tasks.filter((t) => ['running', 'connecting'].includes(t.status)).length;
 const queuedAfter = engine.getState().tasks.filter((t) => t.status === 'queued').length;

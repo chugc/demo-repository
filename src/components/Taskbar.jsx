@@ -341,7 +341,7 @@ function StartMenu({ onClose }) {
             title="Shut down — clears the demo data"
             onClick={() => {
               onClose();
-              if (confirm('Shut down Arena OS and clear saved demo data?')) {
+              if (confirm('Shut down Chunarughat Govt. College and clear saved demo data?')) {
                 localStorage.clear();
                 window.location.reload();
               }
@@ -432,13 +432,13 @@ function HiddenTray({ onClose, onOpenSettings }) {
     >
       <div className="menu-label">System tray</div>
       <button className="menu-item" onClick={onOpenSettings}>
-        <Wifi size={14} /> Network — Arena 5G
+        <Wifi size={14} /> Network — CGC Campus Wi-Fi
       </button>
       <button className="menu-item" onClick={onOpenSettings}>
         <Volume2 size={14} /> Speakers — 64%
       </button>
       <button className="menu-item" onClick={onOpenSettings}>
-        <HardDrive size={14} /> Arena SSD — 78% free
+        <HardDrive size={14} /> CGC SSD — 78% free
       </button>
       <div className="menu-sep" />
       <button className="menu-item" onClick={onClose}>

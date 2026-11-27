@@ -6,7 +6,7 @@ import { formatBytes, sleep } from '../lib/utils.js';
 import { useDownloads } from '../lib/useDownloads.js';
 
 const BANNER = [
-  'Arena OS 1.0.0  ·  x86_64 browser edition',
+  'Chunarughat Govt. College 1.0.0  ·  x86_64 browser edition',
   'Type "help" for a list of commands.',
   '',
 ];
@@ -37,7 +37,7 @@ export default function Terminal({ win }) {
     }
   }, [lines]);
 
-  const prompt = `arena@os ${cwd.current} $`;
+  const prompt = `cgc@college ${cwd.current} $`;
 
   const commands = {
     help: () => [
@@ -107,12 +107,12 @@ export default function Terminal({ win }) {
       return [{ type: 'ok', text: `Wallpaper ${n} applied.` }];
     },
     neofetch: () => [
-      { type: 'accent', text: '       ▄▄▄▄▄▄▄        arena@os' },
+      { type: 'accent', text: '       ▄▄▄▄▄▄▄        cgc@college' },
       { type: 'out', text: '     ▄█████████▄      ---------' },
-      { type: 'out', text: '    █████████████     OS: Arena OS 1.0.0' },
+      { type: 'out', text: '    █████████████     OS: Chunarughat Govt. College 1.0.0' },
       { type: 'out', text: '    ███  ███  ███     Host: Browser Runtime' },
       { type: 'out', text: '    █████████████     Kernel: React 19' },
-      { type: 'out', text: '     ▀█████████▀      Shell: arena-sh' },
+      { type: 'out', text: '     ▀█████████▀      Shell: cgc-sh' },
       { type: 'out', text: '       ▀▀▀▀▀▀▀        Downloads: ' + dl.tasks.length + ' tasks' },
     ],
     whoami: () => [{ type: 'out', text: os.prefs.userName.toLowerCase() }],
@@ -128,7 +128,7 @@ export default function Terminal({ win }) {
       setLines([]);
       return [];
     },
-    sudo: () => [{ type: 'err', text: 'arena is not in the sudoers file. This incident has been reported. 🚨' }],
+    sudo: () => [{ type: 'err', text: 'cgc is not in the sudoers file. This incident has been reported. 🚨' }],
     exit: () => {
       os.closeWindow(win.id);
       return [];
@@ -138,7 +138,7 @@ export default function Terminal({ win }) {
         await sleep(90);
         push({ type: 'ok', text: Array.from({ length: 46 }, () => (Math.random() > 0.5 ? '1' : '0')).join(' ') });
       }
-      return [{ type: 'dim', text: 'Wake up, arena…' }];
+      return [{ type: 'dim', text: 'Wake up, cgc…' }];
     },
   };
 
@@ -151,7 +151,7 @@ export default function Terminal({ win }) {
     const [cmd, ...args] = line.split(/\s+/);
     const fn = commands[cmd.toLowerCase()];
     if (!fn) {
-      push({ type: 'err', text: `arena-sh: command not found: ${cmd}` });
+      push({ type: 'err', text: `cgc-sh: command not found: ${cmd}` });
       return;
     }
     setBusy(true);

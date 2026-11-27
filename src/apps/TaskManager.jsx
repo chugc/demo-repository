@@ -24,7 +24,7 @@ export default function TaskManager() {
   const processes = useMemo(() => {
     const wmBase = 180 + os.windows.length * 14;
     const rows = [
-      { name: 'Arena Shell', pid: 4, cpu: 0.4, mem: 62, status: 'Running', group: 'System' },
+      { name: 'CGC Shell', pid: 4, cpu: 0.4, mem: 62, status: 'Running', group: 'System' },
       { name: 'Window Manager', pid: 918, cpu: 0.2 + os.windows.length * 0.12, mem: wmBase, status: 'Running', group: 'System' },
       { name: 'Download Engine', pid: 2044, cpu: dl.runningTasks.length * 2.4, mem: 88 + dl.tasks.length * 4, status: dl.runningTasks.length ? 'Running' : 'Idle', group: 'Background' },
       { name: 'File System Service', pid: 3310, cpu: 0.1, mem: 34, status: 'Running', group: 'System' },

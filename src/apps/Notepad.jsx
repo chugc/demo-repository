@@ -42,7 +42,7 @@ export default function Notepad({ win }) {
       if (existing) {
         existing.content = text;
         existing.size = size;
-        localStorage.setItem('arenaos.fs.v1', JSON.stringify(vfs.snapshot()));
+        localStorage.setItem('cgc.fs.v1', JSON.stringify(vfs.snapshot()));
       }
     } else {
       const created = vfs.add({ name, folder: 'Documents', size, ext: 'txt', content: text, icon: 'txt' });

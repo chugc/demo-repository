@@ -1,5 +1,5 @@
 /**
- * Arena OS — native shell (Electron).
+ * Chunarughat Govt. College — native shell (Electron).
  *
  * Wraps the very same web app in a real desktop window so it can be shipped as
  * .deb / .rpm / .AppImage / .tar.gz and installed on Fedora, Ubuntu, Debian,
@@ -19,7 +19,7 @@ const fs = require('node:fs');
 
 const ROOT = path.join(__dirname, '..');
 const ENTRY = path.join(ROOT, 'index.html');
-const APP_ID = 'dev.arenaos.desktop';
+const APP_ID = 'edu.bd.chunarughat.cgc';
 
 const args = new Set(process.argv.slice(1));
 const useNativeFrame = args.has('--native-frame');
@@ -60,7 +60,7 @@ function createWindow() {
     minHeight: 520,
     show: false,
     backgroundColor: '#0b1020',
-    title: 'Arena OS',
+    title: 'Chunarughat Govt. College',
     icon: path.join(ROOT, 'build', 'icons', '512x512.png'),
     frame: useNativeFrame,
     titleBarStyle: useNativeFrame ? 'default' : 'hidden',
@@ -95,7 +95,7 @@ function createWindow() {
 
   // Keep the demo inside the app: never navigate away, open real links outside.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:/i.test(url) && !url.includes('arenaos.dev')) shell.openExternal(url);
+    if (/^https?:/i.test(url) && !url.includes('cgc.edu.bd')) shell.openExternal(url);
     return { action: 'deny' };
   });
   mainWindow.webContents.on('will-navigate', (event, url) => {
@@ -108,14 +108,14 @@ function createWindow() {
 function buildMenu() {
   const template = [
     {
-      label: 'Arena OS',
+      label: 'Chunarughat Govt. College',
       submenu: [
         { role: 'about' },
         { type: 'separator' },
         {
           label: 'Preferences',
           accelerator: 'CmdOrCtrl+,',
-          click: () => mainWindow?.webContents.send('arena:open-app', 'settings'),
+          click: () => mainWindow?.webContents.send('cgc:open-app', 'settings'),
         },
         { type: 'separator' },
         { role: 'quit' },
@@ -139,12 +139,12 @@ function buildMenu() {
       label: 'Help',
       submenu: [
         {
-          label: 'About Arena OS',
+          label: 'About Chunarughat Govt. College',
           click: () =>
             dialog.showMessageBox(mainWindow, {
               type: 'info',
-              title: 'About Arena OS',
-              message: 'Arena OS 1.0.0 (native shell)',
+              title: 'About Chunarughat Govt. College',
+              message: 'Chunarughat Govt. College 1.0.0 (native shell)',
               detail:
                 `Electron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}\n\n` +
                 'A Linux desktop environment and IDM-style download manager that run on top of the web platform.',
@@ -154,7 +154,7 @@ function buildMenu() {
         {
           label: 'Keyboard shortcuts',
           accelerator: 'F1',
-          click: () => mainWindow?.webContents.send('arena:shortcuts'),
+          click: () => mainWindow?.webContents.send('cgc:shortcuts'),
         },
       ],
     },
@@ -175,7 +175,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     stateFile = path.join(app.getPath('userData'), 'window-state.json');
     nativeTheme.themeSource = 'dark';
-    app.setName('Arena OS');
+    app.setName('Chunarughat Govt. College');
     if (process.platform === 'linux') app.setDesktopName(`${APP_ID}.desktop`);
     buildMenu();
     createWindow();
@@ -191,7 +191,7 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 // Tiny IPC surface for the renderer (all optional — the web build works alone).
-ipcMain.handle('arena:version', () => ({
+ipcMain.handle('cgc:version', () => ({
   app: app.getVersion(),
   electron: process.versions.electron,
   chrome: process.versions.chrome,
@@ -201,12 +201,12 @@ ipcMain.handle('arena:version', () => ({
   packaged: app.isPackaged,
 }));
 
-ipcMain.handle('arena:open-external', (_event, url) => {
+ipcMain.handle('cgc:open-external', (_event, url) => {
   if (typeof url === 'string' && /^https?:/i.test(url)) return shell.openExternal(url);
   return false;
 });
 
-ipcMain.handle('arena:toggle-fullscreen', () => {
+ipcMain.handle('cgc:toggle-fullscreen', () => {
   if (!mainWindow) return false;
   mainWindow.setFullScreen(!mainWindow.isFullScreen());
   return mainWindow.isFullScreen();
