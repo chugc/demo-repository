@@ -10,6 +10,7 @@ const DESKTOP_ITEMS = ['dm', 'browser', 'files', 'notes', 'notepad', 'settings']
 export default function Desktop() {
   const os = useOS();
   const { prefs } = os;
+  const gnome = prefs.shell === 'gnome';
   const [menu, setMenu] = useState(null);
   const [selected, setSelected] = useState(null);
   const [now, setNow] = useState(new Date());
@@ -47,7 +48,7 @@ export default function Desktop() {
 
   return (
     <div
-      className="desktop"
+      className={`desktop ${gnome ? 'gnome' : ''} ${prefs.dockPosition === 'left' ? 'shell-dock-left' : ''}`}
       ref={desktopRef}
       onContextMenu={onContextMenu}
       onClick={() => setSelected(null)}
@@ -90,6 +91,7 @@ export default function Desktop() {
         })}
       </div>
 
+      {!gnome && (
       <div
         style={{
           position: 'absolute',
@@ -106,6 +108,7 @@ export default function Desktop() {
         </div>
         <div style={{ fontSize: 13, fontWeight: 500, opacity: 0.9, marginTop: 6 }}>{dateLong(now)}</div>
       </div>
+      )}
 
       {menu && (
         <div

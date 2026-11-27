@@ -1,15 +1,127 @@
-# Arena OS — a browser desktop with an IDM-style download manager
+# Arena OS
 
-A tiny operating system that runs in one browser tab: Windows 11–flavoured desktop, window
-manager, taskbar, start menu — and in the middle of it, a **Download Manager inspired by
-Internet Download Manager** with real scheduling behaviour.
+A **GNOME / COSMIC-flavoured Linux desktop environment** that you can install on Fedora, Ubuntu,
+Debian, Arch or Kali — plus the IDM-inspired download manager that started the project. It is a
+web-platform desktop wrapped in a native Electron shell, so the same code runs as an installed app
+with its own window and icon, or in any browser tab.
 
-![Arena OS desktop with the Download Manager running three segmented transfers](docs/screenshot-dark.png)
+![Arena OS desktop with the top panel, dock and Download Manager](docs/gnome-desktop.png)
 
 <p align="center">
-  <img src="docs/screenshot-start.png" width="49%" alt="Start menu" />
-  <img src="docs/screenshot-light.png" width="49%" alt="Light theme settings" />
+  <img src="docs/gnome-overview.png" width="32%" alt="Activities overview with workspaces" />
+  <img src="docs/gnome-lock.png" width="32%" alt="Lock screen" />
+  <img src="docs/gnome-light.png" width="32%" alt="Light theme" />
 </p>
+
+## Install on Linux
+
+Every package below ships the same app. Pick whichever matches your distro:
+
+| Distro | Package | Command |
+| --- | --- | --- |
+| Ubuntu · Debian · Kali · Mint · Pop!_OS | `arena-os_1.0.0_amd64.deb` | `sudo apt install ./arena-os_1.0.0_amd64.deb` |
+| Fedora · RHEL · openSUSE (rpm) | `arena-os-1.0.0.x86_64.rpm` | `sudo dnf install ./arena-os-1.0.0.x86_64.rpm` |
+| Any distro (no root needed) | `arena-os-1.0.0.AppImage` | `chmod +x arena-os-*.AppImage && ./arena-os-*.AppImage` |
+| Arch · Manjaro · EndeavourOS | `distro/arch/PKGBUILD` | `cd distro/arch && makepkg -si` |
+| Any distro (sandboxed) | `distro/flatpak/*.yml` | `flatpak-builder --user --install …` |
+
+Then launch **Arena OS** from your application menu, or run `arena-os` in a terminal. The
+packages install a `.desktop` entry (`Utility;Network;FileTransfer;`), a hicolor icon set and a
+`/usr/bin/arena-os` launcher — the same conventions as any other Linux app.
+
+> **Where the binaries come from:** electron-builder needs to download a ~90 MB Electron runtime,
+> and this development sandbox has no access to GitHub releases. The `.github/workflows/linux-packaging.yml`
+> workflow builds the real `.deb`, `.rpm`, `.AppImage` and `.tar.gz` on a runner that does have
+> network access — push a tag (`git tag v1.0.0 && git push --tags`) and the files land on the
+> release page. Locally, `npm run dist` does the same thing on your machine.
+
+### Build the packages yourself
+
+```bash
+npm install
+npm run dist            # AppImage + deb + rpm + tar.gz into release/
+npm run dist:deb        # only the Debian package
+npm run dist:rpm        # only the RPM package
+npm run dist:appimage   # only the portable AppImage
+npm run electron        # run the native window straight from source
+```
+
+### The desktop shell
+
+- **Top panel** — Activities, workspace dots, clock/calendar, live download speed, tray menu with
+  Wi-Fi/Bluetooth/dark-style/motion tiles, volume, session actions.
+- **Activities overview** — window thumbnails, search across apps and files, and a workspace strip
+  you can drag windows onto.
+- **Workspaces** — 1–6 configurable desktops (`Super + 1…6`).
+- **Dock** — pinned apps, running indicators, left or bottom, optional auto-hide.
+- **Lock screen** — large clock, user panel, log in / restart / power off.
+- **Keyboard** — `Super+←/→` tiling, `Super+↑` maximise, `Alt+Tab` switcher, `Super+L` lock,
+  `Ctrl+Alt+Space` overview, `Ctrl+Shift+D` Download Manager.
+- **Settings → Desktop** — switch between the GNOME/COSMIC shell and the Windows 11 shell,
+  workspace count, dock position, lock screen, and native runtime info when installed.
+
+## Make it public, then let GitHub do the building
+
+You do **not** need to publish anything from a laptop — every workflow is already in the repo.
+The short version:
+
+1. **Make the repository public** — *Settings → General → Danger Zone → Change visibility → Make
+   public*. (Private repos burn Actions minutes from your monthly quota; public repos are free.)
+2. **Enable Pages** — *Settings → Pages → Build and deployment → Source: **GitHub Actions***.
+   Without this the "Deploy to GitHub Pages" workflow fails with
+   `Failed to create deployment (status: 404)`, which is exactly what happened on the last merge.
+3. **Push a tag** (or run the workflow by hand from the Actions tab):
+
+   ```bash
+   git tag v1.0.0
+   git push origin v1.0.0
+   ```
+
+   → the **Release packages** workflow builds the `.deb`, `.rpm`, `.AppImage`, `.tar.gz` and the
+   offline `arena-os.html`, then attaches all of them to a GitHub Release.
+   → the **Deploy to GitHub Pages** workflow publishes the playable demo at
+   `https://<your-user>.github.io/<repo>/`.
+
+| Workflow | Runs on | Produces |
+| --- | --- | --- |
+| `checks.yml` | every push / PR | engine unit tests, headless desktop boot test, single-file build, icon generation, 62-check browser QA |
+| `pages.yml` | push to `main` | the playable web demo on GitHub Pages |
+| `release.yml` | tag `v*` or manual | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, `arena-os.html` on a Release |
+
+### About the "Workflow permissions" radio buttons
+
+You do **not** have to flip *Settings → Actions → General → Workflow permissions* to
+**Read and write permissions**. Every workflow here declares exactly the scopes it needs:
+
+```yaml
+# release.yml — needs to create a Release
+permissions:
+  contents: write
+# pages.yml — needs to publish a deployment
+permissions:
+  pages: write
+  id-token: write
+# checks.yml — only reads the code
+permissions: { contents: read }
+```
+
+A workflow-level `permissions:` block **grants** those scopes on top of the repository default,
+so the default can stay on the safe "Read repository contents and packages permissions" setting.
+That checkbox looking disabled (greyed out) is a GitHub display quirk, not a problem — and
+"Allow GitHub Actions to create and approve pull requests" is only for bots that open PRs, which
+none of these do. Leave both alone.
+
+The one exception is an organisation that has locked *Organisation settings → Actions → General*
+to read-only: that policy is a hard ceiling, and then an org owner has to relax it.
+
+Notes that save time:
+
+- The **AppImage** needs no root and works on every distro, so it is the one to share in an issue
+  or a README download button.
+- **Arch** users build from `distro/arch/PKGBUILD`; publishing to the AUR is a separate repo
+  (`arena-os` on aur.archlinux.org) and is not automated here.
+- On a private repo the Linux build may be skipped by your org's Actions policy; public is simpler.
+- Everything is reproducible locally: `npm run dist` → `release/`.
 
 ## What is actually implemented
 
@@ -54,6 +166,20 @@ boundaries, toast notifications with actions, taskbar flyouts, right-click deskt
 
 ## Run it
 
+### Easiest: one file, no install
+
+Download **`arena-os.html`** from the repository root and double-click it. Everything (CSS,
+JavaScript, Inter font, wallpaper, favicon) is inlined into that single ~700 kB file, so it
+opens offline in Chrome, Edge, Firefox or Safari — **no Node.js, no build, no server**. There is
+nothing to "install": it is a web app, not a native program, so there is no OS kernel, driver or
+admin password involved. Saving it to your desktop and pinning it as an app (Chrome: ⋮ →
+*Cast, save and share* → *Install page as app*) gives you a normal-looking program window.
+
+`npm run package` regenerates that file, and it is also served at `/arena-os.html` by
+`npm start` — handy when you want to send someone a single link instead of a zip.
+
+### From source
+
 ```bash
 npm install
 npm run dev      # esbuild watch + static server on http://localhost:3000
@@ -71,17 +197,34 @@ Checks:
 ```bash
 npm run smoke        # jsdom boot test: opens every app, drives a download
 npm run test:engine  # unit tests for the download scheduler (no browser needed)
+npm run e2e          # optional: 62 real-browser checks (needs Chrome + puppeteer-core)
 ```
 
-## Deploying
+`npm run e2e` drives an actual Chromium against the built app: it boots the desktop, drags,
+tiles and resizes windows, opens Activities, runs the Alt+Tab switcher, starts a download and
+checks the segmented bar, locks/unlocks, shrinks to a 390 px phone viewport and reloads to
+verify persistence. It prints one line per check, skips itself when no browser is installed,
+and counts as a failing build if any check fails — which is why a UI regression cannot ship
+without someone noticing.
 
-`index.html` uses relative asset paths, so the folder works from any static host. Pushing to
-`main` runs `.github/workflows/pages.yml`, which builds the bundle and publishes
-`index.html`, `dist/` and `public/` to GitHub Pages.
+## Deploying elsewhere
+
+`index.html` uses relative asset paths, so the folder works from any static host (Netlify,
+Cloudflare Pages, Vercel, a plain nginx). The Pages workflow only exists so GitHub can host the
+demo for free — see "Make it public" above for the setting it needs.
 
 ## Layout
 
 ```
+electron/
+  main.cjs              native window, menu, single-instance lock, window state
+  preload.cjs           safe bridge (window.arena) — absent in the browser build
+distro/
+  arch/PKGBUILD         Arch/Manjaro package (uses the system electron)
+  flatpak/*.yml         Flatpak manifest for every distro
+build/
+  icons/                generated PNG icons (16…1024 px)
+  arena-os.desktop      desktop entry installed by the packages
 src/
   main.jsx              boot + app registry + window layer
   store.jsx             OS context: windows, focus, prefs, notifications
@@ -100,9 +243,41 @@ scripts/                build, dev server, static server, smoke + engine tests
 
 | File | What it shows |
 | --- | --- |
-| `docs/screenshot-dark.png` | three live transfers, one with the per-connection inspector open |
-| `docs/screenshot-start.png` | start menu with recent files and all apps |
-| `docs/screenshot-light.png` | light theme, personalization page |
+| `docs/gnome-desktop.png` | top panel, dock and a live transfer |
+| `docs/gnome-overview.png` | Activities with window thumbnails and workspace strip |
+| `docs/gnome-lock.png` | lock screen |
+| `docs/gnome-light.png` | light theme with a second window open |
+| `docs/e2e/*.png` | screenshots captured by the QA suite (`npm run e2e`) |
+
+## Which "kernel" is this?
+
+None — and the question is worth answering honestly. The desktop you see is a **user-space
+environment**, not a kernel. Installed, it is an Electron application: your distro's Linux kernel
+boots, your display server (Wayland or X11) starts, and then Arena OS runs as one more GTK/Chromium
+process inside that session — exactly like GNOME Shell or COSMIC, just built on the web platform
+instead of Clutter/Rust. In a browser tab there is no Electron at all; the only kernel involved is
+the browser's own (Blink + V8 in Chromium).
+
+What the app *does* implement for real is a small operating-system layer in user space:
+
+| Piece | Where |
+| --- | --- |
+| Window manager (drag, resize, snap, focus z-order, minimise/maximise) | `src/components/Window.jsx`, `src/store.jsx` |
+| Process table, live CPU/memory view, "end task" | `src/apps/TaskManager.jsx` |
+| Virtual file system + persistence (localStorage) | `src/lib/vfs.js` |
+| Scheduler: segmented transfers, queue, speed limiter | `src/lib/downloadEngine.js` |
+| Shell with pipes-less command set (`ls`, `cat`, `dl`, `open`, `neofetch`, …) | `src/apps/Terminal.jsx` |
+
+For reference, the pieces that make it feel like an OS are still ordinary processes:
+
+| Piece | Where |
+| --- | --- |
+| Window manager (drag, resize, snap, tile, focus z-order, workspaces) | `src/components/Window.jsx`, `src/store.jsx` |
+| Shell (panel, overview, dock, lock screen, alt-tab) | `src/components/shell/*` |
+| Process table, live CPU/memory view, "end task" | `src/apps/TaskManager.jsx` |
+| Virtual file system + persistence (localStorage) | `src/lib/vfs.js` |
+| Scheduler: segmented transfers, queue, speed limiter | `src/lib/downloadEngine.js` |
+| Native window, menus, single-instance, window state | `electron/main.cjs` |
 
 ## Honest limits
 

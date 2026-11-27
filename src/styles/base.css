@@ -383,30 +383,37 @@ select {
   height: var(--taskbar-h);
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 4px;
-  padding: 0 8px;
+  padding: 0 6px;
   background: var(--mica);
   backdrop-filter: blur(30px) saturate(1.8);
   border-top: 1px solid var(--stroke);
   z-index: 9000;
 }
 
+/* flex layout (not absolute clusters) keeps the app list from sliding under
+   the tray icons on narrow laptop windows; the list itself scrolls instead */
 .taskbar-left,
 .taskbar-right {
-  position: absolute;
-  top: 0;
   height: 100%;
   display: flex;
   align-items: center;
   gap: 2px;
+  flex: none;
 }
 
-.taskbar-left {
-  left: 6px;
+.tb-center {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
-.taskbar-right {
-  right: 6px;
+
+.tb-center::-webkit-scrollbar {
+  display: none;
 }
 
 .tb-btn {
@@ -574,10 +581,15 @@ select {
 }
 
 .app-tile span {
+  /* wrap onto a second line instead of cutting names like "Download M…" */
   max-width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.22;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
 }
 
 .start-scroll {
@@ -1174,16 +1186,18 @@ select.input {
 
 .rz {
   position: absolute;
-  z-index: 4;
+  z-index: 40;
+  /* keep the whole handle inside the frame so overflow:hidden cannot clip it */
+  touch-action: none;
 }
-.rz-e { top: 6px; right: -3px; bottom: 6px; width: 7px; cursor: ew-resize; }
-.rz-w { top: 6px; left: -3px; bottom: 6px; width: 7px; cursor: ew-resize; }
-.rz-s { left: 6px; right: 6px; bottom: -3px; height: 7px; cursor: ns-resize; }
-.rz-n { left: 6px; right: 6px; top: -3px; height: 6px; cursor: ns-resize; }
-.rz-se { right: -3px; bottom: -3px; width: 12px; height: 12px; cursor: nwse-resize; }
-.rz-sw { left: -3px; bottom: -3px; width: 12px; height: 12px; cursor: nesw-resize; }
-.rz-ne { right: -3px; top: -3px; width: 12px; height: 12px; cursor: nesw-resize; }
-.rz-nw { left: -3px; top: -3px; width: 12px; height: 12px; cursor: nwse-resize; }
+.rz-e { top: 8px; right: 0; bottom: 8px; width: 6px; cursor: ew-resize; }
+.rz-w { top: 8px; left: 0; bottom: 8px; width: 6px; cursor: ew-resize; }
+.rz-s { left: 8px; right: 8px; bottom: 0; height: 6px; cursor: ns-resize; }
+.rz-n { left: 8px; right: 8px; top: 0; height: 4px; cursor: ns-resize; }
+.rz-se { right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 60%, var(--stroke-strong) 60%); }
+.rz-sw { left: 0; bottom: 0; width: 16px; height: 16px; cursor: nesw-resize; }
+.rz-ne { right: 0; top: 0; width: 16px; height: 16px; cursor: nesw-resize; }
+.rz-nw { left: 0; top: 0; width: 16px; height: 16px; cursor: nwse-resize; }
 
 /* ---------- download manager ---------- */
 
@@ -1746,4 +1760,1104 @@ select.input {
   .tb-center .tb-btn:not(:has(.running-dot)):nth-child(n + 6) {
     display: none;
   }
+}
+
+/* =====================================================================
+   Linux desktop shell (GNOME / COSMIC flavour)
+   ===================================================================== */
+
+:root {
+  --panel-h: 32px;
+  --dock-w: 56px;
+  --gnome-radius: 12px;
+  --panel-bg: rgba(18, 21, 28, 0.62);
+  --panel-fg: #f2f5fa;
+  --panel-fg-dim: rgba(242, 245, 250, 0.72);
+  --panel-hover: rgba(255, 255, 255, 0.14);
+}
+
+[data-theme='light'] {
+  --panel-bg: rgba(250, 251, 253, 0.72);
+  --panel-fg: #14171d;
+  --panel-fg-dim: rgba(20, 23, 29, 0.68);
+  --panel-hover: rgba(0, 0, 0, 0.09);
+}
+
+.desktop.gnome .wallpaper {
+  inset: var(--panel-h) 0 0 0;
+}
+
+.desktop.gnome.shell-dock-left .wallpaper {
+  left: var(--dock-w);
+}
+
+/* ---------------- top panel ---------------- */
+
+.gpanel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--panel-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+  background: var(--panel-bg);
+  backdrop-filter: blur(28px) saturate(1.6);
+  color: var(--panel-fg);
+  font-size: 11.5px;
+  z-index: 9400;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+
+.gpanel-left,
+.gpanel-right {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gpanel-btn {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--panel-fg);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.gpanel-btn:hover {
+  background: var(--panel-hover);
+}
+
+.gpanel-btn.active {
+  background: var(--panel-hover);
+}
+
+.gpanel-btn.icon {
+  padding: 0 6px;
+}
+
+.gpanel-btn.downloads {
+  color: var(--accent-2);
+  font-weight: 600;
+  font-size: 11px;
+}
+
+.gpanel-btn.tray {
+  padding: 0 5px;
+}
+
+.gpanel-workspaces {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+}
+
+.ws-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--panel-fg-dim);
+  opacity: 0.45;
+  transition: all 0.15s ease;
+}
+
+.ws-dot:hover {
+  opacity: 0.9;
+}
+
+.ws-dot.active {
+  opacity: 1;
+  width: 18px;
+  border-radius: 4px;
+  background: var(--panel-fg);
+}
+
+.gpanel-clock {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--panel-fg);
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.gpanel-clock:hover {
+  background: var(--panel-hover);
+}
+
+.gpanel-date {
+  color: var(--panel-fg-dim);
+  font-weight: 400;
+}
+
+/* ---------------- panel menus ---------------- */
+
+.gmenu {
+  position: absolute;
+  top: calc(var(--panel-h) + 4px);
+  right: 6px;
+  width: 300px;
+  background: var(--mica-strong);
+  backdrop-filter: blur(36px) saturate(1.7);
+  border: 1px solid var(--stroke-strong);
+  border-radius: var(--gnome-radius);
+  box-shadow: var(--shadow-menu);
+  padding: 10px;
+  z-index: 9450;
+  animation: menu-in 0.13s ease;
+  color: var(--text);
+}
+
+.quick-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 10px;
+  border-bottom: 1px solid var(--stroke);
+  margin-bottom: 10px;
+}
+
+.quick-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.quick-tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--stroke);
+  color: var(--text-2);
+  text-align: left;
+}
+
+.quick-tile.on {
+  background: color-mix(in srgb, var(--accent) 78%, #000 0%);
+  border-color: transparent;
+  color: #fff;
+}
+
+.quick-tile b {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.quick-tile small {
+  font-size: 10px;
+  opacity: 0.78;
+}
+
+.quick-slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 4px 6px;
+}
+
+.quick-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.quick-stats > div {
+  background: var(--surface-2);
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+
+.quick-stats small {
+  display: block;
+  font-size: 10px;
+  color: var(--text-3);
+}
+
+.quick-stats b {
+  font-size: 12px;
+}
+
+.quick-graph {
+  margin: 8px 0 4px;
+  opacity: 0.9;
+}
+
+[data-theme='dark'] .quick-graph svg path[stroke] {
+  filter: drop-shadow(0 0 6px rgba(76, 194, 255, 0.35));
+}
+
+.quick-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.quick-actions .btn {
+  flex: 1;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+/* calendar */
+
+.calendar-menu {
+  width: 286px;
+}
+
+.cal-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 2px 4px 8px;
+}
+
+.cal-date {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.cal-time {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 1px;
+  padding: 0 2px 8px;
+  text-align: center;
+}
+
+.cal-dow {
+  font-size: 9.5px;
+  color: var(--text-3);
+  font-weight: 600;
+  padding-bottom: 3px;
+}
+
+.cal-day {
+  font-size: 11px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--text-2);
+}
+
+.cal-day.today {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.cal-events {
+  padding: 6px 4px 0;
+}
+
+.cal-event {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  color: var(--text-2);
+  padding: 3px 0;
+}
+
+.cal-event .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-2);
+}
+
+.cal-event .dot.purple {
+  background: #a78bfa;
+}
+
+/* ---------------- desktop icons ---------------- */
+
+.desktop.gnome .desktop-icons {
+  top: calc(var(--panel-h) + 10px);
+}
+
+.desktop.gnome.shell-dock-left .desktop-icons {
+  /* the dock sits at 6px and is ~62px wide, so clear it completely */
+  left: calc(var(--dock-w) + 20px);
+}
+
+/* ---------------- dock ---------------- */
+
+.dock {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  background: var(--panel-bg);
+  backdrop-filter: blur(30px) saturate(1.7);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.32);
+  z-index: 9200;
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
+.dock.vertical {
+  left: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  flex-direction: column;
+  border-radius: 16px;
+}
+
+.dock.horizontal {
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  flex-direction: row;
+  border-radius: 16px;
+}
+
+.dock.autohide.vertical {
+  transform: translateY(-50%) translateX(calc(-100% + 12px));
+  opacity: 0.82;
+}
+
+.dock.autohide.horizontal {
+  transform: translateX(-50%) translateY(calc(100% - 12px));
+  opacity: 0.82;
+}
+
+.dock.autohide:hover {
+  transform: translateY(-50%) translateX(0);
+  opacity: 1;
+}
+
+.dock.autohide.horizontal:hover {
+  transform: translateX(-50%) translateY(0);
+}
+
+.dock-item {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  transition: background 0.13s ease, transform 0.13s ease;
+}
+
+.dock-item:hover {
+  background: var(--panel-hover);
+  transform: scale(1.06);
+}
+
+.dock-item.active {
+  background: var(--panel-hover);
+}
+
+.dock-dot {
+  position: absolute;
+  bottom: -3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent-2);
+}
+
+.dock.vertical .dock-dot {
+  left: -4px;
+  bottom: auto;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.dock-item.active .dock-dot {
+  width: 13px;
+  border-radius: 2px;
+}
+
+/* ---------------- overview ---------------- */
+
+.overview {
+  position: absolute;
+  inset: 0;
+  z-index: 9300;
+  padding: calc(var(--panel-h) + 18px) 26px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: rgba(10, 13, 20, 0.55);
+  backdrop-filter: blur(32px) saturate(1.35);
+  color: var(--panel-fg);
+  animation: overview-in 0.18s ease;
+}
+
+@keyframes overview-in {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+}
+
+.ov-search {
+  align-self: center;
+  width: min(520px, 100%);
+  height: 36px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  color: #fff;
+}
+
+.ov-search input {
+  flex: 1;
+  background: none;
+  border: 0;
+  outline: 0;
+  color: #fff;
+  font-size: 12.5px;
+}
+
+.ov-search input::placeholder {
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.ov-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 16px;
+}
+
+.ov-main {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.ov-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.72);
+  margin-bottom: 8px;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.ov-label .muted {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.ov-windows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.ov-card {
+  cursor: pointer;
+}
+
+.ov-card:hover .ov-thumb {
+  border-color: rgba(255, 255, 255, 0.42);
+  transform: translateY(-2px);
+}
+
+.ov-thumb {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #151922;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+.ov-thumb-bar {
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 7px;
+  background: rgba(255, 255, 255, 0.07);
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.ov-thumb-bar span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ov-close {
+  color: rgba(255, 255, 255, 0.6);
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+
+.ov-close:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+.ov-thumb-body {
+  height: 118px;
+  background: #0f131a;
+  padding: 8px;
+  overflow: hidden;
+}
+
+.ov-caption {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.78);
+  margin-top: 5px;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ov-empty {
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
+  padding: 28px;
+  text-align: center;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.55);
+  grid-column: 1 / -1;
+}
+
+.ov-apps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 6px;
+}
+
+.ov-app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 6px;
+  border-radius: 10px;
+  color: #fff;
+  font-size: 11px;
+  text-align: center;
+}
+
+.ov-app:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.ov-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ov-file {
+  padding: 5px 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.13);
+  color: #fff;
+  font-size: 11.5px;
+}
+
+.ov-file:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.ov-workspaces {
+  width: 176px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.ov-ws {
+  border-radius: 9px;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 10.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.ov-ws.active {
+  border-color: var(--accent-2);
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+  color: #fff;
+}
+
+.ov-ws-thumb {
+  height: 44px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.32);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 4px;
+  align-content: flex-start;
+}
+
+.ov-ws-chip {
+  width: 22px;
+  height: 14px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.32);
+}
+
+/* thumbnail content */
+
+.thumb-dm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.thumb-row {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.thumb-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: linear-gradient(150deg, #1fb6a6, #0f7dde);
+  flex: none;
+}
+
+.thumb-line {
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.22);
+  margin-bottom: 4px;
+}
+
+.thumb-track {
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  width: 100px;
+}
+
+.thumb-track i {
+  display: block;
+  height: 100%;
+  background: #4cc2ff;
+}
+
+.thumb-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.thumb-urlbar {
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.14);
+  margin-bottom: 3px;
+}
+
+.thumb-hero {
+  height: 44px;
+  border-radius: 5px;
+  background: linear-gradient(140deg, #4facfe, #00d4ff);
+  opacity: 0.75;
+  margin-bottom: 4px;
+}
+
+.thumb-term {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: 'Cascadia Code', monospace;
+  font-size: 8.5px;
+  color: #9fe0c0;
+}
+
+.thumb-term .dim {
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.thumb-generic {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 6px;
+}
+
+/* ---------------- alt-tab ---------------- */
+
+.alttab {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--panel-bg);
+  backdrop-filter: blur(30px) saturate(1.7);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  z-index: 9600;
+  max-width: min(900px, 92vw);
+  overflow-x: auto;
+}
+
+.alttab-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: #fff;
+  font-size: 10.5px;
+  max-width: 110px;
+}
+
+.alttab-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.alttab-item.current {
+  background: rgba(255, 255, 255, 0.18);
+  outline: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+/* ---------------- lock screen ---------------- */
+
+.lockscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 9900;
+  background-size: cover;
+  background-position: center;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  overflow: hidden;
+}
+
+.lock-veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(4, 8, 16, 0.55), rgba(4, 8, 16, 0.72));
+  backdrop-filter: blur(18px) saturate(1.2);
+}
+
+.lock-center {
+  position: absolute;
+  top: 12vh;
+  text-align: center;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6);
+}
+
+.lock-time {
+  font-size: clamp(56px, 9vw, 96px);
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.lock-date {
+  font-size: 15px;
+  margin-top: 8px;
+  opacity: 0.88;
+}
+
+.lock-panel {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 22px 26px;
+  border-radius: 16px;
+  background: rgba(20, 24, 32, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(26px);
+  width: min(340px, 90vw);
+  margin-top: 22vh;
+}
+
+.lock-panel.shake {
+  animation: shake 0.35s ease;
+}
+
+@keyframes shake {
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+
+.lock-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 36px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.13);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 0 6px 0 12px;
+}
+
+.lock-input input {
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: #fff;
+  font-size: 12.5px;
+}
+
+.lock-input input::placeholder {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.lock-submit {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+
+.lock-actions {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+  justify-content: center;
+  margin-top: 2px;
+}
+
+.lock-action {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.lock-action:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.lock-action.danger:hover {
+  background: rgba(196, 43, 28, 0.55);
+}
+
+/* ---------------- hints card ---------------- */
+
+.shell-hints {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 274px;
+  border-radius: 12px;
+  background: var(--panel-bg);
+  backdrop-filter: blur(26px) saturate(1.6);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.32);
+  color: var(--panel-fg);
+  padding: 10px 12px;
+  z-index: 9150;
+  animation: toast-in 0.25s ease;
+}
+
+.shell-hints.leaving {
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.hints-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  margin-bottom: 8px;
+}
+
+.hints-head .icon-btn {
+  margin-left: auto;
+  color: var(--panel-fg-dim);
+  width: 22px;
+  height: 22px;
+}
+
+.hints-head .icon-btn:hover {
+  background: var(--panel-hover);
+  color: var(--panel-fg);
+}
+
+.hint-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10.5px;
+  padding: 2.5px 0;
+  color: var(--panel-fg-dim);
+}
+
+.hint-row kbd {
+  font-family: var(--font);
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--panel-fg);
+  min-width: 92px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.hints-foot {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 10px;
+  color: var(--panel-fg-dim);
+  line-height: 1.5;
+}
+
+/* windows get a slightly rounder GNOME look + work area offset */
+
+.desktop.gnome .window {
+  border-radius: 10px;
+}
+
+.desktop.gnome .window.maximized {
+  border-radius: 0;
+  top: var(--panel-h) !important;
+  height: calc(100% - var(--panel-h)) !important;
+}
+
+/* ---------------- responsive ---------------- */
+
+@media (max-width: 860px) {
+  .ov-workspaces {
+    display: none;
+  }
+  .ov-thumb-body {
+    height: 96px;
+  }
+  .shell-hints {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  :root {
+    --panel-h: 34px;
+  }
+  .gpanel-btn.activities {
+    padding: 0 6px;
+    font-size: 11px;
+  }
+  .gpanel-date,
+  .gpanel-workspaces,
+  .gpanel-btn.downloads span {
+    display: none;
+  }
+  .gpanel-clock {
+    font-size: 11px;
+  }
+  .ov-windows {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+  .dock.vertical {
+    left: 50%;
+    top: auto;
+    bottom: 8px;
+    transform: translateX(-50%);
+    flex-direction: row;
+  }
+  .dock.vertical .dock-dot {
+    left: 50%;
+    top: auto;
+    bottom: -3px;
+    transform: translateX(-50%);
+  }
+}
+
+/* popovers (panel menus, alt-tab, overview) sit above windows */
+.gmenu,
+.alttab,
+.overview,
+.shell-hints {
+  z-index: 9700;
+}
+
+.overview {
+  z-index: 9600;
+}
+
+/* GNOME mode: the dock owns the left gutter, so desktop icons start after it */
+.desktop.gnome.shell-dock-left .desktop-icons {
+  max-width: calc(100% - var(--dock-w) - 40px);
 }

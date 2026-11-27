@@ -1,0 +1,138 @@
+# Builds the installable artefacts and attaches them to a GitHub Release.
+#
+#   • arena-os.html            single file, works offline, doubles as a Windows/macOS artefact
+#   • arena-os-1.0.0.AppImage  any Linux distro, no root needed
+#   • arena-os_1.0.0_amd64.deb Ubuntu · Debian · Kali · Mint · Pop!_OS
+#   • arena-os-1.0.0.x86_64.rpm Fedora · RHEL · openSUSE
+#   • arena-os-1.0.0.tar.gz    Arch · Manjaro (also what the PKGBUILD expects)
+#
+# Triggers: pushing a tag like v1.0.0, or "Run workflow" in the Actions tab.
+name: Release packages
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to create/update (e.g. v1.0.0)'
+        required: true
+        default: v1.0.0
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  web:
+    name: Offline single file
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/package.mjs
+      - name: Sanity-check the single file
+        run: |
+          test -s arena-os.html
+          grep -q "data:image/jpeg;base64" arena-os.html   # wallpaper inlined
+          ! grep -q 'dist/app.js' arena-os.html            # no external bundle refs
+          ls -lh arena-os.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arena-os-html
+          path: arena-os.html
+
+  linux:
+    name: Linux packages (deb · rpm · AppImage · tar.gz)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/make-icons.mjs
+      - run: node scripts/package.mjs
+
+      # electron-builder downloads the Electron runtime; cache it between runs.
+      - name: Cache Electron + builder tooling
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+          key: electron-38-linux-${{ hashFiles('package-lock.json') }}
+
+      - name: Install packaging tools (fpm needs rpm + fakeroot)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rpm fakeroot
+
+      - name: Build Linux targets
+        run: npx electron-builder --linux --publish never
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Verify what came out
+        run: |
+          set -e
+          ls -lh release/
+          for f in release/*.deb release/*.rpm release/*.AppImage; do test -s "$f"; done
+          # the .deb must carry the desktop entry + icon
+          dpkg-deb -c release/*.deb | grep -q 'share/applications' || echo "::warning::no desktop entry in deb"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arena-os-linux-x64
+          path: |
+            release/*.deb
+            release/*.rpm
+            release/*.AppImage
+            release/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Attach everything to the release
+    needs: [web, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Flatten artefacts
+        run: |
+          mkdir -p files
+          find artifacts -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' -o -name 'arena-os.html' \) -exec cp {} files/ \;
+          ls -lh files/
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: Arena OS ${{ env.TAG }}
+          draft: false
+          generate_release_notes: true
+          body: |
+            ## Install
+
+            | Distro | File | Command |
+            | --- | --- | --- |
+            | Ubuntu · Debian · Kali · Mint · Pop!_OS | `arena-os_*_amd64.deb` | `sudo apt install ./arena-os_*_amd64.deb` |
+            | Fedora · RHEL · openSUSE | `arena-os-*.x86_64.rpm` | `sudo dnf install ./arena-os-*.x86_64.rpm` |
+            | Any Linux (no root) | `arena-os-*.AppImage` | `chmod +x arena-os-*.AppImage && ./arena-os-*.AppImage` |
+            | Arch · Manjaro · EndeavourOS | build `distro/arch/PKGBUILD` | `cd distro/arch && makepkg -si` |
+            | Windows · macOS · any browser | `arena-os.html` | double-click it — no install needed |
+
+            The AppImage is the quickest way to try it. The `arena-os.html` file is the same app
+            bundled into one offline page.
+          files: |
+            files/*

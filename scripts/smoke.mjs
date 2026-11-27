@@ -35,6 +35,12 @@ const results = [];
 const check = (name, fn) => {
   try {
     const value = fn();
+    // A string is a message only. Checks that build a conditional message
+    // return { ok, detail } so a failure can actually be reported.
+    if (value && typeof value === 'object' && 'ok' in value) {
+      results.push({ name, ok: !!value.ok, detail: value.detail ? String(value.detail) : '' });
+      return;
+    }
     results.push({ name, ok: value !== false, detail: value === true || value === false ? '' : String(value) });
   } catch (err) {
     results.push({ name, ok: false, detail: err.message });
@@ -49,35 +55,40 @@ await sleep(400);
 const doc = window.document;
 const text = () => doc.getElementById('root')?.textContent || '';
 
-check('desktop renders a taskbar', () => !!doc.querySelector('.taskbar'));
-check('start button present', () => !!doc.querySelector('.tb-btn'));
+check('desktop renders a shell', () => !!doc.querySelector('.desktop'));
 check('window opened on boot (Download Manager)', () => !!doc.querySelector('.window .dm'));
 check('download rows rendered', () => doc.querySelectorAll('.dm-row').length);
 
 // Open every app through the start menu and make sure no window crashes.
-const tiles = [...doc.querySelectorAll('.app-tile')];
-check('start menu exposes apps', () => tiles.length);
-doc.querySelector('[data-tb-toggle="start"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-await sleep(60);
-check('start menu opens', () => doc.querySelectorAll('.app-tile').length >= 10);
+check('linux shell renders a top panel', () => !!doc.querySelector('.gpanel'));
+check('dock is present', () => doc.querySelectorAll('.dock-item').length >= 5);
+check('no windows shell taskbar in gnome mode', () => !doc.querySelector('.taskbar'));
+
+// Open the GNOME overview and launch every app from there.
+doc.querySelector('.gpanel-btn.activities').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+await sleep(80);
+check('activities overview opens', () => !!doc.querySelector('.overview') && doc.querySelectorAll('.ov-app').length >= 10);
 const names = [];
 for (let i = 0; i < 11; i++) {
-  const startBtn = doc.querySelector('[data-tb-toggle="start"]');
-  if (!startBtn) { console.log('start button missing at iteration', i, 'errors:', errors.slice(0,3)); break; }
-  if (!doc.querySelector('.start-menu')) startBtn.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-  await sleep(60);
-  const tile = [...doc.querySelectorAll('.app-tile')][i];
+  const overviewBtn = doc.querySelector('.gpanel-btn.activities');
+  if (!overviewBtn) { console.log('panel missing at iteration', i, 'errors:', errors.slice(0,3)); break; }
+  if (!doc.querySelector('.overview')) overviewBtn.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await sleep(70);
+  const tile = [...doc.querySelectorAll('.ov-app')][i];
   if (!tile) break;
   names.push(tile.textContent.trim());
   tile.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-  await sleep(60);
+  await sleep(70);
 }
 check('every app opened a window', () => {
   const count = doc.querySelectorAll('.window').length;
   const empty = [...doc.querySelectorAll('.window-body')].filter((b) => !b.textContent.trim()).length;
   return count >= 11 && empty === 0 ? `windows=${count}` : `windows=${count} emptyBodies=${empty} opened=${names.join(', ')}`;
 });
-check('no rendering errors', () => (errors.length ? `errors: ${errors.slice(0, 3).join(' | ')}` : true));
+check('no rendering errors', () => ({
+  ok: errors.length === 0,
+  detail: errors.slice(0, 3).join(' | '),
+}));
 
 // Drive a download from the New download dialog.
 const newBtn = [...doc.querySelectorAll('button')].find((b) => b.textContent.includes('New download'));
@@ -100,9 +111,10 @@ check('task appears in list', () => text().includes('smoke-test.mp4'));
 await sleep(2200);
 const row = [...doc.querySelectorAll('.dm-row')].find((r) => r.textContent.includes('smoke-test.mp4'));
 check('segmented progress advances', () => {
-  const cells = [...(row?.querySelectorAll('.seg-cell i') || [])];
-  const widths = cells.map((c) => parseFloat(c.style.width) || 0);
-  return widths.length ? `segments=${widths.length} maxProgress=${Math.max(...widths).toFixed(1)}%` : 'no segments';
+  const fill = row?.querySelector('.seg-line .fill');
+  const dividers = row?.querySelectorAll('.seg-line .divider').length || 0;
+  const pct = parseFloat(fill?.style.width) || 0;
+  return { ok: pct > 0, detail: `progress=${pct.toFixed(1)}% dividers=${dividers}` };
 });
 check('speed is reported', () => /\d+(\.\d+)? (KB|MB)\/s/.test(row?.textContent || '') );
 
@@ -115,6 +127,27 @@ check('pause works', () => row.textContent.includes('Paused'));
 // Theme + wallpaper switching via localStorage-backed prefs.
 check('css variables applied', () => doc.documentElement.dataset.theme);
 check('wallpaper element exists', () => !!doc.querySelector('.wallpaper'));
+
+// Shell interactions: workspace switching + lock screen + overview.
+doc.querySelectorAll('.ws-dot')[1]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+await sleep(60);
+check('workspace 2 becomes active', () => doc.querySelectorAll('.ws-dot')[1]?.classList.contains('active'));
+doc.querySelectorAll('.ws-dot')[0]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+await sleep(60);
+
+doc.querySelector('.quick-menu, .gpanel-btn.tray')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+await sleep(60);
+check('system menu opens', () => !!doc.querySelector('.quick-menu'));
+check('system menu shows live download stats', () =>
+  /\d+(\.\d+)? (B|KB|MB|GB)/.test(doc.querySelector('.quick-stats')?.textContent || ''),
+);
+
+doc.querySelector('.quick-menu .icon-btn[title="Lock screen"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+await sleep(100);
+check('lock screen appears', () => !!doc.querySelector('.lockscreen'));
+doc.querySelector('.lock-panel button[type="submit"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+await sleep(80);
+check('lock screen unlocks', () => !doc.querySelector('.lockscreen'));
 
 const failures = results.filter((r) => !r.ok);
 for (const r of results) console.log(`${r.ok ? '✓' : '✗'} ${r.name}${r.detail ? ` — ${r.detail}` : ''}`);

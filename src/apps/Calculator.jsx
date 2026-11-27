@@ -11,7 +11,8 @@ const KEYS = [
 ];
 
 export default function Calculator({ win }) {
-  const { updateWindow } = useOS();
+  const { updateWindow, focused } = useOS();
+  const active = focused === win.id;
   const [display, setDisplay] = useState('0');
   const [acc, setAcc] = useState(null);
   const [op, setOp] = useState(null);
@@ -114,15 +115,21 @@ export default function Calculator({ win }) {
     [display, acc, op, fresh],
   );
 
+  // Typing everywhere on the desktop must not drive the calculator: only the
+  // focused window reacts, and never while another field has the caret.
   useEffect(() => {
+    if (!active) return undefined;
     const onKey = (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       const map = { '/': '÷', '*': '×', '-': '−', '+': '+', Enter: '=', Backspace: '⌫', Escape: 'C' };
       if (/^[0-9.]$/.test(e.key)) press(e.key);
       else if (map[e.key]) press(map[e.key]);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [press]);
+  }, [press, active]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--surface-2)' }}>
