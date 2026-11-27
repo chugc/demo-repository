@@ -2,11 +2,22 @@
   "manifest_version": 3,
   "name": "Chunarughat Govt. College Download Manager",
   "short_name": "CGC Downloader",
-  "version": "1.0.0",
+  "version": "1.0.4",
   "description": "Catches every video, audio and image on a page and hands it to the CGC download engine — pick a quality, choose up to 100 parts, download.",
-  "permissions": ["activeTab", "scripting", "storage", "contextMenus", "tabs"],
-  "host_permissions": ["<all_urls>"],
-  "background": { "service_worker": "background.js", "type": "module" },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "contextMenus",
+    "tabs"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
   "action": {
     "default_title": "CGC Download Manager",
     "default_popup": "popup.html",
@@ -25,20 +36,36 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["media.js", "content.js"],
-      "css": ["overlay.css"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "media.js",
+        "content.js"
+      ],
+      "css": [
+        "overlay.css"
+      ],
       "run_at": "document_idle",
       "all_frames": false
     }
   ],
   "commands": {
     "toggle-overlay": {
-      "suggested_key": { "default": "Alt+Shift+M" },
+      "suggested_key": {
+        "default": "Alt+Shift+M"
+      },
       "description": "Show/hide the media catcher on this page"
     }
   },
   "web_accessible_resources": [
-    { "resources": ["icons/*.png"], "matches": ["<all_urls>"] }
+    {
+      "resources": [
+        "icons/*.png"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
   ]
 }

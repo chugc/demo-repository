@@ -18,6 +18,13 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(ROOT, 'extension');
 const manifest = JSON.parse(fs.readFileSync(path.join(SRC, 'manifest.json'), 'utf8'));
+// The extension ships with the app, so it follows the app's version — one
+// version to bump, and the zip name in the docs/release cannot drift.
+const APP_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+if (manifest.version !== APP_VERSION) {
+  manifest.version = APP_VERSION;
+  fs.writeFileSync(path.join(SRC, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+}
 
 // Everything the extension needs at runtime, nothing else (no test files, no
 // docs, and above all no previous zip).
