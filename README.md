@@ -175,11 +175,11 @@ npm run smoke        # jsdom boot test: opens every app, drives a download
 npm run test:engine  # unit tests for the download scheduler (no browser needed)
 ```
 
-## Deploying
+## Deploying elsewhere
 
-`index.html` uses relative asset paths, so the folder works from any static host. Pushing to
-`main` runs `.github/workflows/pages.yml`, which builds the bundle and publishes
-`index.html`, `dist/` and `public/` to GitHub Pages.
+`index.html` uses relative asset paths, so the folder works from any static host (Netlify,
+Cloudflare Pages, Vercel, a plain nginx). The Pages workflow only exists so GitHub can host the
+demo for free — see "Make it public" above for the two settings it needs.
 
 ## Layout
 
