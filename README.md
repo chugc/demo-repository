@@ -54,6 +54,20 @@ boundaries, toast notifications with actions, taskbar flyouts, right-click deskt
 
 ## Run it
 
+### Easiest: one file, no install
+
+Download **`arena-os.html`** from the repository root and double-click it. Everything (CSS,
+JavaScript, Inter font, wallpaper, favicon) is inlined into that single ~700 kB file, so it
+opens offline in Chrome, Edge, Firefox or Safari — **no Node.js, no build, no server**. There is
+nothing to "install": it is a web app, not a native program, so there is no OS kernel, driver or
+admin password involved. Saving it to your desktop and pinning it as an app (Chrome: ⋮ →
+*Cast, save and share* → *Install page as app*) gives you a normal-looking program window.
+
+`npm run package` regenerates that file, and it is also served at `/arena-os.html` by
+`npm start` — handy when you want to send someone a single link instead of a zip.
+
+### From source
+
 ```bash
 npm install
 npm run dev      # esbuild watch + static server on http://localhost:3000
@@ -103,6 +117,30 @@ scripts/                build, dev server, static server, smoke + engine tests
 | `docs/screenshot-dark.png` | three live transfers, one with the per-connection inspector open |
 | `docs/screenshot-start.png` | start menu with recent files and all apps |
 | `docs/screenshot-light.png` | light theme, personalization page |
+
+## Which "kernel" is this?
+
+None — and the question is worth answering honestly. Arena OS is **not** an operating system in
+the kernel sense; it is a single-page web application. The only kernel involved is the one built
+into the browser you open it with (Chrome/Edge → Blink + V8, Firefox → Gecko + SpiderMonkey,
+Safari → WebKit). It runs the same way on Windows, macOS, Linux, Android and iOS because the
+browser is the platform.
+
+What the app *does* implement for real is a small operating-system layer in user space:
+
+| Piece | Where |
+| --- | --- |
+| Window manager (drag, resize, snap, focus z-order, minimise/maximise) | `src/components/Window.jsx`, `src/store.jsx` |
+| Process table, live CPU/memory view, "end task" | `src/apps/TaskManager.jsx` |
+| Virtual file system + persistence (localStorage) | `src/lib/vfs.js` |
+| Scheduler: segmented transfers, queue, speed limiter | `src/lib/downloadEngine.js` |
+| Shell with pipes-less command set (`ls`, `cat`, `dl`, `open`, `neofetch`, …) | `src/apps/Terminal.jsx` |
+
+If you ever wanted a *real* installable package instead of a web app, the honest paths would be
+Electron/Tauri (a window that loads this same HTML) or a WebView shell — each needs a native
+build step and a target OS (Windows `.exe`, macOS `.app`, Linux `.deb`/`.AppImage`). Say the word
+and we can wire up a Tauri config so you get a real double-clickable desktop binary; the app code
+would not change at all.
 
 ## Honest limits
 

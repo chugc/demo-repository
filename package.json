@@ -9,7 +9,8 @@
     "build": "node scripts/build.mjs",
     "start": "node scripts/serve.mjs",
     "smoke": "node scripts/build.mjs && node scripts/smoke.mjs",
-    "test:engine": "node scripts/engine-test.mjs"
+    "test:engine": "node scripts/engine-test.mjs",
+    "package": "node scripts/build.mjs && node scripts/package.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.82.0",
