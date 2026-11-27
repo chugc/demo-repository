@@ -134,9 +134,12 @@ jobs:
 
       - name: Verify what came out
         run: |
-          set -e
-          find release -maxdepth 2 -name '*.deb' -o -maxdepth 2 -name '*.rpm' -o -maxdepth 2 -name '*.AppImage' -o -maxdepth 2 -name '*.tar.gz' | xargs -r ls -lh
-          for f in release/deb/*.deb release/appimage/*.AppImage release/targz/*.tar.gz; do test -s "$f"; done
+          echo "=== tree:"; find release -maxdepth 2 -type f -printf '%p %s\n' | sort
+          echo "=== required files:"
+          for f in release/deb/*.deb release/appimage/*.AppImage release/targz/*.tar.gz; do
+            if [ -s "$f" ]; then echo "ok   $f"; else echo "::error title=missing::$f is empty"; MISSING=1; fi
+          done
+          test -z "${MISSING:-}"
           # the .deb must carry the desktop entry + icon
           dpkg-deb -c release/deb/*.deb | grep -q 'share/applications' || echo "::warning::no desktop entry in deb"
           ls release/rpm/*.rpm 2>/dev/null || echo "::warning::no rpm this run (rpmbuild failed; see the annotations)"
