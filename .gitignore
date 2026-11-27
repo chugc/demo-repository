@@ -1,0 +1,16 @@
+# dependencies
+node_modules/
+
+# build output (produced by `npm run build`, deployed by CI)
+dist/
+
+# editor / OS noise
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+
+# local test artifacts
+coverage/
+*.png.tmp
