@@ -6,10 +6,12 @@ import { AppIcon } from './AppIcon.jsx';
 import { clsx } from '../lib/utils.js';
 
 const TASKBAR = 48;
-const TITLEBAR = 34;
+const PANEL = 32;
 
-export default function WindowFrame({ win, children }) {
-  const { focused, focusWindow, closeWindow, minimizeWindow, toggleMaximize, updateWindow, viewport } = useOS();
+export default function WindowFrame({ win, children, hidden = false }) {
+  const { focused, focusWindow, closeWindow, minimizeWindow, toggleMaximize, updateWindow, viewport, prefs } = useOS();
+  const gnome = prefs.shell === 'gnome';
+  const topOffset = gnome ? PANEL : 0;
   const active = focused === win.id;
   const [drag, setDrag] = useState(null);
   const [snap, setSnap] = useState(null);
@@ -33,6 +35,14 @@ export default function WindowFrame({ win, children }) {
     if (e.button !== 0) return;
     if (e.target.closest('.win-btn')) return;
     focusWindow(win.id);
+    if (win.tiled) {
+      // Pull the tiled window back to its original size under the cursor.
+      const r = win.restore || { w: Math.round(viewport.w * 0.62), h: Math.round(viewport.h * 0.66) };
+      const nx = Math.min(Math.max(e.clientX - r.w / 2, 0), Math.max(0, viewport.w - r.w));
+      updateWindow(win.id, { tiled: null, w: r.w, h: r.h, x: nx, y: topOffset, restore: null });
+      setDrag({ startX: e.clientX, startY: e.clientY, ox: nx, oy: topOffset });
+      return;
+    }
     const startX = e.clientX;
     const startY = e.clientY;
     setDrag({ startX, startY, ox: win.x, oy: win.y });
@@ -59,12 +69,13 @@ export default function WindowFrame({ win, children }) {
         toggleMaximize(win.id);
       } else if (snap === 'left' || snap === 'right') {
         const w = Math.round(viewport.w / 2);
-        const h = viewport.h - TASKBAR;
+        const h = viewport.h - TASKBAR - topOffset;
         updateWindow(win.id, {
           maximized: false,
+          tiled: snap,
           restore: { x: win.x, y: win.y, w: win.w, h: win.h },
           x: snap === 'left' ? 0 : w,
-          y: 0,
+          y: topOffset,
           w,
           h,
         });
@@ -78,7 +89,7 @@ export default function WindowFrame({ win, children }) {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, [drag, snap, win, updateWindow, toggleMaximize, clampToDesktop, viewport]);
+  }, [drag, snap, win, updateWindow, toggleMaximize, clampToDesktop, viewport, topOffset]);
 
   const startResize = (e, dir) => {
     e.preventDefault();
@@ -115,8 +126,22 @@ export default function WindowFrame({ win, children }) {
   if (win.minimized) return null;
 
   const style = win.maximized
-    ? { left: 0, top: 0, width: '100%', height: `calc(100% - ${TASKBAR}px)`, zIndex: win.z }
-    : { left: win.x, top: win.y, width: win.w, height: win.h, zIndex: win.z };
+    ? {
+        left: 0,
+        top: topOffset,
+        width: '100%',
+        height: `calc(100% - ${topOffset + TASKBAR}px)`,
+        zIndex: win.z,
+        display: hidden ? 'none' : undefined,
+      }
+    : {
+        left: win.x,
+        top: Math.max(win.y, topOffset),
+        width: win.w,
+        height: win.h,
+        zIndex: win.z,
+        display: hidden ? 'none' : undefined,
+      };
 
   return (
     <>
@@ -125,12 +150,12 @@ export default function WindowFrame({ win, children }) {
           className="snap-preview"
           style={
             snap === 'max'
-              ? { left: 0, top: 0, width: viewport.w, height: viewport.h - TASKBAR }
+              ? { left: 0, top: topOffset, width: viewport.w, height: viewport.h - TASKBAR - topOffset }
               : {
                   left: snap === 'left' ? 0 : viewport.w / 2,
-                  top: 0,
+                  top: topOffset,
                   width: viewport.w / 2,
-                  height: viewport.h - TASKBAR,
+                  height: viewport.h - TASKBAR - topOffset,
                 }
           }
         />

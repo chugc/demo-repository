@@ -1,0 +1,72 @@
+name: Build Linux packages
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    name: deb + rpm + AppImage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web bundle, icons and single-file build
+        run: |
+          npm run build
+          node scripts/make-icons.mjs
+          node scripts/package.mjs
+
+      # electron-builder downloads a prebuilt Electron runtime unless it is cached.
+      - name: Cache Electron runtime
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+          key: electron-${{ runner.os }}-38.2.2
+
+      # FPM (used for the .deb/.rpm targets) needs ruby tooling on the runner.
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rpm fakeroot
+
+      - name: Build .deb, .rpm, .AppImage and tar.gz
+        run: npx electron-builder --linux --publish never
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Show what was produced
+        run: ls -lh release/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arena-os-linux-x64
+          path: |
+            release/*.deb
+            release/*.rpm
+            release/*.AppImage
+            release/*.tar.gz
+          if-no-files-found: error
+
+      - name: Attach packages to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/*.deb
+            release/*.rpm
+            release/*.AppImage
+            release/*.tar.gz

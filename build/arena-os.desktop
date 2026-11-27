@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Arena OS
+GenericName=Desktop Environment
+Comment=A GNOME-style desktop and IDM-style download manager
+Exec=arena-os %U
+Icon=arena-os
+Terminal=false
+Categories=Utility;Network;FileTransfer;
+Keywords=download;desktop;manager;idm;gnome;workspaces;
+StartupNotify=true
+StartupWMClass=Arena OS

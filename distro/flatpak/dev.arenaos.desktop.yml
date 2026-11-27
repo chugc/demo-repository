@@ -1,0 +1,30 @@
+# Flatpak wrapper — works on every distribution (Fedora, Ubuntu, Debian, Arch, Kali…)
+#   flatpak install flathub org.electronjs.Electron2.BaseApp//24.08
+#   flatpak-builder --user --install --force-clean build-dir dev.arenaos.desktop.yml
+app-id: dev.arenaos.desktop
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+base: org.electronjs.Electron2.BaseApp
+base-version: '24.08'
+command: arena-os
+separate-locales: false
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --share=network
+  - --filesystem=xdg-download
+modules:
+  - name: arena-os
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/arena-os
+      - cp -r index.html dist public electron package.json /app/arena-os/
+      - install -Dm755 arena-os.sh /app/bin/arena-os
+      - install -Dm644 build/arena-os.desktop /app/share/applications/dev.arenaos.desktop
+      - install -Dm644 build/icons/512x512.png /app/share/icons/hicolor/512x512/apps/dev.arenaos.desktop.png
+    sources:
+      - type: dir
+        path: ../..

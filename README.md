@@ -1,15 +1,64 @@
-# Arena OS — a browser desktop with an IDM-style download manager
+# Arena OS
 
-A tiny operating system that runs in one browser tab: Windows 11–flavoured desktop, window
-manager, taskbar, start menu — and in the middle of it, a **Download Manager inspired by
-Internet Download Manager** with real scheduling behaviour.
+A **GNOME / COSMIC-flavoured Linux desktop environment** that you can install on Fedora, Ubuntu,
+Debian, Arch or Kali — plus the IDM-inspired download manager that started the project. It is a
+web-platform desktop wrapped in a native Electron shell, so the same code runs as an installed app
+with its own window and icon, or in any browser tab.
 
-![Arena OS desktop with the Download Manager running three segmented transfers](docs/screenshot-dark.png)
+![Arena OS desktop with the top panel, dock and Download Manager](docs/gnome-desktop.png)
 
 <p align="center">
-  <img src="docs/screenshot-start.png" width="49%" alt="Start menu" />
-  <img src="docs/screenshot-light.png" width="49%" alt="Light theme settings" />
+  <img src="docs/gnome-overview.png" width="32%" alt="Activities overview with workspaces" />
+  <img src="docs/gnome-lock.png" width="32%" alt="Lock screen" />
+  <img src="docs/gnome-light.png" width="32%" alt="Light theme" />
 </p>
+
+## Install on Linux
+
+Every package below ships the same app. Pick whichever matches your distro:
+
+| Distro | Package | Command |
+| --- | --- | --- |
+| Ubuntu · Debian · Kali · Mint · Pop!_OS | `arena-os_1.0.0_amd64.deb` | `sudo apt install ./arena-os_1.0.0_amd64.deb` |
+| Fedora · RHEL · openSUSE (rpm) | `arena-os-1.0.0.x86_64.rpm` | `sudo dnf install ./arena-os-1.0.0.x86_64.rpm` |
+| Any distro (no root needed) | `arena-os-1.0.0.AppImage` | `chmod +x arena-os-*.AppImage && ./arena-os-*.AppImage` |
+| Arch · Manjaro · EndeavourOS | `distro/arch/PKGBUILD` | `cd distro/arch && makepkg -si` |
+| Any distro (sandboxed) | `distro/flatpak/*.yml` | `flatpak-builder --user --install …` |
+
+Then launch **Arena OS** from your application menu, or run `arena-os` in a terminal. The
+packages install a `.desktop` entry (`Utility;Network;FileTransfer;`), a hicolor icon set and a
+`/usr/bin/arena-os` launcher — the same conventions as any other Linux app.
+
+> **Where the binaries come from:** electron-builder needs to download a ~90 MB Electron runtime,
+> and this development sandbox has no access to GitHub releases. The `.github/workflows/linux-packaging.yml`
+> workflow builds the real `.deb`, `.rpm`, `.AppImage` and `.tar.gz` on a runner that does have
+> network access — push a tag (`git tag v1.0.0 && git push --tags`) and the files land on the
+> release page. Locally, `npm run dist` does the same thing on your machine.
+
+### Build the packages yourself
+
+```bash
+npm install
+npm run dist            # AppImage + deb + rpm + tar.gz into release/
+npm run dist:deb        # only the Debian package
+npm run dist:rpm        # only the RPM package
+npm run dist:appimage   # only the portable AppImage
+npm run electron        # run the native window straight from source
+```
+
+### The desktop shell
+
+- **Top panel** — Activities, workspace dots, clock/calendar, live download speed, tray menu with
+  Wi-Fi/Bluetooth/dark-style/motion tiles, volume, session actions.
+- **Activities overview** — window thumbnails, search across apps and files, and a workspace strip
+  you can drag windows onto.
+- **Workspaces** — 1–6 configurable desktops (`Super + 1…6`).
+- **Dock** — pinned apps, running indicators, left or bottom, optional auto-hide.
+- **Lock screen** — large clock, user panel, log in / restart / power off.
+- **Keyboard** — `Super+←/→` tiling, `Super+↑` maximise, `Alt+Tab` switcher, `Super+L` lock,
+  `Ctrl+Alt+Space` overview, `Ctrl+Shift+D` Download Manager.
+- **Settings → Desktop** — switch between the GNOME/COSMIC shell and the Windows 11 shell,
+  workspace count, dock position, lock screen, and native runtime info when installed.
 
 ## What is actually implemented
 
@@ -96,6 +145,15 @@ npm run test:engine  # unit tests for the download scheduler (no browser needed)
 ## Layout
 
 ```
+electron/
+  main.cjs              native window, menu, single-instance lock, window state
+  preload.cjs           safe bridge (window.arena) — absent in the browser build
+distro/
+  arch/PKGBUILD         Arch/Manjaro package (uses the system electron)
+  flatpak/*.yml         Flatpak manifest for every distro
+build/
+  icons/                generated PNG icons (16…1024 px)
+  arena-os.desktop      desktop entry installed by the packages
 src/
   main.jsx              boot + app registry + window layer
   store.jsx             OS context: windows, focus, prefs, notifications
@@ -114,17 +172,19 @@ scripts/                build, dev server, static server, smoke + engine tests
 
 | File | What it shows |
 | --- | --- |
-| `docs/screenshot-dark.png` | three live transfers, one with the per-connection inspector open |
-| `docs/screenshot-start.png` | start menu with recent files and all apps |
-| `docs/screenshot-light.png` | light theme, personalization page |
+| `docs/gnome-desktop.png` | top panel, dock and a live transfer |
+| `docs/gnome-overview.png` | Activities with window thumbnails and workspace strip |
+| `docs/gnome-lock.png` | lock screen |
+| `docs/gnome-light.png` | light theme with a second window open |
 
 ## Which "kernel" is this?
 
-None — and the question is worth answering honestly. Arena OS is **not** an operating system in
-the kernel sense; it is a single-page web application. The only kernel involved is the one built
-into the browser you open it with (Chrome/Edge → Blink + V8, Firefox → Gecko + SpiderMonkey,
-Safari → WebKit). It runs the same way on Windows, macOS, Linux, Android and iOS because the
-browser is the platform.
+None — and the question is worth answering honestly. The desktop you see is a **user-space
+environment**, not a kernel. Installed, it is an Electron application: your distro's Linux kernel
+boots, your display server (Wayland or X11) starts, and then Arena OS runs as one more GTK/Chromium
+process inside that session — exactly like GNOME Shell or COSMIC, just built on the web platform
+instead of Clutter/Rust. In a browser tab there is no Electron at all; the only kernel involved is
+the browser's own (Blink + V8 in Chromium).
 
 What the app *does* implement for real is a small operating-system layer in user space:
 
@@ -136,11 +196,16 @@ What the app *does* implement for real is a small operating-system layer in user
 | Scheduler: segmented transfers, queue, speed limiter | `src/lib/downloadEngine.js` |
 | Shell with pipes-less command set (`ls`, `cat`, `dl`, `open`, `neofetch`, …) | `src/apps/Terminal.jsx` |
 
-If you ever wanted a *real* installable package instead of a web app, the honest paths would be
-Electron/Tauri (a window that loads this same HTML) or a WebView shell — each needs a native
-build step and a target OS (Windows `.exe`, macOS `.app`, Linux `.deb`/`.AppImage`). Say the word
-and we can wire up a Tauri config so you get a real double-clickable desktop binary; the app code
-would not change at all.
+For reference, the pieces that make it feel like an OS are still ordinary processes:
+
+| Piece | Where |
+| --- | --- |
+| Window manager (drag, resize, snap, tile, focus z-order, workspaces) | `src/components/Window.jsx`, `src/store.jsx` |
+| Shell (panel, overview, dock, lock screen, alt-tab) | `src/components/shell/*` |
+| Process table, live CPU/memory view, "end task" | `src/apps/TaskManager.jsx` |
+| Virtual file system + persistence (localStorage) | `src/lib/vfs.js` |
+| Scheduler: segmented transfers, queue, speed limiter | `src/lib/downloadEngine.js` |
+| Native window, menus, single-instance, window state | `electron/main.cjs` |
 
 ## Honest limits
 

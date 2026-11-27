@@ -23,6 +23,7 @@ import { clsx, formatBytes, formatSpeed } from '../lib/utils.js';
 import { vfs } from '../lib/vfs.js';
 
 const SECTIONS = [
+  { id: 'desktop', label: 'Desktop', icon: Monitor },
   { id: 'personalize', label: 'Personalization', icon: Palette },
   { id: 'display', label: 'Display & sound', icon: Monitor },
   { id: 'downloads', label: 'Downloads', icon: Download },
@@ -61,6 +62,8 @@ export default function Settings() {
       </div>
 
       <div style={{ flex: 1, minWidth: 0, overflowY: 'auto', padding: '20px 24px' }}>
+        {section === 'desktop' && <DesktopSection />}
+
         {section === 'personalize' && (
           <>
             <h2 style={h2}>Background</h2>
@@ -372,8 +375,10 @@ export default function Settings() {
                 ))}
               </div>
 
+              <NativeInfo />
+
               <div className="row" style={{ gap: 6, marginTop: 16, fontSize: 11, color: 'var(--text-3)' }}>
-                <Cpu size={12} /> Everything runs locally in your tab. No files are uploaded.
+                <Cpu size={12} /> Everything runs locally — no files are uploaded.
               </div>
             </div>
 
@@ -395,3 +400,161 @@ export default function Settings() {
 }
 
 const h2 = { fontSize: 15, fontWeight: 600, margin: '0 0 12px', letterSpacing: '-0.01em' };
+
+function NativeInfo() {
+  const [info, setInfo] = React.useState(null);
+  React.useEffect(() => {
+    if (window.arena?.isNative) window.arena.version().then(setInfo).catch(() => {});
+  }, []);
+  if (!info) {
+    return (
+      <div className="row" style={{ gap: 6, marginTop: 12, fontSize: 11, color: 'var(--text-3)' }}>
+        <Zap size={12} /> Running in a browser tab — install the native build for a standalone window.
+      </div>
+    );
+  }
+  return (
+    <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--stroke)', fontSize: 11.5 }}>
+      <div style={{ fontWeight: 600, marginBottom: 6 }}>Native runtime</div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+        {[
+          ['Electron', info.electron],
+          ['Chromium', info.chrome],
+          ['Node', info.node],
+          ['Platform', `${info.platform}/${info.arch}`],
+        ].map(([k, v]) => (
+          <div key={k}>
+            <div className="muted">{k}</div>
+            <div className="mono">{v}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** GNOME/COSMIC-style desktop preferences. */
+function DesktopSection() {
+  const os = useOS();
+  const { prefs } = os;
+  const [native, setNative] = React.useState(null);
+  React.useEffect(() => {
+    if (window.arena?.isNative) window.arena.version().then(setNative).catch(() => {});
+  }, []);
+
+  return (
+    <>
+      <h2 style={h2}>Desktop shell</h2>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 10, maxWidth: 560 }}>
+        {[
+          {
+            id: 'gnome',
+            name: 'GNOME / COSMIC',
+            desc: 'Top panel, Activities, workspaces, dock, lock screen',
+            swatch: 'linear-gradient(150deg,#1c2230,#2d3a52)',
+          },
+          {
+            id: 'windows',
+            name: 'Windows 11',
+            desc: 'Bottom taskbar, start menu, tray flyouts',
+            swatch: 'linear-gradient(150deg,#0b3d91,#4cc2ff)',
+          },
+        ].map((shell) => (
+          <button
+            key={shell.id}
+            onClick={() => os.setPref({ shell: shell.id })}
+            style={{
+              textAlign: 'left',
+              border: prefs.shell === shell.id ? '2px solid var(--accent)' : '1px solid var(--stroke)',
+              borderRadius: 10,
+              padding: 3,
+              background: 'var(--surface-2)',
+            }}
+          >
+            <div style={{ height: 62, borderRadius: 7, background: shell.swatch, position: 'relative', overflow: 'hidden' }}>
+              {shell.id === 'gnome' ? (
+                <>
+                  <span style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 7, background: 'rgba(255,255,255,.22)' }} />
+                  <span style={{ position: 'absolute', left: 4, top: 14, bottom: 6, width: 8, borderRadius: 4, background: 'rgba(255,255,255,.24)' }} />
+                  <span style={{ position: 'absolute', left: 18, top: 16, right: 8, height: 34, borderRadius: 4, background: 'rgba(255,255,255,.16)' }} />
+                </>
+              ) : (
+                <>
+                  <span style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 7, background: 'rgba(255,255,255,.24)' }} />
+                  <span style={{ position: 'absolute', left: 18, top: 12, right: 8, height: 34, borderRadius: 4, background: 'rgba(255,255,255,.16)' }} />
+                </>
+              )}
+            </div>
+            <div style={{ padding: '7px 8px 6px' }}>
+              <div style={{ fontSize: 12.5, fontWeight: 600 }}>{shell.name}</div>
+              <div className="muted" style={{ fontSize: 10.5, lineHeight: 1.45 }}>
+                {shell.desc}
+              </div>
+            </div>
+          </button>
+        ))}
+      </div>
+
+      <h2 style={{ ...h2, marginTop: 22 }}>Workspaces</h2>
+      <Segmented
+        value={String(prefs.workspaces)}
+        onChange={(v) => os.setPref({ workspaces: Number(v) })}
+        options={[1, 2, 3, 4, 6].map((n) => ({ value: String(n), label: String(n) }))}
+      />
+      <div className="muted" style={{ fontSize: 11.5, marginTop: 6 }}>
+        Switch with <b>Super + 1…6</b>, or drag window thumbnails between workspaces in Activities.
+      </div>
+
+      <h2 style={{ ...h2, marginTop: 22 }}>Dock</h2>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 460 }}>
+        <div className="row" style={{ gap: 8, justifyContent: 'space-between' }}>
+          <span style={{ fontSize: 12.5 }}>Position</span>
+          <Segmented
+            value={prefs.dockPosition}
+            onChange={(v) => os.setPref({ dockPosition: v })}
+            options={[
+              { value: 'left', label: 'Left' },
+              { value: 'bottom', label: 'Bottom' },
+            ]}
+          />
+        </div>
+        <label className="row" style={{ gap: 10 }}>
+          <Switch checked={prefs.dockAutoHide} onChange={(v) => os.setPref({ dockAutoHide: v })} label="Auto hide dock" />
+          <span style={{ fontSize: 12.5 }}>Auto-hide the dock</span>
+        </label>
+        <label className="row" style={{ gap: 10 }}>
+          <Switch checked={prefs.showSeconds} onChange={(v) => os.setPref({ showSeconds: v })} label="Clock seconds" />
+          <span style={{ fontSize: 12.5 }}>Show seconds in the top bar clock</span>
+        </label>
+      </div>
+
+      <h2 style={{ ...h2, marginTop: 22 }}>Session</h2>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <button className="btn" onClick={os.lock}>
+          <Moon size={13} /> Lock screen
+        </button>
+        <button className="btn" onClick={() => os.setOverview(true)}>
+          <Monitor size={13} /> Activities
+        </button>
+        {native && (
+          <button className="btn" onClick={() => window.arena?.toggleFullscreen()}>
+            <Monitor size={13} /> Toggle fullscreen
+          </button>
+        )}
+      </div>
+
+      <h2 style={{ ...h2, marginTop: 22 }}>About this session</h2>
+      <div className="qp-card" style={{ maxWidth: 460 }}>
+        <small>{native ? 'Native build' : 'Browser build'}</small>
+        <strong>
+          {native ? `Electron ${native.electron} · ${native.platform}` : 'Web app in a browser tab'}
+        </strong>
+        <div className="muted" style={{ fontSize: 11, marginTop: 6, lineHeight: 1.6 }}>
+          {native
+            ? 'Installed as a desktop application — packaged with electron-builder for .deb, .rpm, .AppImage and .tar.gz.'
+            : 'For a standalone window install the Linux packages (deb / rpm / AppImage) from the releases page.'}
+        </div>
+      </div>
+    </>
+  );
+}

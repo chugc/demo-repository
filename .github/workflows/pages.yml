@@ -25,10 +25,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Build the single-file offline app
+        run: node scripts/package.mjs
+
       - name: Bundle the static site
         run: |
           mkdir -p _site
           cp index.html _site/
+          cp arena-os.html _site/
           cp -r dist _site/
           cp -r public _site/
           touch _site/.nojekyll

@@ -1,0 +1,38 @@
+# Maintainer: Arena <hello@arenaos.dev>
+# Build with:  cd distro/arch && makepkg -si
+# (makepkg refuses to run as root — that is on purpose.)
+pkgname=arena-os
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="GNOME-style Linux desktop environment with an IDM-inspired download manager"
+arch=('x86_64')
+url="https://github.com/chugc/demo-repository"
+license=('MIT')
+depends=('electron' 'gtk3' 'libnotify' 'nss' 'libxss' 'xdg-utils' 'at-spi2-core' 'libsecret')
+options=('!strip')
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+# The tarball is produced by: npm run build && node scripts/make-icons.mjs
+# then:  tar czf arena-os-$pkgver.tar.gz index.html dist public electron package.json build
+prepare() {
+  cd "$srcdir"
+}
+
+build() {
+  cd "$srcdir"
+}
+
+package() {
+  install -dm755 "$pkgdir/usr/lib/$pkgname" "$pkgdir/usr/bin" "$pkgdir/usr/share/applications" \
+    "$pkgdir/usr/share/icons/hicolor/512x512/apps" "$pkgdir/usr/share/doc/$pkgname"
+  cp -r index.html dist public electron package.json "$pkgdir/usr/lib/$pkgname/"
+  install -Dm755 "$srcdir/arena-os.sh" "$pkgdir/usr/bin/$pkgname"
+  install -Dm644 "build/arena-os.desktop" "$pkgdir/usr/share/applications/$pkgname.desktop"
+  install -Dm644 "build/icons/512x512.png" "$pkgdir/usr/share/icons/hicolor/512x512/apps/$pkgname.png"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 build/arena-os.desktop "$pkgdir/usr/share/doc/$pkgname/arena-os.desktop"
+}
+
+# AUR note: depending on Arch's own `electron` package keeps the download small
+# (~2 MB) instead of bundling a ~90 MB runtime like the .deb/.rpm/AppImage do.

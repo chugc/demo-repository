@@ -14,3 +14,7 @@ Thumbs.db
 # local test artifacts
 coverage/
 *.png.tmp
+
+# native packaging output
+release/
+build/icons/

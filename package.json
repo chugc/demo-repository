@@ -1,16 +1,23 @@
 {
-  "name": "idm-web",
+  "name": "arena-os",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Windows 11 style browser desktop with an IDM-inspired download manager",
+  "description": "Arena OS \u2014 a GNOME-style Linux desktop environment and IDM-style download manager (web + native shell)",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
     "start": "node scripts/serve.mjs",
     "smoke": "node scripts/build.mjs && node scripts/smoke.mjs",
     "test:engine": "node scripts/engine-test.mjs",
-    "package": "node scripts/build.mjs && node scripts/package.mjs"
+    "package": "node scripts/build.mjs && node scripts/package.mjs",
+    "electron": "npm run build && electron .",
+    "dist": "npm run build && node scripts/make-icons.mjs && electron-builder --linux",
+    "dist:deb": "npm run build && node scripts/make-icons.mjs && electron-builder --linux deb",
+    "dist:rpm": "npm run build && node scripts/make-icons.mjs && electron-builder --linux rpm",
+    "dist:appimage": "npm run build && node scripts/make-icons.mjs && electron-builder --linux AppImage",
+    "dist:dir": "npm run build && node scripts/make-icons.mjs && electron-builder --linux dir",
+    "test": "npm run test:engine && npm run smoke"
   },
   "dependencies": {
     "lucide-react": "^1.82.0",
@@ -18,8 +25,112 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "electron": "^38.2.2",
+    "electron-builder": "^26.0.12",
     "esbuild": "^0.28.2",
     "jsdom": "^31.0.1"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "author": {
+    "name": "Arena",
+    "email": "hello@arenaos.dev"
+  },
+  "homepage": "https://github.com/chugc/demo-repository",
+  "main": "electron/main.cjs",
+  "build": {
+    "appId": "dev.arenaos.desktop",
+    "productName": "Arena OS",
+    "copyright": "Copyright \u00a9 2026 Arena",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "index.html",
+      "dist/**/*",
+      "public/**/*",
+      "electron/**/*",
+      "package.json",
+      "!**/*.map"
+    ],
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "rpm",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "tar.gz",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Utility",
+      "synopsis": "Linux-style desktop environment with an IDM-inspired download manager",
+      "description": "Arena OS turns the web platform into a GNOME/COSMIC-flavoured desktop: top panel, activities overview, workspaces, dock, lock screen and a full download manager with segmented transfers, pause/resume and queues. It is a demo environment, not a real kernel-level OS.",
+      "desktop": {
+        "entry": {
+          "Name": "Arena OS",
+          "GenericName": "Desktop Environment",
+          "Comment": "A GNOME-style desktop and IDM-style download manager",
+          "Categories": "Utility;Network;FileTransfer;",
+          "Keywords": "download;desktop;manager;idm;gnome;",
+          "StartupWMClass": "Arena OS",
+          "Terminal": "false"
+        }
+      },
+      "icon": "build/icons"
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0"
+      ],
+      "recommends": [
+        "libappindicator3-1"
+      ],
+      "synopsis": "GNOME-style desktop environment with an IDM-inspired download manager",
+      "priority": "optional",
+      "category": "utils"
+    },
+    "rpm": {
+      "depends": [
+        "gtk3",
+        "libnotify",
+        "nss",
+        "libXScrnSaver",
+        "xdg-utils",
+        "at-spi2-core",
+        "libsecret"
+      ],
+      "synopsis": "GNOME-style desktop environment with an IDM-inspired download manager",
+      "category": "Applications/Internet"
+    },
+    "appImage": {
+      "license": "LICENSE",
+      "synopsis": "GNOME-style desktop environment with an IDM-inspired download manager"
+    }
+  }
 }
