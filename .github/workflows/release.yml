@@ -78,10 +78,28 @@ jobs:
           sudo apt-get install -y --no-install-recommends rpm fakeroot
 
       - name: Build Linux targets
-        run: npx electron-builder --linux --publish never
+        # Keep the whole builder log: when a target fails, the reason is a few
+        # hundred lines up in a very noisy stream.
+        run: |
+          set -o pipefail
+          npx electron-builder --linux --publish never 2>&1 | tee /tmp/builder.log
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: false
+          DEBUG: electron-builder
+
+      - name: Show why the build failed
+        if: failure()
+        run: |
+          echo "::group::electron-builder log (tail)"
+          tail -n 120 /tmp/builder.log || true
+          echo "::endgroup::"
+          echo "=== tool availability: $(which fpm dpkg rpmbuild ar 2>&1 | tr '\n' ' ')"
+          # surface the actual error as an annotation (the log zip is not always
+          # downloadable from a phone or a limited token)
+          for line in $(grep -n -m 6 -E "⨯|Error:|error |cannot|failed" /tmp/builder.log | cut -d: -f1); do
+            echo "::error title=builder::$line $(sed -n "${line}p" /tmp/builder.log | tr -d '\r' | cut -c1-300)"
+          done
 
       - name: Verify what came out
         run: |
