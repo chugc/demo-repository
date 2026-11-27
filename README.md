@@ -118,9 +118,10 @@ Notes that save time:
 
 - The **AppImage** (`Arena.OS-1.0.0.AppImage`) needs no root and works on every distro, so it is
   the one to share in an issue or a README download button.
-- The **`.rpm` is best-effort**: `rpmbuild` on the Ubuntu runner is flaky, so that step is allowed
-  to fail and the run keeps the `.deb`, `.AppImage` and `.tar.gz`. Fedora users can install the
-  AppImage, or build the rpm locally with `npm run dist:rpm`.
+- The **`.rpm` is built on a best-effort basis**: `rpmbuild` needs a Fedora-style build root, so
+  the workflow writes `~/.rpmmacros` first (that is what makes it succeed on the Ubuntu runner).
+  If a future runner image breaks it, that step is allowed to fail and the run still publishes the
+  `.deb`, `.AppImage` and `.tar.gz` — with a warning naming the missing rpm.
 - **Arch** users build from `distro/arch/PKGBUILD`; publishing to the AUR is a separate repo
   (`arena-os` on aur.archlinux.org) and is not automated here.
 - On a private repo the Linux build may be skipped by your org's Actions policy; public is simpler.
