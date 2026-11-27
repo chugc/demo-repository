@@ -19,8 +19,19 @@ export const SERVERS = [
   { id: 'cdn', label: 'Edge CDN', color: '#f472b6', factor: 1.35 },
 ];
 
+/** IDM-style ceiling: one file can be pulled over at most 100 connections. */
+export const MAX_CONNECTIONS = 100;
+export const MIN_CONNECTIONS = 1;
+
+/** Clamp anything (a slider, a URL parameter, a saved profile) to 1…100. */
+export function clampConnections(n) {
+  const v = Math.round(Number(n));
+  if (!Number.isFinite(v)) return DEFAULT_SETTINGS.connections;
+  return Math.min(MAX_CONNECTIONS, Math.max(MIN_CONNECTIONS, v));
+}
+
 export const DEFAULT_SETTINGS = {
-  connections: 8, // segments per task
+  connections: 8, // segments per task, up to MAX_CONNECTIONS (100)
   speedLimit: 0, // bytes/sec, 0 = unlimited
   maxConcurrent: 3,
   autoRetry: true,
@@ -65,7 +76,7 @@ function blankTask(input) {
     completedAt: null,
     size: 0,
     downloaded: 0,
-    connections: input.connections || state?.settings?.connections || DEFAULT_SETTINGS.connections,
+    connections: clampConnections(input.connections || state?.settings?.connections || DEFAULT_SETTINGS.connections),
     segments: [],
     status: 'queued', // queued | connecting | running | paused | complete | error
     errorMessage: '',
@@ -82,6 +93,8 @@ function blankTask(input) {
 
 function makeSegments(size, count) {
   const segments = [];
+  // Never create empty parts: a 300-byte file cannot be split 100 ways.
+  count = Math.min(clampConnections(count), Math.max(1, Math.floor(size)));
   const chunk = Math.floor(size / count);
   for (let i = 0; i < count; i++) {
     const start = i * chunk;
@@ -274,6 +287,30 @@ export function renameTask(id, name) {
   task.category = categoryOf(name);
   emit();
   save();
+}
+
+/**
+ * Change how many connections a task uses. Unfinished bytes are re-split across
+ * the new number of parts and the bytes already fetched are kept, which is what
+ * IDM does when you change "connections" on a paused download.
+ */
+export function setTaskConnections(id, count) {
+  const task = state.tasks.find((t) => t.id === id);
+  if (!task) return false;
+  const next = clampConnections(count);
+  const fetched = task.downloaded;
+  task.connections = next;
+  task.segments = makeSegments(task.size, next);
+  // Put the already-downloaded bytes back into the new parts, front to back.
+  let left = fetched;
+  for (const seg of task.segments) {
+    const len = seg.end - seg.start;
+    seg.done = Math.min(len, Math.max(0, left));
+    left -= seg.done;
+  }
+  emit();
+  save();
+  return true;
 }
 
 export function patchTask(id, patch) {

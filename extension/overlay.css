@@ -1,0 +1,6 @@
+/* The catcher is created entirely from content.js; nothing to style up-front.
+   Kept so a site's own CSS reset cannot be the only thing loading. */
+#cgc-catcher,
+#cgc-catcher * {
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}

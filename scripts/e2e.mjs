@@ -356,6 +356,24 @@ try {
   const hasDialog = (await page.$('.dm-dialog textarea')) !== null;
   check('new download dialog opens', hasDialog);
   if (hasDialog) {
+    // the slider must offer IDM's ceiling, not the old 16
+    check('the connection slider reaches 100', await page.evaluate(() => {
+      const ranges = [...document.querySelectorAll('.dm-dialog .range')];
+      return ranges.length > 0 && ranges.every((r) => Number(r.max) === 100);
+    }));
+    await page.evaluate(() => {
+      const b = [...document.querySelectorAll('.dm-dialog .btn')].find((x) => x.textContent.trim() === '100');
+      b?.click();
+    });
+    await sleep(250); // React re-renders on the next frame
+    check('picking the 100 preset updates the dialog', await page.evaluate(
+      () => [...document.querySelectorAll('.dm-dialog .mono')].some((x) => x.textContent.trim() === '100'),
+    ));
+    // back to the default (8) so the divider check below means 8 connections
+    await page.evaluate(() => {
+      for (const b of document.querySelectorAll('.dm-dialog .btn')) if (b.textContent.trim() === '8') b.click();
+    });
+    await sleep(200);
     await page.click('.dm-dialog textarea', { clickCount: 3 });
     await page.type('.dm-dialog textarea', 'https://media.cgc.edu.bd/movies/qa-run.mp4');
     await sleep(150);
@@ -374,7 +392,74 @@ try {
     check('segment dividers match the connection count', row && row.dividers === 7, row ? `${row.dividers} dividers` : '');
     check('live speed is shown', !!row?.speed);
     await shot('07-downloading');
+
+    // The IDM ceiling: a second download over 100 parts must really get 100
+    // segments (99 dividers) — not just a label change.
+    await page.evaluate(() => {
+      const nav = [...document.querySelectorAll('.dm-nav-item')].find((b) => b.textContent.includes('New download'));
+      nav?.click();
+    });
+    await sleep(300);
+    await page.evaluate(() => {
+      const b = [...document.querySelectorAll('.dm-dialog .btn')].find((x) => x.textContent.trim() === '100');
+      b?.click();
+    });
+    await page.click('.dm-dialog textarea', { clickCount: 3 });
+    await page.type('.dm-dialog textarea', 'https://media.cgc.edu.bd/movies/hundred-parts.mp4');
+    await page.evaluate(() => [...document.querySelectorAll('.dm-dialog button')].find((b) => b.textContent.includes('Start download')).click());
+    await sleep(1600);
+    check('a 100-part download shows 99 segment dividers', await page.evaluate(() => {
+      const r = [...document.querySelectorAll('.dm-row')].find((x) => x.textContent.includes('hundred-parts.mp4'));
+      return r ? r.querySelectorAll('.seg-line .divider').length === 99 : false;
+    }));
+    await shot('07b-hundred-parts');
   }
+
+
+  // ------------------------------------------------ extension hand-off
+  // The extension hands files over in the URL fragment; the app must queue them
+  // and show the capture receipt without asking for the same URL again.
+  const b64url = (obj) => {
+    const bytes = new TextEncoder().encode(JSON.stringify(obj));
+    let bin = '';
+    for (const b of bytes) bin += String.fromCharCode(b);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  };
+  const handoffHash = b64url({
+    parts: 64,
+    items: [
+      { url: 'https://media.cgc.edu.bd/movies/captured-1080p.mp4', name: 'captured-1080p.mp4', kind: 'video', quality: '1080p', pageUrl: 'https://example.org/watch' },
+      { url: 'https://media.cgc.edu.bd/audio/captured-song.mp3', name: 'captured-song.mp3', kind: 'audio', quality: '320k', pageUrl: 'https://example.org/watch' },
+    ],
+  });
+  // A hash-only change does not reload the app, so give it a distinct URL.
+  await page.goto(`${URL}?from=extension#dm=${handoffHash}`, { waitUntil: 'networkidle0' });
+  await sleep(1500);
+  check('extension hand-off queues every captured file', await page.evaluate(
+    () => document.body.innerText.includes('captured-1080p.mp4') && document.body.innerText.includes('captured-song.mp3'),
+  ));
+  check('capture receipt names the quality and page', await page.evaluate(() => {
+    const text = document.body.innerText;
+    return text.includes('Captured from your browser') && text.includes('1080p') && text.includes('example.org');
+  }));
+  check('hand-off tasks use the requested part count', await page.evaluate(() => {
+    const raw = localStorage.getItem('cgc.dm.v1');
+    if (!raw) return false;
+    const tasks = JSON.parse(raw).tasks || [];
+    const captured = tasks.filter((t) => /captured-(1080p|song)/.test(t.name));
+    // segments are created when a task starts, so a queued task has none yet
+    return captured.length === 2
+      && captured.every((t) => t.connections === 64)
+      && captured.every((t) => t.segments.length === 0 || t.segments.length === 64);
+  }));
+  check('the fragment is cleared so a refresh does not duplicate', await page.evaluate(() => window.location.hash === ''));
+  await shot('14-extension-handoff');
+  // leave the desktop in a clean state for the checks that follow
+  await page.evaluate(() => {
+    const b = [...document.querySelectorAll('.dm-dialog button')].find((x) => x.textContent.includes('Show downloads'));
+    b?.click();
+  });
+  await sleep(300);
 
   // ------------------------------------------------ lock screen round trip
   await pressSuper('l');

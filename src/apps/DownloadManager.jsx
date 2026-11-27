@@ -24,9 +24,11 @@ import {
   FileText,
   Settings2,
   Loader2,
+  Globe,
 } from 'lucide-react';
 import { useOS } from '../store.jsx';
 import { useDownloads } from '../lib/useDownloads.js';
+import { MAX_CONNECTIONS, MIN_CONNECTIONS } from '../lib/downloadEngine.js';
 import { vfs, fileBlobUrl, downloadBlob } from '../lib/vfs.js';
 import { FileTypeBadge, SpeedGraph, Segmented, Switch, Check, Pill } from '../components/ui.jsx';
 import {
@@ -82,6 +84,20 @@ export default function DownloadManager({ win }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [dialog]);
+
+  // Files handed over by the browser extension: show them with the quality and
+  // part count the extension used, so the user sees what was captured.
+  useEffect(() => {
+    const items = win.props?.handoff;
+    if (!Array.isArray(items) || !items.length || prefilled.current) return;
+    prefilled.current = true;
+    setDialog({
+      mode: 'handoff',
+      items,
+      parts: win.props?.handoffParts || settings.connections,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [win.props?.handoff]);
 
   useEffect(() => {
     if (win.props?.prefill && !prefilled.current) {
@@ -451,6 +467,18 @@ export default function DownloadManager({ win }) {
         />
       )}
 
+      {dialog?.mode === 'handoff' && (
+        <HandoffDialog
+          items={dialog.items}
+          parts={dialog.parts}
+          onClose={() => setDialog(null)}
+          onDone={() => {
+            setDialog(null);
+            setView('all');
+          }}
+        />
+      )}
+
       {dialog?.mode === 'batch' && (
         <BatchDialog
           onClose={() => setDialog(null)}
@@ -486,7 +514,10 @@ export default function DownloadManager({ win }) {
           settings={settings}
           onClose={() => setDialog(null)}
           onSave={({ connections, server, folder }) => {
-            dl.patchTask(dialog.task.id, { connections, folder });
+            dl.patchTask(dialog.task.id, { folder });
+            // Changing connections re-splits the remaining bytes (kept data is
+            // preserved), so it must go through the engine, not a plain patch.
+            dl.setTaskConnections(dialog.task.id, connections);
             if (server) dl.updateSettings({ server });
             setDialog(null);
           }}
@@ -671,6 +702,69 @@ function DownloadRow({ task, selected, onSelect, expanded, onExpand, onPause, on
   );
 }
 
+/**
+ * "Captured from your browser" — the extension already queued the tasks, so this
+ * is a receipt: what came in, at which quality, over how many parts, with a jump
+ * to the list. It never re-adds anything.
+ */
+function HandoffDialog({ items, parts, onClose, onDone }) {
+  return (
+    <div className="dm-dialog-backdrop" onMouseDown={onClose}>
+      <div className="dm-dialog" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="dm-dialog-head">
+          <div
+            style={{
+              width: 30, height: 30, borderRadius: 8,
+              background: 'linear-gradient(150deg,#4facfe,#2b7fd4)',
+              display: 'grid', placeItems: 'center', color: '#fff',
+            }}
+          >
+            <Globe size={16} />
+          </div>
+          <div>
+            <strong>Captured from your browser</strong>
+            <div className="muted" style={{ fontSize: 11.5 }}>
+              {items.length} item{items.length === 1 ? '' : 's'} · {parts} parts each — already downloading
+            </div>
+          </div>
+          <button className="btn ghost icon sm" style={{ marginLeft: 'auto' }} onClick={onClose}>
+            <X size={15} />
+          </button>
+        </div>
+        <div className="dm-dialog-body">
+          <div className="dm-capture-list">
+            {items.map((item) => (
+              <div key={item.url} className="dm-capture-row">
+                <span className={`dm-kind ${item.kind || 'file'}`}>{item.kind || 'file'}</span>
+                <div style={{ minWidth: 0 }}>
+                  <div className="dm-capture-name" title={item.url}>
+                    {item.name || fileNameFromUrl(item.url)}
+                  </div>
+                  <div className="muted" style={{ fontSize: 10.5 }}>
+                    {item.quality ? `${item.quality} · ` : ''}
+                    {item.pageUrl ? `from ${item.pageUrl.replace(/^https?:\/\//, '').slice(0, 48)}` : 'direct link'}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="muted" style={{ fontSize: 11 }}>
+            Change the part count for any of them from its row → Options. The IDM-style cap is 100.
+          </div>
+        </div>
+        <div className="dm-dialog-foot">
+          <button className="btn" onClick={onClose}>
+            Close
+          </button>
+          <button className="btn primary" onClick={onDone}>
+            Show downloads
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function NewDownloadDialog({ initialUrl = '', initialName = '', settings, onClose, onAdd }) {
   const [urls, setUrls] = useState(initialUrl);
   const [connections, setConnections] = useState(settings.connections);
@@ -751,13 +845,28 @@ function NewDownloadDialog({ initialUrl = '', initialName = '', settings, onClos
             <input
               className="range"
               type="range"
-              min={1}
-              max={16}
+              min={MIN_CONNECTIONS}
+              max={MAX_CONNECTIONS}
               value={connections}
               onChange={(e) => setConnections(Number(e.target.value))}
             />
+            <div className="row" style={{ gap: 4, marginTop: 2 }}>
+              {[1, 8, 16, 32, 64, MAX_CONNECTIONS].map((n) => (
+                <button
+                  key={n}
+                  className={`btn ghost sm ${connections === n ? 'active' : ''}`}
+                  style={{ padding: '1px 7px', fontSize: 11 }}
+                  onClick={() => setConnections(n)}
+                >
+                  {n}
+                </button>
+              ))}
+              <span className="muted" style={{ fontSize: 10.5, marginLeft: 'auto' }}>
+                max {MAX_CONNECTIONS}
+              </span>
+            </div>
             <div className="row" style={{ gap: 3 }}>
-              {connections > 8 && <span style={{ fontSize: 10.5, color: 'var(--warn)' }}>High segment counts can look suspicious to some servers.</span>}
+              {connections > 32 && <span style={{ fontSize: 10.5, color: 'var(--warn)' }}>Above 32 the server is the bottleneck — IDM's cap is 100.</span>}
             </div>
           </div>
 
@@ -854,9 +963,9 @@ function TaskOptionsDialog({ task, servers, settings, onClose, onSave }) {
               <span>Connections</span>
               <b className="mono">{connections}</b>
             </label>
-            <input className="range" type="range" min={1} max={16} value={connections} onChange={(e) => setConnections(Number(e.target.value))} />
+            <input className="range" type="range" min={MIN_CONNECTIONS} max={MAX_CONNECTIONS} value={connections} onChange={(e) => setConnections(Number(e.target.value))} />
             <span className="muted" style={{ fontSize: 11 }}>
-              Changes apply the next time this task starts.
+              Re-splits the bytes still to fetch across {connections} part{connections === 1 ? '' : 's'} — already-downloaded data is kept.
             </span>
           </div>
           <div className="field">
@@ -924,8 +1033,8 @@ function OptionsDialog({ settings, servers, onClose, onChange, onClear, onReset 
             <input
               className="range"
               type="range"
-              min={1}
-              max={16}
+              min={MIN_CONNECTIONS}
+              max={MAX_CONNECTIONS}
               value={local.connections}
               onChange={(e) => set({ connections: Number(e.target.value) })}
             />

@@ -10,6 +10,7 @@
     "start": "node scripts/serve.mjs",
     "smoke": "node scripts/build.mjs && node scripts/smoke.mjs",
     "test:engine": "node scripts/engine-test.mjs",
+    "test:extension": "node scripts/extension-test.mjs",
     "package": "node scripts/build.mjs && node scripts/package.mjs",
     "electron": "npm run build && electron .",
     "dist": "npm run build && node scripts/make-icons.mjs && electron-builder --linux && npm run checksums",
@@ -18,8 +19,9 @@
     "dist:appimage": "npm run build && node scripts/make-icons.mjs && electron-builder --linux AppImage",
     "dist:dir": "npm run build && node scripts/make-icons.mjs && electron-builder --linux dir",
     "checksums": "node scripts/checksums.mjs release",
-    "test": "npm run test:engine && npm run smoke",
-    "e2e": "node scripts/build.mjs && node scripts/e2e.mjs"
+    "test": "npm run test:engine && npm run test:extension && npm run smoke",
+    "e2e": "node scripts/build.mjs && node scripts/e2e.mjs",
+    "pack:extension": "node scripts/make-icons.mjs && node scripts/pack-extension.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.82.0",

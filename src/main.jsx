@@ -5,6 +5,7 @@ import { OSProvider, useOS } from './store.jsx';
 import Desktop from './components/Desktop.jsx';
 import Taskbar from './components/Taskbar.jsx';
 import Toasts from './components/Toasts.jsx';
+import { decodeHandoff, applyHandoff } from './lib/handoff.js';
 import WindowFrame from './components/Window.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import TopPanel from './components/shell/TopPanel.jsx';
@@ -77,6 +78,7 @@ function Shell() {
     toggleMaximize,
     setSwitcher,
     activeWorkspace,
+    notify,
   } = useOS();
   const [startOpen, setStartOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
@@ -87,6 +89,27 @@ function Shell() {
   useEffect(() => {
     document.documentElement.dataset.motion = prefs.reduceMotion ? 'reduced' : 'full';
   }, [prefs.reduceMotion]);
+
+  // The browser extension hands downloads over as #dm=<payload>.
+  useEffect(() => {
+    const payload = decodeHandoff(window.location.hash);
+    if (!payload) return;
+    const result = applyHandoff(payload);
+    // Clear the fragment so a refresh does not queue the same files again.
+    try {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    } catch {
+      /* ignore */
+    }
+    if (result) {
+      openApp('dm', { handoff: payload.items, handoffParts: result.parts });
+      notify?.({
+        title: 'Downloads captured',
+        body: `${result.added} item(s) from the browser extension · ${result.parts} parts each`,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // First-visit behaviour: open the headline app and show the shortcut card.
   useEffect(() => {
