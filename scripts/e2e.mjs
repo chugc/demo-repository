@@ -71,7 +71,37 @@ const server = spawn(process.execPath, [path.join(ROOT, 'scripts/serve.mjs')], {
   env: { ...process.env, PORT: String(PORT) },
   stdio: 'ignore',
 });
-await sleep(800);
+
+/**
+ * Wait until the server really answers.
+ *
+ * This used to be `await sleep(800)`, which is fine on a warm machine and a
+ * coin flip on a cold CI runner: the first request then fails, takes a check
+ * (or the whole run, when it is the very first goto) down with it, and the job
+ * log zip is not always downloadable, so nobody could see why. Poll instead —
+ * up to 20 s — and fail with a readable message if the port never opens.
+ */
+async function waitForServer(timeoutMs = 20000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError = '';
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(URL, { method: 'HEAD' });
+      if (res.ok) return true;
+      lastError = `HTTP ${res.status}`;
+    } catch (err) {
+      lastError = err.message;
+    }
+    await sleep(150);
+  }
+  console.error(`e2e: the local server never came up on ${URL} (${lastError})`);
+  return false;
+}
+
+if (!(await waitForServer())) {
+  server.kill('SIGTERM');
+  process.exit(1);
+}
 
 const browser = await puppeteer.launch({
   executablePath,
