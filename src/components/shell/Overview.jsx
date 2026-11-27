@@ -210,10 +210,10 @@ function ThumbPreview({ appId }) {
   if (appId === 'terminal') {
     return (
       <div className="thumb-term">
-        <span>arena@os ~$ neofetch</span>
-        <span className="dim">OS: Arena Linux</span>
+        <span>cgc@college ~$ neofetch</span>
+        <span className="dim">OS: CGC Linux</span>
         <span className="dim">Kernel: React 19</span>
-        <span>arena@os ~$ ▊</span>
+        <span>cgc@college ~$ ▊</span>
       </div>
     );
   }

@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { APP_MAP } from './lib/apps.js';
 import { uid } from './lib/utils.js';
 
-const OS_KEY = 'arenaos.prefs.v2';
+const OS_KEY = 'cgc.prefs.v2';
 const TASKBAR_H = 48;
 
 const DEFAULT_PREFS = {
@@ -12,7 +12,7 @@ const DEFAULT_PREFS = {
   theme: 'dark',
   wallpaper: 'photo',
   accent: 'blue',
-  userName: 'Arena',
+  userName: 'CGC',
   reduceMotion: false,
   sound: true,
   textScale: 13,

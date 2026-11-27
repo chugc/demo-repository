@@ -127,7 +127,7 @@ export default function Settings() {
               <input
                 className="input"
                 value={prefs.userName}
-                onChange={(e) => os.setPref({ userName: e.target.value.slice(0, 22) || 'Arena' })}
+                onChange={(e) => os.setPref({ userName: e.target.value.slice(0, 22) || 'CGC' })}
               />
             </div>
           </>
@@ -138,7 +138,7 @@ export default function Settings() {
             <h2 style={h2}>Quick settings</h2>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(140px,1fr))', gap: 10, maxWidth: 560 }}>
               {[
-                { icon: Wifi, label: 'Wi-Fi', sub: 'Arena 5G', on: true },
+                { icon: Wifi, label: 'Wi-Fi', sub: 'CGC Campus Wi-Fi', on: true },
                 { icon: Bluetooth, label: 'Bluetooth', sub: 'Off', on: false },
                 { icon: Volume2, label: 'Speakers', sub: '64%', on: true },
                 { icon: prefs.theme === 'dark' ? Moon : Sun, label: 'Theme', sub: prefs.theme, on: true },
@@ -280,7 +280,7 @@ export default function Settings() {
           <>
             <h2 style={h2}>This device</h2>
             <div className="qp-card" style={{ maxWidth: 460 }}>
-              <small>Arena SSD · 512 GB</small>
+              <small>CGC SSD · 512 GB</small>
               <strong>{formatBytes(vfs.usedBytes() + 118 * 1024 * 1024 * 1024)} used</strong>
               <div className="qp-meter" style={{ height: 8, marginTop: 10 }}>
                 <i style={{ width: '24%' }} />
@@ -329,7 +329,7 @@ export default function Settings() {
 
         {section === 'about' && (
           <>
-            <h2 style={h2}>Arena OS</h2>
+            <h2 style={h2}>Chunarughat Govt. College</h2>
             <div
               style={{
                 border: '1px solid var(--stroke)',
@@ -354,7 +354,7 @@ export default function Settings() {
                   <Zap size={24} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 15, fontWeight: 600 }}>Arena OS 1.0.0</div>
+                  <div style={{ fontSize: 15, fontWeight: 600 }}>Chunarughat Govt. College 1.0.0</div>
                   <div className="muted" style={{ fontSize: 11.5 }}>
                     Browser edition · build 2026.11.27
                   </div>
@@ -404,7 +404,7 @@ const h2 = { fontSize: 15, fontWeight: 600, margin: '0 0 12px', letterSpacing: '
 function NativeInfo() {
   const [info, setInfo] = React.useState(null);
   React.useEffect(() => {
-    if (window.arena?.isNative) window.arena.version().then(setInfo).catch(() => {});
+    if (window.cgc?.isNative) window.cgc.version().then(setInfo).catch(() => {});
   }, []);
   if (!info) {
     return (
@@ -439,7 +439,7 @@ function DesktopSection() {
   const { prefs } = os;
   const [native, setNative] = React.useState(null);
   React.useEffect(() => {
-    if (window.arena?.isNative) window.arena.version().then(setNative).catch(() => {});
+    if (window.cgc?.isNative) window.cgc.version().then(setNative).catch(() => {});
   }, []);
 
   return (
@@ -537,7 +537,7 @@ function DesktopSection() {
           <Monitor size={13} /> Activities
         </button>
         {native && (
-          <button className="btn" onClick={() => window.arena?.toggleFullscreen()}>
+          <button className="btn" onClick={() => window.cgc?.toggleFullscreen()}>
             <Monitor size={13} /> Toggle fullscreen
           </button>
         )}

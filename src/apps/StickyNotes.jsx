@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2, StickyNote } from 'lucide-react';
 import { clsx } from '../lib/utils.js';
 
-const KEY = 'arenaos.notes.v1';
+const KEY = 'cgc.notes.v1';
 const COLORS = ['#ffe58a', '#ffc9c9', '#c8f7c5', '#bcd9ff', '#e2ccff', '#ffd8b0'];
 
 function load() {
@@ -16,7 +16,7 @@ function load() {
     {
       id: 'n1',
       color: COLORS[0],
-      text: 'Arena OS demo\n\n• Try the Download Manager\n• Drag windows by their title bar\n• Right-click the desktop for wallpapers',
+      text: 'Chunarughat Govt. College demo\n\n• Try the Download Manager\n• Drag windows by their title bar\n• Right-click the desktop for wallpapers',
       updatedAt: Date.now(),
     },
   ];

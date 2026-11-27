@@ -72,7 +72,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`\n  Arena OS running at http://localhost:${PORT}\n  Serving ${ROOT}\n`);
+  console.log(`\n  Chunarughat Govt. College running at http://localhost:${PORT}\n  Serving ${ROOT}\n`);
 });
 
 for (const sig of ['SIGINT', 'SIGTERM']) {

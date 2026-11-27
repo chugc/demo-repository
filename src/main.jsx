@@ -92,7 +92,7 @@ function Shell() {
   useEffect(() => {
     if (windows.length === 0) openApp('dm');
     try {
-      if (!localStorage.getItem('arenaos.hints.seen')) setHints(true);
+      if (!localStorage.getItem('cgc.hints.seen')) setHints(true);
     } catch {
       /* ignore */
     }
@@ -102,7 +102,7 @@ function Shell() {
   const dismissHints = () => {
     setHints(false);
     try {
-      localStorage.setItem('arenaos.hints.seen', '1');
+      localStorage.setItem('cgc.hints.seen', '1');
     } catch {
       /* ignore */
     }

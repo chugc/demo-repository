@@ -1,10 +1,10 @@
 # Builds the installable artefacts and attaches them to a GitHub Release.
 #
-#   • arena-os.html            single file, works offline, doubles as a Windows/macOS artefact
-#   • Arena.OS-<version>.AppImage  any Linux distro, no root needed
-#   • arena-os_<version>_amd64.deb Ubuntu · Debian · Kali · Mint · Pop!_OS
-#   • arena-os-<version>.x86_64.rpm Fedora · RHEL · openSUSE
-#   • arena-os-<version>.tar.gz    Arch · Manjaro (also what the PKGBUILD expects)
+#   • chunarughat-govt-college.html            single file, works offline, doubles as a Windows/macOS artefact
+#   • Chunarughat-Govt-College-<version>.AppImage  any Linux distro, no root needed
+#   • chunarughat-govt-college_<version>_amd64.deb Ubuntu · Debian · Kali · Mint · Pop!_OS
+#   • chunarughat-govt-college-<version>.x86_64.rpm Fedora · RHEL · openSUSE
+#   • chunarughat-govt-college-<version>.tar.gz    Arch · Manjaro (also what the PKGBUILD expects)
 #
 # <version> is package.json's "version", not the tag — bump it before tagging.
 #
@@ -42,14 +42,14 @@ jobs:
       - run: node scripts/package.mjs
       - name: Sanity-check the single file
         run: |
-          test -s arena-os.html
-          grep -q "data:image/jpeg;base64" arena-os.html   # wallpaper inlined
-          ! grep -q 'dist/app.js' arena-os.html            # no external bundle refs
-          ls -lh arena-os.html
+          test -s chunarughat-govt-college.html
+          grep -q "data:image/jpeg;base64" chunarughat-govt-college.html   # wallpaper inlined
+          ! grep -q 'dist/app.js' chunarughat-govt-college.html            # no external bundle refs
+          ls -lh chunarughat-govt-college.html
       - uses: actions/upload-artifact@v4
         with:
-          name: arena-os-html
-          path: arena-os.html
+          name: chunarughat-govt-college-html
+          path: chunarughat-govt-college.html
 
   linux:
     name: Linux packages (deb · rpm · AppImage · tar.gz)
@@ -168,17 +168,39 @@ jobs:
             if [ -s "$f" ]; then echo "ok   $f"; else echo "::error title=missing::$f is empty"; MISSING=1; fi
           done
           test -z "${MISSING:-}"
-          # the .deb must carry the desktop entry + icon
-          dpkg-deb -c release/deb/*.deb | grep -q 'share/applications' || echo "::warning::no desktop entry in deb"
+          # The .deb must carry the desktop entry + icon, and its metadata must
+          # name this app — a package that installs as something else is a bug.
+          DEB=$(ls release/deb/*.deb)
+          dpkg-deb -c "$DEB" | grep -q 'share/applications' || echo "::warning::no desktop entry in deb"
+          echo "=== deb control:"; dpkg-deb -f "$DEB"
+          for field in Package Version Maintainer Homepage; do
+            dpkg-deb -f "$DEB" "$field" >/dev/null || echo "::error title=deb::$field is missing"
+          done
+          dpkg-deb -f "$DEB" Description | head -1
+          echo "=== executable inside the deb:"; dpkg-deb -c "$DEB" | grep -E 'bin/|opt/' | head -5
           ls release/rpm/*.rpm 2>/dev/null || echo "::warning::no rpm this run (rpmbuild failed; see the annotations)"
+
+      - name: Write SHA256SUMS
+        run: |
+          mkdir -p release/sums
+          node scripts/checksums.mjs release/deb release/rpm release/appimage release/targz
+          # one combined file for the release page, with every package in it
+          # (explicit list: a glob would also match release/sums itself)
+          : > release/sums/SHA256SUMS
+          for d in deb rpm appimage targz; do
+            [ -f "release/$d/SHA256SUMS" ] && cat "release/$d/SHA256SUMS" >> release/sums/SHA256SUMS
+          done
+          echo "=== SHA256SUMS:"; cat release/sums/SHA256SUMS
+          test -s release/sums/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: arena-os-linux-x64
+          name: chunarughat-govt-college-linux-x64
           path: |
             release/deb/*.deb
             release/rpm/*.rpm
             release/appimage/*.AppImage
             release/targz/*.tar.gz
+            release/sums/SHA256SUMS
           if-no-files-found: error
 
   publish:
@@ -194,14 +216,14 @@ jobs:
       - name: Flatten artefacts
         run: |
           mkdir -p files
-          find artifacts -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' -o -name 'arena-os.html' \) -exec cp {} files/ \;
+          find artifacts -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' -o -name 'chunarughat-govt-college.html' -o -name 'SHA256SUMS' \) -exec cp {} files/ \;
           echo "=== attaching:"; ls -lh files/
           # An empty upload would still "succeed" and publish a release with no
           # packages, so fail loudly instead — naming what is missing, because
           # a bare `exit 2` says nothing.
           missing=0
-          for f in arena-os.html; do [ -s "files/$f" ] || { echo "::error title=missing::$f"; missing=1; }; done
-          for pat in '*.deb' '*.rpm' '*.AppImage' '*.tar.gz'; do
+          for f in chunarughat-govt-college.html; do [ -s "files/$f" ] || { echo "::error title=missing::$f"; missing=1; }; done
+          for pat in '*.deb' '*.rpm' '*.AppImage' '*.tar.gz' 'SHA256SUMS'; do
             set -- files/$pat
             [ -s "$1" ] || { echo "::error title=missing::$pat (linux $pat was not built)"; missing=1; }
           done
@@ -209,7 +231,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
-          name: Arena OS ${{ env.TAG }}
+          name: Chunarughat Govt. College ${{ env.TAG }}
           draft: false
           generate_release_notes: true
           body: |
@@ -217,13 +239,21 @@ jobs:
 
             | Distro | File | Command |
             | --- | --- | --- |
-            | Ubuntu · Debian · Kali · Mint · Pop!_OS | `arena-os_*_amd64.deb` | `sudo apt install ./arena-os_*_amd64.deb` |
-            | Fedora · RHEL · openSUSE | `arena-os-*.x86_64.rpm` | `sudo dnf install ./arena-os-*.x86_64.rpm` |
-            | Any Linux (no root) | `Arena.OS-*.AppImage` | `chmod +x Arena.OS-*.AppImage && ./Arena.OS-*.AppImage` |
+            | Ubuntu · Debian · Kali · Mint · Pop!_OS | `chunarughat-govt-college_*_amd64.deb` | `sudo apt install ./chunarughat-govt-college_*_amd64.deb` |
+            | Fedora · RHEL · openSUSE | `chunarughat-govt-college-*.x86_64.rpm` | `sudo dnf install ./chunarughat-govt-college-*.x86_64.rpm` |
+            | Any Linux (no root) | `Chunarughat-Govt-College-*.AppImage` | `chmod +x Chunarughat-Govt-College-*.AppImage && ./Chunarughat-Govt-College-*.AppImage` |
             | Arch · Manjaro · EndeavourOS | build `distro/arch/PKGBUILD` | `cd distro/arch && makepkg -si` |
-            | Windows · macOS · any browser | `arena-os.html` | double-click it — no install needed |
+            | Windows · macOS · any browser | `chunarughat-govt-college.html` | double-click it — no install needed |
 
-            The AppImage is the quickest way to try it. The `arena-os.html` file is the same app
+            ### Verify your download
+
+            Every file is listed in `SHA256SUMS`. Check it before installing:
+
+            ```bash
+            sha256sum -c SHA256SUMS --ignore-missing
+            ```
+
+            The AppImage is the quickest way to try it. The `chunarughat-govt-college.html` file is the same app
             bundled into one offline page — and the playable web demo lives at
             https://chugc.github.io/demo-repository/
           files: |

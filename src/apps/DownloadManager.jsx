@@ -389,7 +389,7 @@ export default function DownloadManager({ win }) {
               </div>
               <strong style={{ color: 'var(--text-2)' }}>Nothing here yet</strong>
               <div style={{ fontSize: 12, maxWidth: 340 }}>
-                Add a URL, or open <b>Arena Browser</b> and click a download to see the manager intercept it.
+                Add a URL, or open <b>CGC Browser</b> and click a download to see the manager intercept it.
               </div>
               <div className="row" style={{ marginTop: 6 }}>
                 <button className="btn sm primary" onClick={() => setDialog({ mode: 'new' })}>
@@ -709,7 +709,7 @@ function NewDownloadDialog({ initialUrl = '', initialName = '', settings, onClos
               className="input"
               rows={3}
               autoFocus
-              placeholder={'https://media.arenaos.dev/movies/sintel-4k-trailer.mp4'}
+              placeholder={'https://media.cgc.edu.bd/movies/sintel-4k-trailer.mp4'}
               value={urls}
               onChange={(e) => setUrls(e.target.value)}
             />
@@ -794,7 +794,7 @@ function NewDownloadDialog({ initialUrl = '', initialName = '', settings, onClos
 
 function BatchDialog({ onClose, onAdd }) {
   const [text, setText] = useState(
-    'https://media.arenaos.dev/movies/sintel-4k-trailer.mp4\nhttps://files.arenaos.dev/type/inter-font-family.pdf\nhttps://dev.arenaos.dev/sdk/arena-sdk-1.4.0.zip',
+    'https://media.cgc.edu.bd/movies/sintel-4k-trailer.mp4\nhttps://files.cgc.edu.bd/type/inter-font-family.pdf\nhttps://dev.cgc.edu.bd/sdk/cgc-sdk-1.4.0.zip',
   );
   const urls = text
     .split('\n')

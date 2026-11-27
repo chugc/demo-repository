@@ -327,7 +327,7 @@ try {
   check('new download dialog opens', hasDialog);
   if (hasDialog) {
     await page.click('.dm-dialog textarea', { clickCount: 3 });
-    await page.type('.dm-dialog textarea', 'https://media.arenaos.dev/movies/qa-run.mp4');
+    await page.type('.dm-dialog textarea', 'https://media.cgc.edu.bd/movies/qa-run.mp4');
     await sleep(150);
     await page.evaluate(() => [...document.querySelectorAll('.dm-dialog button')].find((b) => b.textContent.includes('Start download')).click());
     await sleep(1800);
@@ -356,12 +356,12 @@ try {
   check('Enter unlocks', (await page.$('.lockscreen')) === null);
 
   // ------------------------------------------------ browser app nav
-  await clickSelector('.dock-item', 0); // Arena Browser
+  await clickSelector('.dock-item', 0); // CGC Browser
   await sleep(500);
   await page.evaluate(() => {
     const input = document.querySelector('.window:last-of-type input[spellcheck="false"]') || [...document.querySelectorAll('input[spellcheck="false"]')].pop();
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-    setter.call(input, 'https://media.arenaos.dev/');
+    setter.call(input, 'https://media.cgc.edu.bd/');
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   });
@@ -428,8 +428,8 @@ try {
     right: Math.round(document.querySelector('.gpanel').getBoundingClientRect().right),
   }));
   await page.evaluate(() => {
-    const prefs = JSON.parse(localStorage.getItem('arenaos.prefs.v2') || '{}');
-    localStorage.setItem('arenaos.prefs.v2', JSON.stringify({ ...prefs, textScale: 18 }));
+    const prefs = JSON.parse(localStorage.getItem('cgc.prefs.v2') || '{}');
+    localStorage.setItem('cgc.prefs.v2', JSON.stringify({ ...prefs, textScale: 18 }));
   });
   await page.reload({ waitUntil: 'networkidle0' });
   await sleep(900);
@@ -443,8 +443,8 @@ try {
     `panel ${scaleBefore.panel}px → ${scaled.panel}px, width ${scaled.right}/${scaled.vw}`,
   );
   await page.evaluate(() => {
-    const prefs = JSON.parse(localStorage.getItem('arenaos.prefs.v2') || '{}');
-    localStorage.setItem('arenaos.prefs.v2', JSON.stringify({ ...prefs, textScale: 13 }));
+    const prefs = JSON.parse(localStorage.getItem('cgc.prefs.v2') || '{}');
+    localStorage.setItem('cgc.prefs.v2', JSON.stringify({ ...prefs, textScale: 13 }));
   });
   await page.reload({ waitUntil: 'networkidle0' });
   await sleep(900);
@@ -503,14 +503,14 @@ try {
   await clickSelector('.dock-item', 4); // Terminal
   await sleep(500);
   const hasTerminal = await page.evaluate(
-    () => !![...document.querySelectorAll('.window')].find((w) => w.textContent.includes('arena@os')),
+    () => !![...document.querySelectorAll('.window')].find((w) => w.textContent.includes('cgc@college')),
   );
   check('terminal window opens', hasTerminal);
   if (hasTerminal) {
     // every command may re-render the prompt, so re-focus first
     const typeCmd = async (cmd) => {
       await page.evaluate(() => {
-        const win = [...document.querySelectorAll('.window')].find((w) => w.textContent.includes('arena@os'));
+        const win = [...document.querySelectorAll('.window')].find((w) => w.textContent.includes('cgc@college'));
         win?.querySelector('input')?.focus();
       });
       await page.keyboard.type(cmd);
@@ -519,7 +519,7 @@ try {
     };
     const termText = () =>
       page.evaluate(() => {
-        const win = [...document.querySelectorAll('.window')].find((w) => w.textContent.includes('arena@os'));
+        const win = [...document.querySelectorAll('.window')].find((w) => w.textContent.includes('cgc@college'));
         return win?.textContent || '';
       });
 
@@ -561,7 +561,7 @@ try {
     await noteArea.click();
     await page.keyboard.type(' QA note: persistence works');
     await sleep(600);
-    check('notes autosave to localStorage', await page.evaluate(() => (localStorage.getItem('arenaos.notes.v1') || '').includes('persistence works')));
+    check('notes autosave to localStorage', await page.evaluate(() => (localStorage.getItem('cgc.notes.v1') || '').includes('persistence works')));
   } else {
     check('notes app opens', false);
   }
@@ -640,10 +640,10 @@ try {
   await page.reload({ waitUntil: 'networkidle0' });
   await sleep(900);
   check('theme + shell survive a reload', await page.evaluate(
-    () => document.querySelector('.gpanel') !== null && localStorage.getItem('arenaos.prefs.v2') !== null,
+    () => document.querySelector('.gpanel') !== null && localStorage.getItem('cgc.prefs.v2') !== null,
   ));
   check('download task survives a reload', await page.evaluate(
-    () => document.body.innerText.includes('qa-run.mp4') || !!localStorage.getItem('arenaos.dm.v1'),
+    () => document.body.innerText.includes('qa-run.mp4') || !!localStorage.getItem('cgc.dm.v1'),
   ));
   check('no page errors after reload', pageErrors.length === 0, pageErrors[0]);
 } catch (err) {

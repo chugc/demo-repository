@@ -5,7 +5,7 @@
  */
 import { uid } from './utils.js';
 
-const KEY = 'arenaos.fs.v1';
+const KEY = 'cgc.fs.v1';
 const listeners = new Set();
 
 function read() {
@@ -33,7 +33,7 @@ function seed() {
         ext: 'txt',
         createdAt: now - 1000 * 60 * 60 * 26,
         content:
-          'Welcome to Arena OS!\n\nDouble-click any app icon to get started.\nOpen Download Manager to grab something from the web.\n\nTip: right-click the desktop to change the wallpaper.',
+          'Welcome to Chunarughat Govt. College!\n\nDouble-click any app icon to get started.\nOpen Download Manager to grab something from the web.\n\nTip: right-click the desktop to change the wallpaper.',
       },
       {
         id: uid('f'),
@@ -105,7 +105,7 @@ export function fileBlobUrl(file) {
   const header = `${file.name}\n${'='.repeat(file.name.length)}\n\n`;
   const body =
     file.content ||
-    `This is a placeholder created by Arena OS.\n\nName: ${file.name}\nVirtual size: ${file.size} bytes\nCreated: ${new Date(
+    `This is a placeholder created by Chunarughat Govt. College.\n\nName: ${file.name}\nVirtual size: ${file.size} bytes\nCreated: ${new Date(
       file.createdAt || Date.now(),
     ).toLocaleString()}\n\nIn a real IDM the file would be assembled from ${'segments'} on disk.`;
   return URL.createObjectURL(new Blob([header + body], { type: 'text/plain' }));
