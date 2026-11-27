@@ -23,7 +23,7 @@ try {
   puppeteer = (await import('puppeteer-core')).default;
 } catch {
   console.log('puppeteer-core is not installed — skipping e2e (install it with: npm i --no-save puppeteer-core)');
-  process.exit(0);
+  process.exit(process.env.E2E_REQUIRED ? 1 : 0);
 }
 
 function findChrome() {
@@ -49,7 +49,9 @@ function findChrome() {
 const executablePath = findChrome();
 if (!executablePath) {
   console.log('No Chrome/Chromium found (set PUPPETEER_EXECUTABLE_PATH) — skipping e2e');
-  process.exit(0);
+  // In CI a skip would hide every UI regression, so the workflow sets
+  // E2E_REQUIRED=1 and a missing browser fails the job instead.
+  process.exit(process.env.E2E_REQUIRED ? 1 : 0);
 }
 
 const results = [];
