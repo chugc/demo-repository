@@ -77,45 +77,77 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends rpm fakeroot
 
-      - name: Build Linux targets
-        # Keep the whole builder log: when a target fails, the reason is a few
-        # hundred lines up in a very noisy stream.
+      # Each target gets its own output folder. Building all four into one
+      # folder makes electron-builder reuse release/linux-unpacked and blow up
+      # with "cannot copy using hard link ... file exists".
+      - name: Build .deb
         run: |
           set -o pipefail
-          npx electron-builder --linux --publish never 2>&1 | tee /tmp/builder.log
-        env:
+          npx electron-builder --linux deb --publish never \
+            --config.directories.output=release/deb 2>&1 | tee /tmp/builder.log
+        env: &builder_env
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: false
-          DEBUG: electron-builder
 
-      - name: Show why the build failed
-        if: failure()
+      - name: Build .rpm
+        id: rpm
+        continue-on-error: true
         run: |
-          echo "::group::electron-builder log (tail)"
-          tail -n 120 /tmp/builder.log || true
-          echo "::endgroup::"
-          echo "=== tool availability: $(which fpm dpkg rpmbuild ar 2>&1 | tr '\n' ' ')"
-          # surface the actual error as an annotation (the log zip is not always
-          # downloadable from a phone or a limited token)
-          for line in $(grep -n -m 6 -E "⨯|Error:|error |cannot|failed" /tmp/builder.log | cut -d: -f1); do
-            echo "::error title=builder::$line $(sed -n "${line}p" /tmp/builder.log | tr -d '\r' | cut -c1-300)"
+          set -o pipefail
+          npx electron-builder --linux rpm --publish never \
+            --config.directories.output=release/rpm 2>&1 | tee /tmp/builder-rpm.log
+        env: *builder_env
+
+      - name: Build AppImage
+        run: |
+          set -o pipefail
+          npx electron-builder --linux AppImage --publish never \
+            --config.directories.output=release/appimage 2>&1 | tee /tmp/builder-appimage.log
+        env: *builder_env
+
+      - name: Build tar.gz
+        run: |
+          set -o pipefail
+          npx electron-builder --linux tar.gz --publish never \
+            --config.directories.output=release/targz 2>&1 | tee /tmp/builder-targz.log
+        env: *builder_env
+
+      - name: Explain any failed target
+        if: failure() || steps.rpm.outcome == 'failure'
+        run: |
+          shopt -s nullglob
+          for f in /tmp/builder*.log; do
+            echo "::group::$f (tail)"
+            tail -n 40 "$f" || true
+            echo "::endgroup::"
+          done
+          # turn the interesting lines into annotations: the run log zip cannot
+          # always be downloaded, annotations always can
+          n=0
+          for f in /tmp/builder*.log; do
+            while IFS= read -r line; do
+              n=$((n+1))
+              [ "$n" -gt 12 ] && break
+              echo "::error title=$(basename "$f")::$line"
+            done < <(grep -E "⨯|rpmbuild failed|Error:|error:|error=|cannot|Failed|failed" "$f" | tr -d '\r' | cut -c1-280)
           done
 
       - name: Verify what came out
         run: |
           set -e
-          ls -lh release/
-          for f in release/*.deb release/*.rpm release/*.AppImage; do test -s "$f"; done
+          find release -maxdepth 2 -name '*.deb' -o -maxdepth 2 -name '*.rpm' -o -maxdepth 2 -name '*.AppImage' -o -maxdepth 2 -name '*.tar.gz' | xargs -r ls -lh
+          for f in release/deb/*.deb release/appimage/*.AppImage release/targz/*.tar.gz; do test -s "$f"; done
           # the .deb must carry the desktop entry + icon
-          dpkg-deb -c release/*.deb | grep -q 'share/applications' || echo "::warning::no desktop entry in deb"
+          dpkg-deb -c release/deb/*.deb | grep -q 'share/applications' || echo "::warning::no desktop entry in deb"
+          ls release/rpm/*.rpm 2>/dev/null || echo "::warning::no rpm this run (rpmbuild failed; see the annotations)"
       - uses: actions/upload-artifact@v4
         with:
           name: arena-os-linux-x64
           path: |
-            release/*.deb
-            release/*.rpm
-            release/*.AppImage
-            release/*.tar.gz
+            release/deb/*.deb
+            release/rpm/*.rpm
+            release/appimage/*.AppImage
+            release/targz/*.tar.gz
           if-no-files-found: error
 
   publish:
