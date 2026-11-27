@@ -1,6 +1,6 @@
 # TEMPORARY diagnostic — deleted again after the run.
 name: Permissions probe
-on: workflow_dispatch
+on: push
 permissions:
   contents: write
 jobs:
