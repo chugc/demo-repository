@@ -1,9 +1,24 @@
 {
-  "name": "demo-repo",
-  "version": "0.2.0",
-  "description": "A sample package.json",
+  "name": "idm-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Windows 11 style browser desktop with an IDM-inspired download manager",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/serve.mjs",
+    "smoke": "node scripts/build.mjs && node scripts/smoke.mjs",
+    "test:engine": "node scripts/engine-test.mjs"
+  },
   "dependencies": {
-    "@primer/css": "17.0.1"
+    "lucide-react": "^1.82.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.0.1"
   },
   "license": "MIT"
 }

@@ -1,0 +1,182 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Minus, Square, X, Copy } from 'lucide-react';
+import { useOS } from '../store.jsx';
+import { APP_MAP } from '../lib/apps.js';
+import { AppIcon } from './AppIcon.jsx';
+import { clsx } from '../lib/utils.js';
+
+const TASKBAR = 48;
+const TITLEBAR = 34;
+
+export default function WindowFrame({ win, children }) {
+  const { focused, focusWindow, closeWindow, minimizeWindow, toggleMaximize, updateWindow, viewport } = useOS();
+  const active = focused === win.id;
+  const [drag, setDrag] = useState(null);
+  const [snap, setSnap] = useState(null);
+  const raf = useRef(0);
+  const app = APP_MAP[win.appId];
+
+  const clampToDesktop = useCallback(
+    (x, y, w, h) => {
+      const maxX = Math.max(0, viewport.w - 80);
+      const maxY = Math.max(0, viewport.h - TASKBAR - 40);
+      return {
+        x: Math.min(Math.max(x, -w + 100), maxX),
+        y: Math.min(Math.max(y, 0), maxY),
+      };
+    },
+    [viewport],
+  );
+
+  const startDrag = (e) => {
+    if (win.maximized) return;
+    if (e.button !== 0) return;
+    if (e.target.closest('.win-btn')) return;
+    focusWindow(win.id);
+    const startX = e.clientX;
+    const startY = e.clientY;
+    setDrag({ startX, startY, ox: win.x, oy: win.y });
+  };
+
+  useEffect(() => {
+    if (!drag) return;
+    const onMove = (e) => {
+      cancelAnimationFrame(raf.current);
+      raf.current = requestAnimationFrame(() => {
+        const dx = e.clientX - drag.startX;
+        const dy = e.clientY - drag.startY;
+        const { x, y } = clampToDesktop(drag.ox + dx, drag.oy + dy, win.w, win.h);
+        updateWindow(win.id, { x, y });
+        // Edge snapping hint
+        if (e.clientY < 6) setSnap('max');
+        else if (e.clientX < 6) setSnap('left');
+        else if (e.clientX > viewport.w - 6) setSnap('right');
+        else setSnap(null);
+      });
+    };
+    const onUp = () => {
+      if (snap === 'max') {
+        toggleMaximize(win.id);
+      } else if (snap === 'left' || snap === 'right') {
+        const w = Math.round(viewport.w / 2);
+        const h = viewport.h - TASKBAR;
+        updateWindow(win.id, {
+          maximized: false,
+          restore: { x: win.x, y: win.y, w: win.w, h: win.h },
+          x: snap === 'left' ? 0 : w,
+          y: 0,
+          w,
+          h,
+        });
+      }
+      setDrag(null);
+      setSnap(null);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, [drag, snap, win, updateWindow, toggleMaximize, clampToDesktop, viewport]);
+
+  const startResize = (e, dir) => {
+    e.preventDefault();
+    e.stopPropagation();
+    focusWindow(win.id);
+    if (win.maximized) return;
+    const start = { x: e.clientX, y: e.clientY, w: win.w, h: win.h, ox: win.x, oy: win.y };
+    const onMove = (ev) => {
+      const dx = ev.clientX - start.x;
+      const dy = ev.clientY - start.y;
+      let { w, h, ox, oy } = start;
+      const minW = app?.minWidth || 380;
+      const minH = app?.minHeight || 260;
+      if (dir.includes('e')) w = Math.max(minW, start.w + dx);
+      if (dir.includes('s')) h = Math.max(minH, start.h + dy);
+      if (dir.includes('w')) {
+        w = Math.max(minW, start.w - dx);
+        ox = start.ox + (start.w - w);
+      }
+      if (dir.includes('n')) {
+        h = Math.max(minH, start.h - dy);
+        oy = start.oy + (start.h - h);
+      }
+      updateWindow(win.id, { w, h, x: ox, y: oy });
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  if (win.minimized) return null;
+
+  const style = win.maximized
+    ? { left: 0, top: 0, width: '100%', height: `calc(100% - ${TASKBAR}px)`, zIndex: win.z }
+    : { left: win.x, top: win.y, width: win.w, height: win.h, zIndex: win.z };
+
+  return (
+    <>
+      {snap && drag && (
+        <div
+          className="snap-preview"
+          style={
+            snap === 'max'
+              ? { left: 0, top: 0, width: viewport.w, height: viewport.h - TASKBAR }
+              : {
+                  left: snap === 'left' ? 0 : viewport.w / 2,
+                  top: 0,
+                  width: viewport.w / 2,
+                  height: viewport.h - TASKBAR,
+                }
+          }
+        />
+      )}
+      <div
+        className={clsx('window', win.maximized && 'maximized', !active && 'inactive', drag && 'no-anim')}
+        style={style}
+        onMouseDown={() => focusWindow(win.id)}
+      >
+        <div
+          className="window-titlebar"
+          onMouseDown={startDrag}
+          onDoubleClick={() => toggleMaximize(win.id)}
+        >
+          {app && <AppIcon app={app} size={16} />}
+          <div className="title">{win.title || app?.name}</div>
+          <div className="win-controls">
+            <button className="win-btn" title="Minimize" onClick={() => minimizeWindow(win.id)}>
+              <Minus size={14} />
+            </button>
+            <button
+              className="win-btn"
+              title={win.maximized ? 'Restore' : 'Maximize'}
+              onClick={() => toggleMaximize(win.id)}
+            >
+              {win.maximized ? <Copy size={12} style={{ transform: 'scaleX(-1)' }} /> : <Square size={11} />}
+            </button>
+            <button className="win-btn close" title="Close" onClick={() => closeWindow(win.id)}>
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+        <div className="window-body">{children}</div>
+        {!win.maximized && (
+          <>
+            <div className="rz rz-e" onMouseDown={(e) => startResize(e, 'e')} />
+            <div className="rz rz-s" onMouseDown={(e) => startResize(e, 's')} />
+            <div className="rz rz-w" onMouseDown={(e) => startResize(e, 'w')} />
+            <div className="rz rz-n" onMouseDown={(e) => startResize(e, 'n')} />
+            <div className="rz rz-se" onMouseDown={(e) => startResize(e, 'se')} />
+            <div className="rz rz-sw" onMouseDown={(e) => startResize(e, 'sw')} />
+            <div className="rz rz-ne" onMouseDown={(e) => startResize(e, 'ne')} />
+            <div className="rz rz-nw" onMouseDown={(e) => startResize(e, 'nw')} />
+          </>
+        )}
+      </div>
+    </>
+  );
+}
