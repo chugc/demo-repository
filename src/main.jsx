@@ -75,12 +75,14 @@ function Shell() {
     tileWindow,
     focused,
     toggleMaximize,
+    setSwitcher,
     activeWorkspace,
   } = useOS();
   const [startOpen, setStartOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [hints, setHints] = useState(false);
   const gnome = prefs.shell === 'gnome';
+  const uiScale = Math.min(1.4, Math.max(0.8, (prefs.textScale || 13) / 13));
 
   useEffect(() => {
     document.documentElement.dataset.motion = prefs.reduceMotion ? 'reduced' : 'full';
@@ -173,8 +175,16 @@ function Shell() {
         setQuickOpen(false);
       }
     };
+    // Releasing Alt/Meta commits the Alt+Tab selection immediately, like GNOME.
+    const onKeyUp = (e) => {
+      if (e.key === 'Alt' || e.key === 'Meta' || e.key === 'Shift') setSwitcher(null);
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   }, [
     openApp,
     gnome,
@@ -186,6 +196,7 @@ function Shell() {
     lock,
     focused,
     windows,
+    setSwitcher,
   ]);
 
   // The OS-level cheatsheet card lives on the first workspace only.
@@ -198,6 +209,9 @@ function Shell() {
         position: 'fixed',
         inset: 0,
         fontSize: prefs.textScale ? `${prefs.textScale}px` : undefined,
+        // UI scale: zoom the whole shell so every fixed px grows together.
+        // The store divides pointer deltas by this value.
+        zoom: uiScale === 1 ? undefined : uiScale,
       }}
       data-motion={prefs.reduceMotion ? 'reduced' : 'full'}
     >

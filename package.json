@@ -17,7 +17,8 @@
     "dist:rpm": "npm run build && node scripts/make-icons.mjs && electron-builder --linux rpm",
     "dist:appimage": "npm run build && node scripts/make-icons.mjs && electron-builder --linux AppImage",
     "dist:dir": "npm run build && node scripts/make-icons.mjs && electron-builder --linux dir",
-    "test": "npm run test:engine && npm run smoke"
+    "test": "npm run test:engine && npm run smoke",
+    "e2e": "node scripts/build.mjs && node scripts/e2e.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.82.0",

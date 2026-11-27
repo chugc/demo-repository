@@ -35,3 +35,27 @@ jobs:
           test -s arena-os.html
       - name: Icons generate for packaging
         run: node scripts/make-icons.mjs && test -s build/icons/512x512.png
+
+  browser-qa:
+    # Real Chromium pass over the shell: windows, tiling, overview, Alt+Tab,
+    # downloads, lock screen, mobile layout. Skips itself when no browser is
+    # present, so it never blocks a release on runner image changes.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install the browser driver (not a project dependency)
+        run: npm i --no-save puppeteer-core@23
+      - name: Run the 55-check UI suite
+        run: npm run e2e
+      - name: Keep the screenshots when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: docs/e2e
+          if-no-files-found: ignore

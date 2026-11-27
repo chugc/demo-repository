@@ -175,7 +175,7 @@ export default function Settings() {
               <span style={{ fontSize: 17 }}>A</span>
             </div>
             <div className="muted" style={{ fontSize: 11.5, marginTop: 6 }}>
-              Adjusts the desktop UI scale.
+              Scales the whole desktop — panel, windows, icons and text together.
             </div>
 
             <h2 style={{ ...h2, marginTop: 24 }}>Motion</h2>

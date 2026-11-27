@@ -156,9 +156,16 @@ export function addTask(input) {
     task.status = 'error';
     task.errorMessage = 'Invalid URL — it must start with http:// or https://';
   } else if (input.startImmediately && !state.settings.startInQueue) {
-    task.status = 'connecting';
-    task.startedAt = Date.now();
-    task.segments = makeSegments(task.size, task.connections);
+    // Respect the concurrency limit even when the user picked "start now":
+    // with every slot busy the task has to wait in the queue like in IDM.
+    const active = state.tasks.filter((t) => t.status === 'running' || t.status === 'connecting').length;
+    if (active < state.settings.maxConcurrent) {
+      task.status = 'connecting';
+      task.startedAt = Date.now();
+      task.segments = makeSegments(task.size, task.connections);
+    } else {
+      task.status = 'queued';
+    }
   } else {
     task.status = 'queued';
   }

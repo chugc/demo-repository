@@ -86,6 +86,7 @@ export default function Overview() {
                         onDragStart={(e) => e.dataTransfer.setData('text/plain', w.id)}
                         onClick={() => {
                           focusWindow(w.id);
+                          setOverview(false);
                         }}
                         onMouseEnter={() => {}}
                       >

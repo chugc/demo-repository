@@ -12,6 +12,9 @@ export default function WindowFrame({ win, children, hidden = false }) {
   const { focused, focusWindow, closeWindow, minimizeWindow, toggleMaximize, updateWindow, viewport, prefs } = useOS();
   const gnome = prefs.shell === 'gnome';
   const topOffset = gnome ? PANEL : 0;
+  // Pointer deltas arrive in screen px; with a zoomed shell they must be
+  // converted back to CSS px so dragged windows stay under the cursor.
+  const uiScale = Math.min(1.4, Math.max(0.8, (prefs.textScale || 13) / 13));
   const active = focused === win.id;
   const [drag, setDrag] = useState(null);
   const [snap, setSnap] = useState(null);
@@ -19,15 +22,19 @@ export default function WindowFrame({ win, children, hidden = false }) {
   const app = APP_MAP[win.appId];
 
   const clampToDesktop = useCallback(
-    (x, y, w, h) => {
-      const maxX = Math.max(0, viewport.w - 80);
-      const maxY = Math.max(0, viewport.h - TASKBAR - 40);
+    (x, y, w) => {
+      // Keep a grabbable strip of the title bar on screen and never let it slide
+      // under the top panel or the taskbar.
+      const minX = -w + 120;
+      const maxX = Math.max(minX, viewport.w - 120);
+      const minY = topOffset;
+      const maxY = Math.max(minY, viewport.h - TASKBAR - 44);
       return {
-        x: Math.min(Math.max(x, -w + 100), maxX),
-        y: Math.min(Math.max(y, 0), maxY),
+        x: Math.min(Math.max(x, minX), maxX),
+        y: Math.min(Math.max(y, minY), maxY),
       };
     },
-    [viewport],
+    [viewport, topOffset],
   );
 
   const startDrag = (e) => {
@@ -53,9 +60,9 @@ export default function WindowFrame({ win, children, hidden = false }) {
     const onMove = (e) => {
       cancelAnimationFrame(raf.current);
       raf.current = requestAnimationFrame(() => {
-        const dx = e.clientX - drag.startX;
-        const dy = e.clientY - drag.startY;
-        const { x, y } = clampToDesktop(drag.ox + dx, drag.oy + dy, win.w, win.h);
+        const dx = (e.clientX - drag.startX) / uiScale;
+        const dy = (e.clientY - drag.startY) / uiScale;
+        const { x, y } = clampToDesktop(drag.ox + dx, drag.oy + dy, win.w);
         updateWindow(win.id, { x, y });
         // Edge snapping hint
         if (e.clientY < 6) setSnap('max');
@@ -89,7 +96,7 @@ export default function WindowFrame({ win, children, hidden = false }) {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, [drag, snap, win, updateWindow, toggleMaximize, clampToDesktop, viewport, topOffset]);
+  }, [drag, snap, win, updateWindow, toggleMaximize, clampToDesktop, viewport, topOffset, uiScale]);
 
   const startResize = (e, dir) => {
     e.preventDefault();
@@ -98,8 +105,8 @@ export default function WindowFrame({ win, children, hidden = false }) {
     if (win.maximized) return;
     const start = { x: e.clientX, y: e.clientY, w: win.w, h: win.h, ox: win.x, oy: win.y };
     const onMove = (ev) => {
-      const dx = ev.clientX - start.x;
-      const dy = ev.clientY - start.y;
+      const dx = (ev.clientX - start.x) / uiScale;
+      const dy = (ev.clientY - start.y) / uiScale;
       let { w, h, ox, oy } = start;
       const minW = app?.minWidth || 380;
       const minH = app?.minHeight || 260;

@@ -35,6 +35,12 @@ const results = [];
 const check = (name, fn) => {
   try {
     const value = fn();
+    // A string is a message only. Checks that build a conditional message
+    // return { ok, detail } so a failure can actually be reported.
+    if (value && typeof value === 'object' && 'ok' in value) {
+      results.push({ name, ok: !!value.ok, detail: value.detail ? String(value.detail) : '' });
+      return;
+    }
     results.push({ name, ok: value !== false, detail: value === true || value === false ? '' : String(value) });
   } catch (err) {
     results.push({ name, ok: false, detail: err.message });
@@ -79,7 +85,10 @@ check('every app opened a window', () => {
   const empty = [...doc.querySelectorAll('.window-body')].filter((b) => !b.textContent.trim()).length;
   return count >= 11 && empty === 0 ? `windows=${count}` : `windows=${count} emptyBodies=${empty} opened=${names.join(', ')}`;
 });
-check('no rendering errors', () => (errors.length ? `errors: ${errors.slice(0, 3).join(' | ')}` : true));
+check('no rendering errors', () => ({
+  ok: errors.length === 0,
+  detail: errors.slice(0, 3).join(' | '),
+}));
 
 // Drive a download from the New download dialog.
 const newBtn = [...doc.querySelectorAll('button')].find((b) => b.textContent.includes('New download'));
@@ -105,7 +114,7 @@ check('segmented progress advances', () => {
   const fill = row?.querySelector('.seg-line .fill');
   const dividers = row?.querySelectorAll('.seg-line .divider').length || 0;
   const pct = parseFloat(fill?.style.width) || 0;
-  return pct > 0 ? `progress=${pct.toFixed(1)}% dividers=${dividers}` : 'no progress';
+  return { ok: pct > 0, detail: `progress=${pct.toFixed(1)}% dividers=${dividers}` };
 });
 check('speed is reported', () => /\d+(\.\d+)? (KB|MB)\/s/.test(row?.textContent || '') );
 

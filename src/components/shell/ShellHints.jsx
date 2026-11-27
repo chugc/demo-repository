@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Keyboard, X } from 'lucide-react';
 
 const HINTS = [
@@ -13,13 +13,33 @@ const HINTS = [
 
 /** A dismissible cheat-sheet, shown once per session on the fresh desktop. */
 export default function ShellHints({ onClose }) {
-  const [index, setIndex] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+
+  // It floats above windows, so get out of the way on its own.
+  useEffect(() => {
+    const fade = setTimeout(() => setLeaving(true), 9000);
+    const gone = setTimeout(onClose, 9600);
+    return () => {
+      clearTimeout(fade);
+      clearTimeout(gone);
+    };
+  }, [onClose]);
+
+  const dismiss = () => {
+    setLeaving(true);
+    setTimeout(onClose, 220);
+  };
+
   return (
-    <div className="shell-hints" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+    <div
+      className={`shell-hints ${leaving ? 'leaving' : ''}`}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+    >
       <div className="hints-head">
         <Keyboard size={14} />
         <b>Keyboard shortcuts</b>
-        <button className="icon-btn" onClick={onClose} title="Dismiss">
+        <button className="icon-btn" onClick={dismiss} title="Dismiss">
           <X size={13} />
         </button>
       </div>

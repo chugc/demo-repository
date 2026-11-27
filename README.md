@@ -86,7 +86,7 @@ The short version:
 
 | Workflow | Runs on | Produces |
 | --- | --- | --- |
-| `checks.yml` | every push / PR | engine unit tests, headless desktop boot test, single-file build, icon generation |
+| `checks.yml` | every push / PR | engine unit tests, headless desktop boot test, single-file build, icon generation, 55-check browser QA |
 | `pages.yml` | push to `main` | the playable web demo on GitHub Pages |
 | `release.yml` | tag `v*` or manual | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, `arena-os.html` on a Release |
 
@@ -173,7 +173,15 @@ Checks:
 ```bash
 npm run smoke        # jsdom boot test: opens every app, drives a download
 npm run test:engine  # unit tests for the download scheduler (no browser needed)
+npm run e2e          # optional: 55 real-browser checks (needs Chrome + puppeteer-core)
 ```
+
+`npm run e2e` drives an actual Chromium against the built app: it boots the desktop, drags,
+tiles and resizes windows, opens Activities, runs the Alt+Tab switcher, starts a download and
+checks the segmented bar, locks/unlocks, shrinks to a 390 px phone viewport and reloads to
+verify persistence. It prints one line per check, skips itself when no browser is installed,
+and counts as a failing build if any check fails — which is why a UI regression cannot ship
+without someone noticing.
 
 ## Deploying elsewhere
 
@@ -215,6 +223,7 @@ scripts/                build, dev server, static server, smoke + engine tests
 | `docs/gnome-overview.png` | Activities with window thumbnails and workspace strip |
 | `docs/gnome-lock.png` | lock screen |
 | `docs/gnome-light.png` | light theme with a second window open |
+| `docs/e2e/*.png` | screenshots captured by the QA suite (`npm run e2e`) |
 
 ## Which "kernel" is this?
 

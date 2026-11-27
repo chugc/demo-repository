@@ -70,6 +70,19 @@ export default function DownloadManager({ win }) {
 
   const { tasks, settings } = dl;
 
+  // Escape closes whatever dialog is open, like every other GTK dialog.
+  useEffect(() => {
+    if (!dialog) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setDialog(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [dialog]);
+
   useEffect(() => {
     if (win.props?.prefill && !prefilled.current) {
       prefilled.current = true;

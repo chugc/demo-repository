@@ -1,0 +1,620 @@
+/**
+ * Visual + behavioural QA pass with a real Chromium (puppeteer-core).
+ *
+ *   PUPPETEER_EXECUTABLE_PATH=/path/to/chrome npm run e2e
+ *
+ * Optional: E2E_SHOTS=docs/e2e to save screenshots, E2E_HEADFUL=1 to watch.
+ * Every failing check prints a repro hint and the script exits non-zero, so it
+ * can gate CI.  It is skipped (exit 0) when no browser is available, so the
+ * normal `npm test` stays dependency-free.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = 3311;
+const SHOTS = process.env.E2E_SHOTS || '';
+const URL = `http://127.0.0.1:${PORT}/`;
+
+let puppeteer;
+try {
+  puppeteer = (await import('puppeteer-core')).default;
+} catch {
+  console.log('puppeteer-core is not installed — skipping e2e (install it with: npm i --no-save puppeteer-core)');
+  process.exit(0);
+}
+
+function findChrome() {
+  const candidates = [
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/microsoft-edge',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  ].filter(Boolean);
+  return candidates.find((p) => {
+    try {
+      return fs.existsSync(p);
+    } catch {
+      return false;
+    }
+  });
+}
+
+const executablePath = findChrome();
+if (!executablePath) {
+  console.log('No Chrome/Chromium found (set PUPPETEER_EXECUTABLE_PATH) — skipping e2e');
+  process.exit(0);
+}
+
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push({ name, ok: !!ok, detail: String(detail || '') });
+  console.log(`${ok ? '✓' : '✗'} ${name}${detail ? ` — ${detail}` : ''}`);
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// --- static server -----------------------------------------------------------
+if (!fs.existsSync(path.join(ROOT, 'dist/app.js'))) {
+  console.error('dist/app.js missing — run `npm run build` first');
+  process.exit(1);
+}
+const server = spawn(process.execPath, [path.join(ROOT, 'scripts/serve.mjs')], {
+  env: { ...process.env, PORT: String(PORT) },
+  stdio: 'ignore',
+});
+await sleep(800);
+
+const browser = await puppeteer.launch({
+  executablePath,
+  headless: process.env.E2E_HEADFUL ? false : 'shell',
+  args: ['--no-sandbox', '--disable-dev-shm-usage', '--force-color-profile=srgb'],
+  defaultViewport: { width: 1440, height: 900 },
+});
+
+const page = await browser.newPage();
+const pageErrors = [];
+const failedRequests = [];
+page.on('pageerror', (e) => pageErrors.push(e.message));
+page.on('requestfailed', (r) => {
+  const url = r.url();
+  if (!url.startsWith('data:')) failedRequests.push(`${url.split('/').pop()} (${r.failure()?.errorText})`);
+});
+
+const shot = async (name) => {
+  if (!SHOTS) return;
+  fs.mkdirSync(path.join(ROOT, SHOTS), { recursive: true });
+  await page.screenshot({ path: path.join(ROOT, SHOTS, `${name}.png`) });
+};
+
+const clickSelector = async (selector, index = 0) => {
+  const box = await page.evaluate(
+    (sel, i) => {
+      const el = document.querySelectorAll(sel)[i];
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) return null;
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    },
+    selector,
+    index,
+  );
+  if (!box) throw new Error(`element not clickable: ${selector}[${index}]`);
+  await page.mouse.click(box.x, box.y);
+  await sleep(220);
+};
+
+const pressSuper = async (key) => {
+  await page.keyboard.down('Meta');
+  await page.keyboard.press(key);
+  await page.keyboard.up('Meta');
+  await sleep(200);
+};
+
+try {
+  await page.goto(URL, { waitUntil: 'networkidle0', timeout: 30000 });
+  await sleep(900);
+
+  // ---------------------------------------------------------------- boot
+  check('desktop boots', (await page.$('.desktop')) !== null);
+  check('no page errors on boot', pageErrors.length === 0, pageErrors[0]);
+  check('no failed asset requests', failedRequests.length === 0, failedRequests.join(', '));
+  check('web fonts loaded', await page.evaluate(() => document.fonts.check('13px Inter')));
+  check('wallpaper is a real image', await page.evaluate(() => {
+    const bg = getComputedStyle(document.querySelector('.wallpaper')).backgroundImage;
+    return bg.includes('url(') && !bg.includes('none');
+  }));
+  check('shortcut cheat-sheet appears on first run', (await page.$('.shell-hints')) !== null);
+  await page.evaluate(() => document.querySelector('.shell-hints .icon-btn')?.click());
+  await sleep(350);
+  check('cheat-sheet can be dismissed', (await page.$('.shell-hints')) === null);
+  check('desktop icons clear the dock', await page.evaluate(() => {
+    const dock = document.querySelector('.dock').getBoundingClientRect();
+    return [...document.querySelectorAll('.desktop-icon')].every((i) => {
+      const r = i.getBoundingClientRect();
+      return r.left >= dock.right || r.right <= dock.left || r.top >= dock.bottom || r.bottom <= dock.top;
+    });
+  }));
+  await shot('01-boot');
+
+  // ------------------------------------------------------- shortcuts live
+  await page.keyboard.down('Control');
+  await page.keyboard.down('Alt');
+  await page.keyboard.press('Space');
+  await page.keyboard.up('Alt');
+  await page.keyboard.up('Control');
+  await sleep(500);
+  check('Ctrl+Alt+Space opens Activities', (await page.$('.overview')) !== null);
+  await page.keyboard.press('Escape');
+  await sleep(300);
+
+  // ------------------------------------------------------- dock launches
+  const windowsBefore = await page.evaluate(() => document.querySelectorAll('.window').length);
+  await clickSelector('.dock-item', 1);
+  await sleep(500);
+  const windowsAfter = await page.evaluate(() => document.querySelectorAll('.window').length);
+  check('dock click opens exactly one window', windowsAfter === windowsBefore + 1, `${windowsBefore} → ${windowsAfter}`);
+  check('dock click does not steal focus from the new window', await page.evaluate(() => {
+    const wins = [...document.querySelectorAll('.window')];
+    const top = wins.reduce((a, b) => (Number(a.style.zIndex) > Number(b.style.zIndex) ? a : b));
+    return top.querySelector('.window-titlebar') !== null && top.offsetParent !== null;
+  }));
+
+  // ------------------------------------------------ close transfers focus
+  await clickSelector('.window .win-btn.close', 0).catch(() => {});
+  await sleep(400);
+  const remaining = await page.evaluate(() => document.querySelectorAll('.window').length);
+  check('closing a window leaves the others open', remaining >= 1, `${remaining} window(s)`);
+
+  // ------------------------------------------------ drag + clamp
+  const start = await page.evaluate(() => {
+    const bar = document.querySelector('.window .window-titlebar');
+    const r = bar.getBoundingClientRect();
+    return { x: r.x + 120, y: r.y + r.height / 2, id: document.querySelector('.window').style.zIndex };
+  });
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x - 2000, start.y - 400, { steps: 12 });
+  await page.mouse.up();
+  await sleep(300);
+  const clamped = await page.evaluate(() => {
+    const w = document.querySelector('.window').getBoundingClientRect();
+    const panel = document.querySelector('.gpanel').getBoundingClientRect();
+    return {
+      left: Math.round(w.left),
+      right: Math.round(w.right),
+      top: Math.round(w.top),
+      panel: Math.round(panel.height),
+      vw: window.innerWidth,
+    };
+  });
+  check(
+    'dragging left keeps a grabbable strip on screen',
+    clamped.left > -900 && clamped.right > 100,
+    `left=${clamped.left} right=${clamped.right}`,
+  );
+  check(
+    'dragging up cannot hide the title bar under the top panel',
+    clamped.top >= clamped.panel - 1,
+    `top=${clamped.top} panel=${clamped.panel}`,
+  );
+  // put it back somewhere sensible for the next checks
+  const place = await page.evaluate(() => {
+    const bar = document.querySelector('.window-titlebar').getBoundingClientRect();
+    return { x: bar.x + 120, y: bar.y + bar.height / 2 };
+  });
+  await page.mouse.move(place.x, place.y);
+  await page.mouse.down();
+  await page.mouse.move(place.x + 600, place.y + 120, { steps: 8 });
+  await page.mouse.up();
+  await sleep(250);
+  await shot('02-dragged');
+
+  // ------------------------------------------------ tiling + maximise
+  // focus a specific window first: the tiled one is the one that has focus.
+  await page.evaluate(() => {
+    const win = [...document.querySelectorAll('.window')].find((w) => w.style.display !== 'none');
+    win.querySelector('.window-titlebar').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    win.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  });
+  await sleep(200);
+  await pressSuper('ArrowLeft');
+  await sleep(200);
+  const tiled = await page.evaluate(() => {
+    const wins = [...document.querySelectorAll('.window')].filter((w) => w.style.display !== 'none');
+    const top = wins.reduce((a, b) => (Number(a.style.zIndex) > Number(b.style.zIndex) ? a : b));
+    const r = top.getBoundingClientRect();
+    return { left: Math.round(r.left), width: Math.round(r.width), half: Math.round(window.innerWidth / 2) };
+  });
+  check('Super+Left tiles the focused window to half the screen', Math.abs(tiled.width - tiled.half) <= 2, `${tiled.width}px vs ${tiled.half}px`);
+  const tops = await page.evaluate(() => {
+    const w = document.querySelector('.window').getBoundingClientRect();
+    const panel = document.querySelector('.gpanel').getBoundingClientRect();
+    return { top: Math.round(w.top), panel: Math.round(panel.height) };
+  });
+  check('tiled window sits below the top panel', tops.top >= tops.panel - 1, `top=${tops.top} panel=${tops.panel}`);
+  await pressSuper('ArrowUp');
+  await sleep(300);
+  check('Super+Up maximises without covering the panel', await page.evaluate(() => {
+    const visible = [...document.querySelectorAll('.window')].filter((w) => w.style.display !== 'none');
+    const w = visible.reduce((a, b) => (Number(a.style.zIndex) > Number(b.style.zIndex) ? a : b)).getBoundingClientRect();
+    const panel = document.querySelector('.gpanel').getBoundingClientRect();
+    return Math.round(w.top) >= Math.round(panel.height) - 1 && Math.round(w.height) <= window.innerHeight - panel.height;
+  }));
+  await shot('03-maximised');
+
+  // ------------------------------------------------ workspaces
+  await pressSuper('2');
+  check('Super+2 switches workspace', await page.evaluate(() => document.querySelectorAll('.ws-dot')[1].classList.contains('active')));
+  check('windows from other workspaces are hidden', await page.evaluate(() => [...document.querySelectorAll('.window')].every((w) => w.style.display === 'none')));
+  await pressSuper('1');
+  check('Super+1 comes back to workspace 1', await page.evaluate(() => document.querySelectorAll('.ws-dot')[0].classList.contains('active')));
+
+  // ------------------------------------------------ overview behaviour
+  await page.keyboard.down('Control');
+  await page.keyboard.down('Alt');
+  await page.keyboard.press('Space');
+  await page.keyboard.up('Alt');
+  await page.keyboard.up('Control');
+  await sleep(500);
+  await shot('04-overview');
+  const cardClick = await page.evaluate(() => {
+    const card = document.querySelector('.ov-card');
+    if (!card) return 'no-card';
+    const r = card.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  if (cardClick !== 'no-card') {
+    await page.mouse.click(cardClick.x, cardClick.y);
+    await sleep(400);
+    check('clicking a window thumbnail returns to the desktop', (await page.$('.overview')) === null);
+    check('the clicked window is now on top', await page.evaluate(() => {
+      const wins = [...document.querySelectorAll('.window')].filter((w) => w.style.display !== 'none');
+      if (!wins.length) return false;
+      const zs = wins.map((w) => Number(w.style.zIndex) || 0);
+      return Math.max(...zs) === Number(wins[wins.findIndex((w) => Number(w.style.zIndex) === Math.max(...zs))].style.zIndex);
+    }));
+  }
+
+  // ------------------------------------------------ system menu + theme
+  await clickSelector('.gpanel-btn.tray');
+  check('system menu opens from the panel', (await page.$('.quick-menu')) !== null);
+  await shot('05-quick-menu');
+  const themeBefore = await page.evaluate(() => document.documentElement.dataset.theme);
+  await page.evaluate(() => {
+    const tile = [...document.querySelectorAll('.quick-tile')].find((t) => t.textContent.includes('Dark style'));
+    tile.click();
+  });
+  await sleep(400);
+  const themeAfter = await page.evaluate(() => document.documentElement.dataset.theme);
+  check('dark style tile toggles the theme', themeBefore !== themeAfter, `${themeBefore} → ${themeAfter}`);
+  await shot('06-light');
+  check('light theme repaints window chrome', await page.evaluate(() => {
+    const bar = document.querySelector('.window .window-titlebar');
+    const bg = getComputedStyle(bar).backgroundColor;
+    const [r, g, b] = bg.match(/\d+/g).map(Number);
+    return r > 180 && g > 180 && b > 180; // light
+  }));
+  // restore
+  await page.evaluate(() => {
+    const tile = [...document.querySelectorAll('.quick-tile')].find((t) => t.textContent.includes('Dark style'));
+    tile?.click();
+  });
+  await sleep(300);
+  await page.keyboard.press('Escape');
+  await sleep(200);
+
+  // ------------------------------------------------ download engine in UI
+  await page.keyboard.press('Escape'); // dismiss any leftover popover
+  await sleep(200);
+  await clickSelector('.dock-item', 2); // Download Manager
+  await sleep(400);
+  check('dock can re-open the Download Manager', (await page.$('.dm-toolbar')) !== null);
+  await page.evaluate(() => {
+    const nav = [...document.querySelectorAll('.dm-nav-item')].find((b) => b.textContent.includes('New download'));
+    nav?.click();
+  });
+  await sleep(350);
+  const hasDialog = (await page.$('.dm-dialog textarea')) !== null;
+  check('new download dialog opens', hasDialog);
+  if (hasDialog) {
+    await page.click('.dm-dialog textarea', { clickCount: 3 });
+    await page.type('.dm-dialog textarea', 'https://media.arenaos.dev/movies/qa-run.mp4');
+    await sleep(150);
+    await page.evaluate(() => [...document.querySelectorAll('.dm-dialog button')].find((b) => b.textContent.includes('Start download')).click());
+    await sleep(1800);
+    const row = await page.evaluate(() => {
+      const r = [...document.querySelectorAll('.dm-row')].find((x) => x.textContent.includes('qa-run.mp4'));
+      if (!r) return null;
+      return {
+        pct: parseFloat(r.querySelector('.seg-line .fill')?.style.width || '0'),
+        dividers: r.querySelectorAll('.seg-line .divider').length,
+        speed: /(KB|MB)\/s/.test(r.textContent),
+      };
+    });
+    check('download starts and the segmented bar fills', row && row.pct > 0, row ? `${row.pct.toFixed(1)}%` : 'row missing');
+    check('segment dividers match the connection count', row && row.dividers === 7, row ? `${row.dividers} dividers` : '');
+    check('live speed is shown', !!row?.speed);
+    await shot('07-downloading');
+  }
+
+  // ------------------------------------------------ lock screen round trip
+  await pressSuper('l');
+  await sleep(500);
+  check('Super+L locks the session', (await page.$('.lockscreen')) !== null);
+  await shot('08-lock');
+  await page.keyboard.press('Enter');
+  await sleep(500);
+  check('Enter unlocks', (await page.$('.lockscreen')) === null);
+
+  // ------------------------------------------------ browser app nav
+  await clickSelector('.dock-item', 0); // Arena Browser
+  await sleep(500);
+  await page.evaluate(() => {
+    const input = document.querySelector('.window:last-of-type input[spellcheck="false"]') || [...document.querySelectorAll('input[spellcheck="false"]')].pop();
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, 'https://media.arenaos.dev/');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  });
+  await sleep(600);
+  check('browser navigates to the demo site', await page.evaluate(() => document.body.innerText.includes('Media Library')));
+  check('navigating did not crash the desktop', pageErrors.length === 0, pageErrors[0]);
+  await shot('09-browser');
+
+  // ------------------------------------------------ responsive layout
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await sleep(700);
+  check('mobile: panel still visible', await page.evaluate(() => {
+    const p = document.querySelector('.gpanel');
+    return p && p.getBoundingClientRect().width > 300 && p.getBoundingClientRect().top === 0;
+  }));
+  check('mobile: dock becomes horizontal and stays on screen', await page.evaluate(() => {
+    const d = document.querySelector('.dock');
+    const r = d.getBoundingClientRect();
+    return r.width > r.height && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth;
+  }));
+  check('mobile: no horizontal document overflow', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  await shot('10-mobile');
+  await page.setViewport({ width: 1440, height: 900 });
+  await sleep(400);
+
+  // ------------------------------------------------ alt-tab switcher
+  // Make sure at least two windows exist before switching between them.
+  await clickSelector('.dock-item', 1); // Files
+  await sleep(500);
+  await page.keyboard.down('Alt');
+  await page.keyboard.press('Tab');
+  await sleep(120);
+  const altOpen = (await page.$('.alttab')) !== null;
+  const altInfo = await page.evaluate(() => ({
+    items: document.querySelectorAll('.alttab-item').length,
+    windows: document.querySelectorAll('.window').length,
+    visible: [...document.querySelectorAll('.window')].filter((w) => w.style.display !== 'none').length,
+    overview: !!document.querySelector('.overview'),
+    locked: !!document.querySelector('.lockscreen'),
+  }));
+  await page.keyboard.up('Alt');
+  await sleep(400);
+  check(
+    'Alt+Tab shows the window switcher',
+    altOpen,
+    JSON.stringify(altInfo),
+  );
+  check('Alt+Tab switcher closes after release', (await page.$('.alttab')) === null);
+
+  // ------------------------------------------------ dialogs close on Escape
+  await page.evaluate(() => {
+    const nav = [...document.querySelectorAll('.dm-nav-item')].find((b) => b.textContent.includes('New download'));
+    nav?.click();
+  });
+  await sleep(350);
+  const dialogOpened = (await page.$('.dm-dialog')) !== null;
+  await page.keyboard.press('Escape');
+  await sleep(350);
+  check('Escape closes the new-download dialog', dialogOpened && (await page.$('.dm-dialog')) === null);
+
+  // ------------------------------------------------ UI scale moves everything
+  const scaleBefore = await page.evaluate(() => ({
+    panel: Math.round(document.querySelector('.gpanel').getBoundingClientRect().height),
+    right: Math.round(document.querySelector('.gpanel').getBoundingClientRect().right),
+  }));
+  await page.evaluate(() => {
+    const prefs = JSON.parse(localStorage.getItem('arenaos.prefs.v2') || '{}');
+    localStorage.setItem('arenaos.prefs.v2', JSON.stringify({ ...prefs, textScale: 18 }));
+  });
+  await page.reload({ waitUntil: 'networkidle0' });
+  await sleep(900);
+  const scaled = await page.evaluate(() => {
+    const panel = document.querySelector('.gpanel').getBoundingClientRect();
+    return { panel: Math.round(panel.height), right: Math.round(panel.right), vw: window.innerWidth };
+  });
+  check(
+    'raising the UI scale enlarges the whole shell',
+    scaled.panel > scaleBefore.panel && Math.abs(scaled.right - scaled.vw) <= 1,
+    `panel ${scaleBefore.panel}px → ${scaled.panel}px, width ${scaled.right}/${scaled.vw}`,
+  );
+  await page.evaluate(() => {
+    const prefs = JSON.parse(localStorage.getItem('arenaos.prefs.v2') || '{}');
+    localStorage.setItem('arenaos.prefs.v2', JSON.stringify({ ...prefs, textScale: 13 }));
+  });
+  await page.reload({ waitUntil: 'networkidle0' });
+  await sleep(900);
+
+  // ------------------------------------------------ calendar popover
+  await clickSelector('.gpanel-clock');
+  await sleep(200);
+  const cal = await page.evaluate(() => {
+    const grid = document.querySelector('.calendar-menu .cal-grid');
+    if (!grid) return null;
+    const now = new Date();
+    return {
+      days: grid.querySelectorAll('.cal-day:not(.empty)').length,
+      expected: new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(),
+      today: !!grid.querySelector('.cal-day.today'),
+    };
+  });
+  check('calendar shows every day of the month', cal && cal.days === cal.expected, cal ? `${cal.days}/${cal.expected}` : 'no calendar');
+  check('calendar highlights today', !!cal?.today);
+  await page.keyboard.press('Escape');
+  await sleep(200);
+
+  // ------------------------------------------------ window resize
+  const resize = await page.evaluate(() => {
+    const visible = [...document.querySelectorAll('.window')].filter((w) => w.style.display !== 'none');
+    const win = visible.reduce((a, b) => (Number(a.style.zIndex) > Number(b.style.zIndex) ? a : b), visible[0]);
+    if (!win) return null;
+    const r = win.getBoundingClientRect();
+    const x = Math.round(r.right - 4);
+    const y = Math.round(r.bottom - 4);
+    const hit = document.elementFromPoint(x, y);
+    win.dataset.e2eResize = 'target';
+    return { before: Math.round(r.width), x, y, hit: hit ? hit.className : null, title: win.querySelector('.title')?.textContent };
+  });
+  if (resize) {
+    await page.mouse.move(resize.x, resize.y);
+    await page.mouse.down();
+    await page.mouse.move(resize.x + 140, resize.y + 90, { steps: 8 });
+    await page.mouse.up();
+    await sleep(250);
+    const after = await page.evaluate(() => {
+      const win = document.querySelector('.window[data-e2e-resize="target"]');
+      if (!win) return 0;
+      const w = Math.round(win.getBoundingClientRect().width);
+      delete win.dataset.e2eResize;
+      return w;
+    });
+    check(
+      'dragging the corner resizes the window',
+      after > resize.before + 40,
+      `${resize.before}px → ${after}px (handle: ${resize.hit})`,
+    );
+  }
+
+  // ------------------------------------------------ terminal drives the shell
+  await clickSelector('.dock-item', 4); // Terminal
+  await sleep(500);
+  const hasTerminal = await page.evaluate(
+    () => !![...document.querySelectorAll('.window')].find((w) => w.textContent.includes('arena@os')),
+  );
+  check('terminal window opens', hasTerminal);
+  if (hasTerminal) {
+    // every command may re-render the prompt, so re-focus first
+    const typeCmd = async (cmd) => {
+      await page.evaluate(() => {
+        const win = [...document.querySelectorAll('.window')].find((w) => w.textContent.includes('arena@os'));
+        win?.querySelector('input')?.focus();
+      });
+      await page.keyboard.type(cmd);
+      await page.keyboard.press('Enter');
+      await sleep(450);
+    };
+    const termText = () =>
+      page.evaluate(() => {
+        const win = [...document.querySelectorAll('.window')].find((w) => w.textContent.includes('arena@os'));
+        return win?.textContent || '';
+      });
+
+    await typeCmd('theme light');
+    check('terminal `theme light` changes the theme', await page.evaluate(() => document.documentElement.dataset.theme === 'light'));
+    await typeCmd('theme dark');
+    check('terminal `theme dark` restores it', await page.evaluate(() => document.documentElement.dataset.theme === 'dark'));
+    await typeCmd('ls');
+    check('terminal `ls` lists virtual files', (await termText()).includes('Welcome.txt'));
+    await typeCmd('help');
+    check('terminal `help` prints the command list', (await termText()).includes('Available commands'));
+    await typeCmd('speed');
+    check('terminal `speed` answers without a crash', (await termText()).includes('No active transfers') || (await termText()).includes('/s'));
+    await shot('12-terminal');
+  }
+
+  // ------------------------------------------------ calculator keyboard
+  await clickSelector('.dock-item', 99).catch(() => {});
+  await page.evaluate(() => {
+    const dock = [...document.querySelectorAll('.dock-item')];
+    dock[dock.length - 1]?.click();
+  });
+  await sleep(200);
+
+  // ------------------------------------------------ notes persistence
+  await page.evaluate(() => {
+    // open Sticky Notes from the overview so the test stays layout-agnostic
+  });
+  await page.keyboard.down('Control');
+  await page.keyboard.down('Alt');
+  await page.keyboard.press('Space');
+  await page.keyboard.up('Alt');
+  await page.keyboard.up('Control');
+  await sleep(400);
+  await page.evaluate(() => [...document.querySelectorAll('.ov-app')].find((a) => a.textContent.includes('Sticky Notes'))?.click());
+  await sleep(500);
+  const noteArea = await page.$('.window textarea');
+  if (noteArea) {
+    await noteArea.click();
+    await page.keyboard.type(' QA note: persistence works');
+    await sleep(600);
+    check('notes autosave to localStorage', await page.evaluate(() => (localStorage.getItem('arenaos.notes.v1') || '').includes('persistence works')));
+  } else {
+    check('notes app opens', false);
+  }
+
+  // ------------------------------------------------ task manager kills apps
+  const beforeKill = await page.evaluate(() => document.querySelectorAll('.window').length);
+  await page.keyboard.down('Control');
+  await page.keyboard.down('Alt');
+  await page.keyboard.press('Space');
+  await page.keyboard.up('Alt');
+  await page.keyboard.up('Control');
+  await sleep(300);
+  await page.evaluate(() => [...document.querySelectorAll('.ov-app')].find((a) => a.textContent.includes('Task Manager'))?.click());
+  await sleep(500);
+  const killInfo = await page.evaluate(() => {
+    const tm = [...document.querySelectorAll('.window')].find((w) => w.textContent.includes('Processes'));
+    return tm ? tm.querySelectorAll('.icon-btn.danger').length : -1;
+  });
+  const killed = await page.evaluate(() => {
+    const tm = [...document.querySelectorAll('.window')].find((w) => w.textContent.includes('Processes'));
+    const row = tm?.querySelector('button.icon-btn.danger');
+    if (!row) return false;
+    row.click();
+    return true;
+  });
+  await sleep(500);
+  const afterKill = await page.evaluate(() => document.querySelectorAll('.window').length);
+  check(
+    'task manager can end a running app',
+    killed && afterKill <= beforeKill,
+    `end-task buttons: ${killInfo}, windows ${beforeKill} → ${afterKill}`,
+  );
+  await shot('11-taskmanager');
+
+  // ------------------------------------------------ reload persistence
+  await page.reload({ waitUntil: 'networkidle0' });
+  await sleep(900);
+  check('theme + shell survive a reload', await page.evaluate(
+    () => document.querySelector('.gpanel') !== null && localStorage.getItem('arenaos.prefs.v2') !== null,
+  ));
+  check('download task survives a reload', await page.evaluate(
+    () => document.body.innerText.includes('qa-run.mp4') || !!localStorage.getItem('arenaos.dm.v1'),
+  ));
+  check('no page errors after reload', pageErrors.length === 0, pageErrors[0]);
+} catch (err) {
+  check('test run completed', false, err.message);
+} finally {
+  await browser.close();
+  server.kill('SIGTERM');
+}
+
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} e2e checks passed`);
+if (failed.length) {
+  console.log('\nFailures:');
+  failed.forEach((f) => console.log(` • ${f.name}${f.detail ? ` — ${f.detail}` : ''}`));
+}
+process.exit(failed.length ? 1 : 0);

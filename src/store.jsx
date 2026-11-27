@@ -50,13 +50,21 @@ export function OSProvider({ children }) {
   const [locked, setLocked] = useState(false);
   const [switcher, setSwitcher] = useState(null); // Alt+Tab overlay
   const zRef = useRef(10);
-  const [viewport, setViewport] = useState({ w: window.innerWidth, h: window.innerHeight });
+  // The shell is rendered inside a zoomed container when the user picks a
+  // bigger UI scale, so every layout number below must be in CSS px, not
+  // screen px: innerWidth / scale.
+  const uiScale = Math.min(1.4, Math.max(0.8, (prefs.textScale || 13) / 13));
+  const [viewport, setViewport] = useState({
+    w: Math.round(window.innerWidth / uiScale),
+    h: Math.round(window.innerHeight / uiScale),
+  });
 
   useEffect(() => {
-    const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
+    const onResize = () =>
+      setViewport({ w: Math.round(window.innerWidth / uiScale), h: Math.round(window.innerHeight / uiScale) });
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, []);
+  }, [uiScale]);
 
   // Keep every window reachable when the browser is resized or the page is
   // opened on a smaller screen.
@@ -149,15 +157,43 @@ export function OSProvider({ children }) {
     [windows, isMobile, viewport, activeWorkspace],
   );
 
-  const closeWindow = useCallback((id) => {
-    setWindows((ws) => ws.filter((w) => w.id !== id));
-    setFocused((f) => (f === id ? null : f));
-  }, []);
+  /**
+   * Picks the window that should receive focus after `id` goes away: the
+   * top-most visible window on the current workspace, else on any workspace.
+   */
+  const nextFocusTarget = useCallback(
+    (allWindows, id) => {
+      const candidates = allWindows
+        .filter((w) => w.id !== id && !w.minimized && w.workspace === activeWorkspace)
+        .sort((a, b) => b.z - a.z);
+      if (candidates.length) return candidates[0].id;
+      const fallback = allWindows.filter((w) => w.id !== id && !w.minimized).sort((a, b) => b.z - a.z);
+      return fallback[0]?.id ?? null;
+    },
+    [activeWorkspace],
+  );
 
-  const minimizeWindow = useCallback((id) => {
-    setWindows((ws) => ws.map((w) => (w.id === id ? { ...w, minimized: true } : w)));
-    setFocused((f) => (f === id ? null : f));
-  }, []);
+  const closeWindow = useCallback(
+    (id) => {
+      setWindows((ws) => {
+        const rest = ws.filter((w) => w.id !== id);
+        setFocused((f) => (f === id ? nextFocusTarget(rest, id) : f));
+        return rest;
+      });
+    },
+    [nextFocusTarget],
+  );
+
+  const minimizeWindow = useCallback(
+    (id) => {
+      setWindows((ws) => {
+        const next = ws.map((w) => (w.id === id ? { ...w, minimized: true } : w));
+        setFocused((f) => (f === id ? nextFocusTarget(next, id) : f));
+        return next;
+      });
+    },
+    [nextFocusTarget],
+  );
 
   const restoreWindow = useCallback((id) => {
     zRef.current += 1;
@@ -265,7 +301,9 @@ export function OSProvider({ children }) {
       const visible = windows
         .filter((w) => w.workspace === activeWorkspace && !w.minimized)
         .sort((a, b) => b.z - a.z);
-      if (visible.length < 2) return;
+      // GNOME still shows the switcher for a single window, so show it here too
+      // instead of making the shortcut feel dead.
+      if (visible.length === 0) return;
       const idx = visible.findIndex((w) => w.id === focused);
       const next = visible[(idx + direction + visible.length) % visible.length];
       focusWindow(next.id);
