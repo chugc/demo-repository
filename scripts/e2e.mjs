@@ -657,6 +657,12 @@ const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} e2e checks passed`);
 if (failed.length) {
   console.log('\nFailures:');
-  failed.forEach((f) => console.log(` • ${f.name}${f.detail ? ` — ${f.detail}` : ''}`));
+  failed.forEach((f) => {
+    const line = `${f.name}${f.detail ? ` — ${f.detail}` : ''}`;
+    console.log(` • ${line}`);
+    // GitHub renders ::error:: as a check annotation, which survives even when
+    // the job log zip cannot be downloaded.
+    if (process.env.GITHUB_ACTIONS) console.log(`::error title=e2e::${line.replace(/[\r\n]+/g, ' ')}`);
+  });
 }
 process.exit(failed.length ? 1 : 0);
