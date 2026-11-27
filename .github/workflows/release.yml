@@ -1,7 +1,7 @@
 # Builds the installable artefacts and attaches them to a GitHub Release.
 #
 #   • chunarughat-govt-college.html            single file, works offline, doubles as a Windows/macOS artefact
-#   • Chunarughat-Govt-College-<version>.AppImage  any Linux distro, no root needed
+#   • Chunarughat.Govt.College-<version>.AppImage  any Linux distro, no root needed
 #   • chunarughat-govt-college_<version>_amd64.deb Ubuntu · Debian · Kali · Mint · Pop!_OS
 #   • chunarughat-govt-college-<version>.x86_64.rpm Fedora · RHEL · openSUSE
 #   • chunarughat-govt-college-<version>.tar.gz    Arch · Manjaro (also what the PKGBUILD expects)
@@ -241,7 +241,7 @@ jobs:
             | --- | --- | --- |
             | Ubuntu · Debian · Kali · Mint · Pop!_OS | `chunarughat-govt-college_*_amd64.deb` | `sudo apt install ./chunarughat-govt-college_*_amd64.deb` |
             | Fedora · RHEL · openSUSE | `chunarughat-govt-college-*.x86_64.rpm` | `sudo dnf install ./chunarughat-govt-college-*.x86_64.rpm` |
-            | Any Linux (no root) | `Chunarughat-Govt-College-*.AppImage` | `chmod +x Chunarughat-Govt-College-*.AppImage && ./Chunarughat-Govt-College-*.AppImage` |
+            | Any Linux (no root) | `Chunarughat.Govt.College-*.AppImage` | `chmod +x Chunarughat.Govt.College-*.AppImage && ./Chunarughat.Govt.College-*.AppImage` |
             | Arch · Manjaro · EndeavourOS | build `distro/arch/PKGBUILD` | `cd distro/arch && makepkg -si` |
             | Windows · macOS · any browser | `chunarughat-govt-college.html` | double-click it — no install needed |
 

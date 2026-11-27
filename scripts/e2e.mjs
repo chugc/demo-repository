@@ -647,7 +647,7 @@ try {
   ));
   check('no page errors after reload', pageErrors.length === 0, pageErrors[0]);
 } catch (err) {
-  check('test run completed', false, err.message);
+  check('test run completed', false, err && err.message ? err.message : String(err));
 } finally {
   await browser.close();
   server.kill('SIGTERM');
@@ -656,13 +656,17 @@ try {
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} e2e checks passed`);
 if (failed.length) {
-  console.log('\nFailures:');
-  failed.forEach((f) => {
-    const line = `${f.name}${f.detail ? ` — ${f.detail}` : ''}`;
-    console.log(` • ${line}`);
-    // GitHub renders ::error:: as a check annotation, which survives even when
-    // the job log zip cannot be downloaded.
-    if (process.env.GITHUB_ACTIONS) console.log(`::error title=e2e::${line.replace(/[\r\n]+/g, ' ')}`);
-  });
+  const lines = [
+    '',
+    'Failures:',
+    ...failed.map((f) => ` • ${f.name}${f.detail ? ` — ${f.detail}` : ''}`),
+    '',
+  ];
+  // GitHub renders ::error:: as a check annotation, which survives even when
+  // the job log zip cannot be downloaded. One print, so nothing is lost.
+  if (process.env.GITHUB_ACTIONS) {
+    lines.push(...failed.map((f) => `::error title=e2e::${`${f.name}${f.detail ? ` — ${f.detail}` : ''}`.replace(/[\r\n]+/g, ' ')}`));
+  }
+  console.log(lines.join('\n'));
 }
 process.exit(failed.length ? 1 : 0);
