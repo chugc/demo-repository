@@ -40,6 +40,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: node scripts/package.mjs
+      - name: Pack the browser extension
+        run: npm run pack:extension
       - name: Sanity-check the single file
         run: |
           test -s chunarughat-govt-college.html
@@ -49,7 +51,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: chunarughat-govt-college-html
-          path: chunarughat-govt-college.html
+          path: |
+            chunarughat-govt-college.html
+            extension/chunarughat-download-manager-*.zip
 
   linux:
     name: Linux packages (deb · rpm · AppImage · tar.gz)
@@ -216,14 +220,14 @@ jobs:
       - name: Flatten artefacts
         run: |
           mkdir -p files
-          find artifacts -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' -o -name 'chunarughat-govt-college.html' -o -name 'SHA256SUMS' \) -exec cp {} files/ \;
+          find artifacts -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' -o -name 'chunarughat-govt-college.html' -o -name 'chunarughat-download-manager-*.zip' -o -name 'SHA256SUMS' \) -exec cp {} files/ \;
           echo "=== attaching:"; ls -lh files/
           # An empty upload would still "succeed" and publish a release with no
           # packages, so fail loudly instead — naming what is missing, because
           # a bare `exit 2` says nothing.
           missing=0
           for f in chunarughat-govt-college.html; do [ -s "files/$f" ] || { echo "::error title=missing::$f"; missing=1; }; done
-          for pat in '*.deb' '*.rpm' '*.AppImage' '*.tar.gz' 'SHA256SUMS'; do
+          for pat in '*.deb' '*.rpm' '*.AppImage' '*.tar.gz' 'SHA256SUMS' 'chunarughat-download-manager-*.zip'; do
             set -- files/$pat
             [ -s "$1" ] || { echo "::error title=missing::$pat (linux $pat was not built)"; missing=1; }
           done
@@ -244,6 +248,7 @@ jobs:
             | Any Linux (no root) | `Chunarughat.Govt.College-*.AppImage` | `chmod +x Chunarughat.Govt.College-*.AppImage && ./Chunarughat.Govt.College-*.AppImage` |
             | Arch · Manjaro · EndeavourOS | build `distro/arch/PKGBUILD` | `cd distro/arch && makepkg -si` |
             | Windows · macOS · any browser | `chunarughat-govt-college.html` | double-click it — no install needed |
+            | Chrome · Edge · Brave | `chunarughat-download-manager-*.zip` | `chrome://extensions` → Developer mode → Load unpacked (unzip first) |
 
             ### Verify your download
 

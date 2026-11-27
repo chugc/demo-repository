@@ -18,6 +18,23 @@ CGC Campus Wi-Fi). Nothing inside still calls itself by the old demo name.
   <img src="docs/gnome-light.png" width="32%" alt="Light theme" />
 </p>
 
+## The download manager (the IDM part)
+
+This is the piece people come for. It is a real scheduler, not a progress bar:
+
+- **Up to 100 parts per file** (IDM's ceiling). The slider goes 1 → 100 with
+  presets at 1/8/16/32/64/100, every part is shown separately, and you can
+  re-split a running download without losing the bytes already fetched.
+- **Pause / resume / retry**, a queue with a concurrency limit, speed limiting,
+  mirror selection, per-category folders, and a live graph per task.
+- **Browser extension** that catches every video, audio file and image on a page,
+  groups the qualities of one asset into one card, and downloads the one you pick.
+  → [docs/EXTENSION.md](docs/EXTENSION.md)
+
+```bash
+npm run pack:extension      # -> extension/chunarughat-download-manager-1.0.0.zip
+```
+
 ## Install on Linux
 
 Every package below ships the same app. Pick whichever matches your distro:
@@ -94,7 +111,7 @@ The short version:
 
 | Workflow | Runs on | Produces |
 | --- | --- | --- |
-| `checks.yml` | every push / PR | engine unit tests, headless desktop boot test, single-file build, icon generation, 62-check browser QA |
+| `checks.yml` | every push / PR | engine unit tests, headless desktop boot test, single-file build, icon generation, 69-check browser QA |
 | `pages.yml` | push to `main` | the playable web demo on GitHub Pages |
 | `release.yml` | tag `v*` or manual | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, `chunarughat-govt-college.html` on a Release |
 
@@ -222,15 +239,17 @@ npm start        # serves the folder on http://localhost:3000
 Checks:
 
 ```bash
-npm run smoke        # jsdom boot test: opens every app, drives a download
-npm run test:engine  # unit tests for the download scheduler (no browser needed)
-npm run e2e          # optional: 62 real-browser checks (needs Chrome + puppeteer-core)
+npm run smoke            # jsdom boot test: opens every app, drives a download
+npm run test:engine      # 27 unit tests for the download scheduler (no browser needed)
+npm run test:extension   # 27 checks for the browser extension's media scraping (jsdom)
+npm run e2e              # optional: 69 real-browser checks (needs Chrome + puppeteer-core)
 ```
 
 `npm run e2e` drives an actual Chromium against the built app: it boots the desktop, drags,
 tiles and resizes windows, opens Activities, runs the Alt+Tab switcher, starts a download and
 checks the segmented bar, locks/unlocks, shrinks to a 390 px phone viewport and reloads to
-verify persistence. It prints one line per check, skips itself when no browser is installed,
+verify persistence, checks that a download really gets 100 parts, and feeds it an extension
+hand-off URL to see the captured files queue up. It prints one line per check, skips itself when no browser is installed,
 and counts as a failing build if any check fails — which is why a UI regression cannot ship
 without someone noticing.
 
@@ -256,14 +275,18 @@ src/
   main.jsx              boot + app registry + window layer
   store.jsx             OS context: windows, focus, prefs, notifications
   lib/
-    downloadEngine.js   the scheduler (segments, queue, speed limit, persistence)
+    downloadEngine.js   the scheduler (up to 100 parts, queue, speed limit, persistence)
+    handoff.js          decodes the browser extension's #dm= payload
     useDownloads.js     React binding, reference-counted engine clock
     vfs.js              localStorage-backed virtual file system
     apps.js, utils.js   app metadata + formatting helpers
   apps/                 one file per application
   components/           shell: desktop, taskbar, window frame, toasts, ui kit
   styles/base.css       design tokens (light/dark) + Fluent-ish component styles
-scripts/                build, dev server, static server, smoke + engine tests
+extension/              browser extension: media.js (scrape), content.js (overlay),
+                        popup.html, background.js (hand-off)
+scripts/                build, dev server, static server, smoke/engine/extension tests,
+                        pack-extension.mjs (zip for chrome://extensions)
 ```
 
 ## Screenshots
@@ -275,6 +298,7 @@ scripts/                build, dev server, static server, smoke + engine tests
 | `docs/gnome-lock.png` | lock screen |
 | `docs/gnome-light.png` | light theme with a second window open |
 | `docs/e2e/*.png` | screenshots captured by the QA suite (`npm run e2e`) |
+| `extension/` | the browser extension (MV3) — see [docs/EXTENSION.md](docs/EXTENSION.md) |
 
 ## Which "kernel" is this?
 

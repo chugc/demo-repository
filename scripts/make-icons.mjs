@@ -157,4 +157,14 @@ for (const size of SIZES) {
   fs.writeFileSync(file, renderIcon(size));
 }
 fs.copyFileSync(path.join(OUT, '512x512.png'), path.join(OUT, 'icon.png'));
+
+// The browser extension loads its icons from its own folder (a pack file has to
+// be self-contained), so mirror the same artwork there.
+const EXT = path.join(ROOT, 'extension/icons');
+fs.mkdirSync(EXT, { recursive: true });
+for (const size of [16, 32, 48, 128]) {
+  fs.copyFileSync(path.join(OUT, `${size}x${size}.png`), path.join(EXT, `icon-${size}.png`));
+}
+
 console.log(`wrote ${SIZES.length + 1} icons to build/icons (${SIZES.join(', ')} px)`);
+console.log('wrote 4 icons to extension/icons (16, 32, 48, 128 px)');

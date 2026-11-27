@@ -114,6 +114,54 @@ engine.renameTask(big, 'renamed-clip.mp4');
 const renamed = engine.getState().tasks.find((t) => t.id === big);
 check('rename updates category + extension', () => renamed.name === 'renamed-clip.mp4' && renamed.category === 'video');
 
+// ---------------------------------------------------------------- 100 parts
+check('the ceiling is 100 connections', () => engine.MAX_CONNECTIONS === 100);
+check('clamp keeps 1…100', () => ({
+  ok: engine.clampConnections(0) === 1
+    && engine.clampConnections(100) === 100
+    && engine.clampConnections(1000) === 100
+    && engine.clampConnections(-5) === 1,
+  detail: `${engine.clampConnections(0)}/${engine.clampConnections(1000)}`,
+}));
+check('junk input falls back to the default', () => engine.clampConnections('abc') === 8);
+
+const hundred = engine.addTask({
+  url: 'https://cdn.cgc.edu.bd/test/hundred-parts.bin',
+  size: 900 * 1024 * 1024,
+  connections: 100,
+  startImmediately: true,
+});
+const t100 = engine.getState().tasks.find((t) => t.id === hundred);
+check('a task really gets 100 segments', () => ({
+  ok: t100.connections === 100 && t100.segments.length === 100,
+  detail: `${t100.segments.length} segments`,
+}));
+check('the 100 parts tile the file with no gaps', () => {
+  const segs = [...t100.segments].sort((a, b) => a.start - b.start);
+  const covered = segs.every((s, i) => s.start === (i === 0 ? 0 : segs[i - 1].end));
+  return { ok: covered && segs[segs.length - 1].end === t100.size, detail: `${segs.length} parts` };
+});
+check('segments are never empty', () => t100.segments.every((s) => s.end > s.start));
+
+// A tiny file cannot be split 100 ways.
+const tiny = engine.addTask({ url: 'https://cdn.cgc.edu.bd/tiny.txt', size: 40, connections: 100, startImmediately: false });
+const tTiny = engine.getState().tasks.find((t) => t.id === tiny);
+check('a 40-byte file is not split 100 ways', () => tTiny.segments.length <= 40, `${tTiny.segments.length} parts`);
+engine.removeTask(tiny);
+
+// Re-splitting keeps the bytes already fetched.
+engine.setTaskConnections(big, 64);
+const resplit = engine.getState().tasks.find((t) => t.id === big);
+check('setTaskConnections re-splits and keeps progress', () => ({
+  ok: resplit.connections === 64 && resplit.segments.length === 64 && resplit.downloaded > 0,
+  detail: `${resplit.segments.length} parts, ${resplit.downloaded} bytes kept`,
+}));
+check('kept bytes stay inside the new parts', () => {
+  const sum = resplit.segments.reduce((a, s) => a + s.done, 0);
+  return { ok: sum === resplit.downloaded, detail: `${sum} of ${resplit.downloaded}` };
+});
+engine.removeTask(hundred);
+
 stop();
 check('engine stops cleanly', () => true);
 

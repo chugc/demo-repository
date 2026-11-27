@@ -23,8 +23,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Download engine unit tests
+      - name: Download engine unit tests (100-part scheduler)
         run: npm run test:engine
+      - name: Browser-extension scraping tests
+        run: npm run test:extension
+      - name: Pack the extension
+        run: npm run pack:extension
       - name: Build the web bundle
         run: npm run build
       - name: Boot the desktop headlessly (jsdom)
@@ -50,7 +54,7 @@ jobs:
       - run: npm ci
       - name: Install the browser driver (not a project dependency)
         run: npm i --no-save puppeteer-core@23
-      - name: Run the 62-check UI suite
+      - name: Run the 69-check UI suite
         env:
           # a missing browser must fail this job, never silently skip it
           E2E_REQUIRED: '1'
