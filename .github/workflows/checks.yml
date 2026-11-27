@@ -50,7 +50,7 @@ jobs:
       - run: npm ci
       - name: Install the browser driver (not a project dependency)
         run: npm i --no-save puppeteer-core@23
-      - name: Run the 55-check UI suite
+      - name: Run the 62-check UI suite
         env:
           # a missing browser must fail this job, never silently skip it
           E2E_REQUIRED: '1'

@@ -84,7 +84,7 @@ The short version:
 
 | Workflow | Runs on | Produces |
 | --- | --- | --- |
-| `checks.yml` | every push / PR | engine unit tests, headless desktop boot test, single-file build, icon generation, 55-check browser QA |
+| `checks.yml` | every push / PR | engine unit tests, headless desktop boot test, single-file build, icon generation, 62-check browser QA |
 | `pages.yml` | push to `main` | the playable web demo on GitHub Pages |
 | `release.yml` | tag `v*` or manual | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, `arena-os.html` on a Release |
 
@@ -197,7 +197,7 @@ Checks:
 ```bash
 npm run smoke        # jsdom boot test: opens every app, drives a download
 npm run test:engine  # unit tests for the download scheduler (no browser needed)
-npm run e2e          # optional: 55 real-browser checks (needs Chrome + puppeteer-core)
+npm run e2e          # optional: 62 real-browser checks (needs Chrome + puppeteer-core)
 ```
 
 `npm run e2e` drives an actual Chromium against the built app: it boots the desktop, drags,

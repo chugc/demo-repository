@@ -596,6 +596,46 @@ try {
   );
   await shot('11-taskmanager');
 
+  // ------------------------------------------------ every app opens cleanly
+  const opened = [];
+  for (const name of ['Music', 'Photos', 'Calculator', 'Task Manager', 'File Explorer', 'Notepad']) {
+    const titled = await page.evaluate((n) => {
+      const w = [...document.querySelectorAll('.window')].find(
+        (x) => (x.querySelector('.title')?.textContent || '').includes(n),
+      );
+      if (!w) return null;
+      return (w.querySelector('.window-body')?.innerText || '').trim().length;
+    }, name);
+    // open it if it is not up yet, then measure again
+    if (titled === null || titled === 0) {
+      await page.evaluate((n) => {
+        const tab = document.querySelector('.dock-item[title="' + n + '"]');
+        if (tab) {
+          tab.click();
+          return;
+        }
+        document.querySelector('.gpanel-btn.activities')?.click();
+      }, name);
+      await sleep(400);
+      if (name === 'Calculator' || name === 'Task Manager' || name === 'Photos' || name === 'Music') {
+        await page.evaluate((n) => {
+          [...document.querySelectorAll('.ov-app')].find((a) => a.textContent.includes(n))?.click();
+        }, name);
+        await sleep(500);
+      }
+    }
+    const body = await page.evaluate((n) => {
+      const w = [...document.querySelectorAll('.window')].find(
+        (x) => (x.querySelector('.title')?.textContent || '').includes(n),
+      );
+      return w ? (w.querySelector('.window-body')?.innerText || '').trim().length : -1;
+    }, name);
+    opened.push(`${name}:${body}`);
+    check(`${name} window renders content`, body > 0, body === -1 ? 'no window' : `${body} chars`);
+  }
+  check('no app rendered an error boundary', await page.evaluate(() => !document.body.innerText.includes('Something went wrong')));
+  await page.screenshot({ path: path.join(ROOT, SHOTS || 'docs/e2e', '13-apps.png') }).catch(() => {});
+
   // ------------------------------------------------ reload persistence
   await page.reload({ waitUntil: 'networkidle0' });
   await sleep(900);
