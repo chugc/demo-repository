@@ -186,10 +186,16 @@ jobs:
           mkdir -p files
           find artifacts -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' -o -name 'arena-os.html' \) -exec cp {} files/ \;
           echo "=== attaching:"; ls -lh files/
-          # an empty upload would still "succeed" and publish a release without
-          # packages, so fail loudly instead
-          test -s files/arena-os.html
-          ls files/*.deb files/*.rpm >/dev/null
+          # An empty upload would still "succeed" and publish a release with no
+          # packages, so fail loudly instead — naming what is missing, because
+          # a bare `exit 2` says nothing.
+          missing=0
+          for f in arena-os.html; do [ -s "files/$f" ] || { echo "::error title=missing::$f"; missing=1; }; done
+          for pat in '*.deb' '*.rpm' '*.AppImage' '*.tar.gz'; do
+            set -- files/$pat
+            [ -s "$1" ] || { echo "::error title=missing::$pat (linux $pat was not built)"; missing=1; }
+          done
+          [ "$missing" = 0 ]
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
