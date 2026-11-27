@@ -5,16 +5,19 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - name: Report permissions
         run: |
-          P=$(curl -s -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
+          P=$(curl -s -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY" | jq -c '.permissions')
           echo "::error title=REPO-PERMS::$P"
-          W=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
-            -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
+          W=$(curl -s -o /tmp/w -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             -d '{"tag_name":"","name":""}' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases")
           echo "::error title=WRITE-PROBE-HTTP::$W"
-          PG=$(curl -s -o /tmp/p -w '%{http_code}' -H "Authorization: Bearer $GITHUB_TOKEN" \
+          PG=$(curl -s -o /tmp/p -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pages")
           echo "::error title=PAGES-HTTP::$PG"
+          echo "::error title=PAGES-BODY::$(head -c 200 /tmp/p)"
