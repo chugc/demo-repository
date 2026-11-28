@@ -63,6 +63,47 @@ On a YouTube/Facebook page the extension's empty state explains this and offers
 **Download with CGC**, which opens the app at `#resolve=<page url>` with the link
 detector already pointed at the page. The toolbar popup has the same button.
 
+## A real run, step by step
+
+```bash
+# 1. the tools
+pipx install yt-dlp
+npm install                       # once, in the repo
+npm run bridge                    # prints: bridge listening on 127.0.0.1:8790
+
+# 2. check it from another terminal
+curl -s 127.0.0.1:8790/health
+# {"ok":true,"backend":"yt-dlp","version":"2026.11.20"}
+
+curl -s -X POST 127.0.0.1:8790/resolve   -H 'content-type: application/json'   -d '{"url":"https://www.youtube.com/watch?v=VIDEO_ID"}' | head -c 400
+# {"ok":true,"title":"…","formats":[{"quality":"1080p","ext":"mp4","kind":"video",…}]}
+
+# 3. in the app: Link detector → paste → tick a row → Download
+```
+
+Facebook needs a login for most public-page videos; the same bridge handles it,
+but pass cookies when yt-dlp asks:
+
+```bash
+yt-dlp --cookies-from-browser firefox "https://www.facebook.com/watch/?v=..."
+```
+
+`BRIDGE_PORT=8790 yt-dlp …` is not needed — the bridge already finds `yt-dlp` on
+`PATH`, or you can point it at a specific binary with `YTDLP_BIN=/path/to/yt-dlp
+npm run bridge`.
+
+## Honestly: what a browser-only user gets
+
+| Situation | Works? | Why |
+| --- | --- | --- |
+| YouTube video, bridge running | ✅ | yt-dlp asks YouTube directly, bridge hands over the streams |
+| YouTube video, no bridge | ❌ | the app says so, with a Set up a resolver button — no fake 0% |
+| Age/region-locked video | ⚠️ | needs `--cookies-from-browser` |
+| Facebook public video, bridge running | ✅ | yt-dlp supports it |
+| Facebook private group video | ⚠️ | needs your cookies |
+| 4K video (separate audio track) | ⚠️ | yt-dlp picks a muxed stream up to 1080p; for 4K, grab video+audio and mux with ffmpeg |
+| Netflix / paid DRM | ❌ | encryption; nothing legal can bypass it |
+
 ## Tests
 
 ```bash
