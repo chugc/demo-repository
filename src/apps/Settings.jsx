@@ -357,7 +357,7 @@ export default function Settings() {
                 <div>
                   <div style={{ fontSize: 15, fontWeight: 600 }}>{`CGC Download Manager ${APP_VERSION}`}</div>
                   <div className="muted" style={{ fontSize: 11.5 }}>
-                    Browser edition · build 2026.11.27
+                    Browser edition · up to 100 parts per file
                   </div>
                 </div>
               </div>
@@ -366,8 +366,8 @@ export default function Settings() {
                 {[
                   ['Runtime', 'React 19 + esbuild'],
                   ['Renderer', 'CSS backdrop-filter'],
-                  ['Storage', 'localStorage'],
-                  ['Network', 'simulated'],
+                  ['Storage', 'localStorage + IndexedDB'],
+                  ['Network', 'real HTTP Range requests'],
                 ].map(([k, v]) => (
                   <div key={k}>
                     <div className="muted">{k}</div>
@@ -422,7 +422,7 @@ function AboutSession() {
         <div className="muted" style={{ fontSize: 11, marginTop: 6, lineHeight: 1.6 }}>
           {native
             ? 'Installed as a desktop application — packaged with electron-builder for .deb, .rpm, .AppImage and .tar.gz.'
-            : 'For a standalone window install the Linux packages (deb / rpm / AppImage) from the releases page.'}
+            : 'For a standalone window install the Linux packages (deb / rpm / AppImage), or download the single HTML file and open it anywhere.'}
         </div>
         <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 11.5 }}>
           <a className="link" href={`${RELEASE_URL}/tag/v${APP_VERSION}`} target="_blank" rel="noreferrer">
