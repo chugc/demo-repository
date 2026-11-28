@@ -58,7 +58,16 @@ jobs:
         env:
           # a missing browser must fail this job, never silently skip it
           E2E_REQUIRED: '1'
-        run: npm run e2e
+        # Keep the exit code (the step must still fail) but leave a short,
+        # greppable summary in the log: --log is sometimes the only thing that
+        # can be downloaded, and it must say which checks failed.
+        run: |
+          set +e
+          npm run e2e 2>&1 | tee /tmp/e2e.log
+          status=${PIPESTATUS[0]}
+          echo "=== failing checks:"
+          grep -E '^✗' /tmp/e2e.log || echo "(none in the log)"
+          exit "$status"
       - name: Keep the screenshots when something fails
         if: failure()
         uses: actions/upload-artifact@v4

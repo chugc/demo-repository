@@ -513,7 +513,18 @@ try {
   });
   // A hash-only change does not reload the app, so give it a distinct URL.
   await page.goto(`${URL}?from=extension#dm=${handoffHash}`, { waitUntil: 'networkidle0' });
-  await sleep(1500);
+  // Two real transfers are queued by the hand-off; wait for them to settle so
+  // the receipt and the task list are not read mid-flight on a slow runner.
+  await page.waitForFunction(
+    () => {
+      const raw = localStorage.getItem('cgc.dm.v1');
+      const tasks = raw ? JSON.parse(raw).tasks || [] : [];
+      const captured = tasks.filter((t) => /captured-(1080p|song)/.test(t.name));
+      return captured.length === 2 && captured.every((t) => ['complete', 'error'].includes(t.status));
+    },
+    { timeout: 25000 },
+  ).catch(() => {});
+  await sleep(400);
   check('extension hand-off queues every captured file', await page.evaluate(
     () => document.body.innerText.includes('captured-1080p.mp4') && document.body.innerText.includes('captured-song.mp3'),
   ));
