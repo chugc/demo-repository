@@ -7,6 +7,20 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
 
+/**
+ * A generated file for the end-to-end test.
+ *
+ * The browser suite needs something it can really download over HTTP with range
+ * support, and a real file on the dev server (not a mock) is the only honest way
+ * to prove the 100-part engine works. Deterministic, so checks can assert on it.
+ */
+const TEST_FILE_PATH = '/__test/sample.bin';
+function testFileBytes(size = 4 * 1024 * 1024) {
+  const buf = Buffer.alloc(size);
+  for (let i = 0; i < size; i++) buf[i] = (i * 31 + 7) % 256;
+  return buf;
+}
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -60,6 +74,29 @@ const server = http.createServer((req, res) => {
       // Single page app fallback.
       filePath = path.join(ROOT, 'index.html');
     }
+    if (urlPath === TEST_FILE_PATH) {
+      const body = testFileBytes();
+      const range = req.headers.range;
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('Content-Disposition', 'attachment; filename="cgc-test-file.bin"');
+      if (range) {
+        const [a, b] = String(range).replace(/bytes=/, '').split('-');
+        const start = Number(a) || 0;
+        const end = b ? Math.min(Number(b), body.length - 1) : body.length - 1;
+        res.writeHead(206, {
+          'Content-Range': `bytes ${start}-${end}/${body.length}`,
+          'Content-Length': end - start + 1,
+        });
+        res.end(body.subarray(start, end + 1));
+        return;
+      }
+      res.writeHead(200, { 'Content-Length': body.length });
+      res.end(body);
+      return;
+    }
+
     const ext = path.extname(filePath).toLowerCase();
     const data = fs.readFileSync(filePath);
     send(res, 200, data, {
@@ -72,7 +109,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`\n  Chunarughat Govt. College running at http://localhost:${PORT}\n  Serving ${ROOT}\n`);
+  console.log(`\n  CGC Download Manager running at http://localhost:${PORT}\n  Serving ${ROOT}\n`);
 });
 
 for (const sig of ['SIGINT', 'SIGTERM']) {

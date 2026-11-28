@@ -25,6 +25,9 @@ import {
   Settings2,
   Loader2,
   Globe,
+  Radar,
+  Save,
+  ExternalLink,
 } from 'lucide-react';
 import { useOS } from '../store.jsx';
 import { useDownloads } from '../lib/useDownloads.js';
@@ -208,7 +211,33 @@ export default function DownloadManager({ win }) {
     setSelected((sel) => sel.filter((x) => x !== id));
   };
 
+  /**
+   * A finished real download is a Blob in memory (the browser already saved one
+   * copy when it completed). This button is the "save it again / save it
+   * somewhere else" path, plus the native shell's Downloads folder.
+   */
+  const saveReal = async (task) => {
+    const blob = dl.taskBlob(task.id);
+    if (!blob) {
+      return os.notify({ title: 'Nothing to save', body: 'The file data is gone — download it again.' });
+    }
+    if (window.cgc?.saveFile) {
+      const buf = await blob.arrayBuffer();
+      const res = await window.cgc.saveFile({ name: task.name, buffer: buf, type: blob.type });
+      if (res?.ok) {
+        os.notify({ title: 'Saved', body: res.path });
+        return;
+      }
+      return os.notify({ title: 'Could not save', body: res?.error || 'unknown error' });
+    }
+    const url = URL.createObjectURL(blob);
+    downloadBlob(url, task.name);
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    os.notify({ title: 'Saved to your device', body: `${task.name} · ${formatBytes(blob.size)}` });
+  };
+
   const openFile = (task) => {
+    if (task.real) return saveReal(task);
     const file = vfs.files().find((f) => f.id === task.fileId);
     if (!file) return os.notify({ title: 'File missing', body: 'The downloaded file was removed from storage.' });
     downloadBlob(fileBlobUrl(file), file.name);
@@ -281,6 +310,9 @@ export default function DownloadManager({ win }) {
           <div className="dm-nav-label">Tools</div>
           <button className="dm-nav-item" onClick={() => setDialog({ mode: 'new' })}>
             <Plus size={14} /> <span className="label">New download</span>
+          </button>
+          <button className="dm-nav-item" onClick={() => setDialog({ mode: 'detect' })}>
+            <Radar size={14} /> <span className="label">Link detector</span>
           </button>
           <button className="dm-nav-item" onClick={() => setDialog({ mode: 'batch' })}>
             <ListFilter size={14} /> <span className="label">Batch import</span>
@@ -479,6 +511,17 @@ export default function DownloadManager({ win }) {
         />
       )}
 
+      {dialog?.mode === 'detect' && (
+        <LinkDetectorDialog
+          onClose={() => setDialog(null)}
+          onQueue={(picks, parts) => {
+            picks.forEach((item) => dl.addTask({ url: item.url, name: item.name, connections: parts, startImmediately: true }));
+            setDialog(null);
+            os.notify({ title: 'Links queued', body: `${picks.length} file(s) · ${parts} parts` });
+          }}
+        />
+      )}
+
       {dialog?.mode === 'batch' && (
         <BatchDialog
           onClose={() => setDialog(null)}
@@ -610,11 +653,36 @@ function DownloadRow({ task, selected, onSelect, expanded, onExpand, onPause, on
                 {formatSpeed(task.speed)}
               </span>
               <span className="muted">ETA {formatDuration(remaining)}</span>
-              <span className="muted">{task.connections} conn</span>
+              <span
+                className="muted"
+                title={
+                  task.activeParts && task.activeParts < task.connections
+                    ? `${task.connections} requested — the server/browser opened ${task.activeParts}`
+                    : `${task.connections} connections`
+                }
+              >
+                {task.activeParts && task.activeParts < task.connections
+                  ? `${task.activeParts}/${task.connections} conn`
+                  : `${task.connections} conn`}
+              </span>
             </>
           )}
           {task.status === 'paused' && <span className="muted">Paused · {formatBytes(task.size - task.downloaded)} left</span>}
           {task.status === 'queued' && <span className="muted">Waiting for a free slot</span>}
+          {task.status === 'complete' && task.real && (
+            <span
+              className="muted"
+              title={
+                task.activeParts < task.connections
+                  ? `You asked for ${task.connections} parts; the browser opened ${task.activeParts} at a time.`
+                  : `Fetched over ${task.activeParts || task.connections} parallel parts.`
+              }
+            >
+              {task.activeParts && task.activeParts < task.connections
+                ? `${task.activeParts} of ${task.connections} parts`
+                : `${task.activeParts || task.connections} parts`}
+            </span>
+          )}
           {task.status === 'complete' && (
             <span className="muted">
               Finished {timeAgo(task.completedAt)} · avg {formatSpeed(task.size / Math.max(1, task.elapsed))}
@@ -660,7 +728,7 @@ function DownloadRow({ task, selected, onSelect, expanded, onExpand, onPause, on
               </div>
               <SpeedGraph data={task.history || []} width={230} height={64} />
               <div className="muted mono" style={{ fontSize: 10.5, marginTop: 6 }}>
-                {formatBytes(task.size)} · {task.connections} segments · created {timeAgo(task.createdAt)}
+                {formatBytes(task.size)} · {task.activeParts || task.connections} live segments of {task.connections} requested · created {timeAgo(task.createdAt)}
               </div>
             </div>
           </div>
@@ -684,8 +752,8 @@ function DownloadRow({ task, selected, onSelect, expanded, onExpand, onPause, on
           </button>
         )}
         {task.status === 'complete' && (
-          <button className="icon-btn" title="Open file" onClick={onOpen}>
-            <FileText size={14} />
+          <button className="icon-btn" title={task.real ? 'Save again…' : 'Open file'} onClick={onOpen}>
+            {task.real ? <Save size={14} /> : <FileText size={14} />}
           </button>
         )}
         <button className="icon-btn" title="Options" onClick={onOptions}>
@@ -894,6 +962,138 @@ function NewDownloadDialog({ initialUrl = '', initialName = '', settings, onClos
             onClick={() => onAdd({ urls: valid, connections, folder, startNow, size })}
           >
             <DownloadIcon size={14} /> Start download
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+/**
+ * Link detector.
+ *
+ * Paste any page URL and the app finds the files behind it: a direct file is
+ * accepted as-is, a page is read through a public resolver service (see
+ * lib/linkDetector.js) and every download link in its HTML is listed with where
+ * it came from. Nothing is queued until the user ticks it.
+ */
+function LinkDetectorDialog({ onClose, onQueue }) {
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  const [picked, setPicked] = useState({});
+  const [parts, setParts] = useState(8);
+
+  const run = async () => {
+    const url = input.trim();
+    if (!url) return;
+    setBusy(true);
+    setResult(null);
+    try {
+      const res = await detectLinks(url);
+      setResult(res);
+      // Everything detected is ticked by default — that is what "detect" means.
+      const next = {};
+      (res.links || []).forEach((l) => {
+        next[l.url] = true;
+      });
+      setPicked(next);
+    } catch (err) {
+      setResult({ ok: false, error: err.message, links: [] });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const chosen = Object.entries(picked).filter(([, on]) => on).map(([url]) => ({ url, name: fileNameFromUrl(url) }));
+
+  return (
+    <div className="dm-dialog-backdrop" onMouseDown={onClose}>
+      <div className="dm-dialog" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="dm-dialog-head">
+          <div style={{ width: 30, height: 30, borderRadius: 8, background: 'linear-gradient(150deg,#a78bfa,#4facfe)', display: 'grid', placeItems: 'center', color: '#fff' }}>
+            <Radar size={16} />
+          </div>
+          <div>
+            <strong>Link detector</strong>
+            <div className="muted" style={{ fontSize: 11.5 }}>
+              Paste a page or a file URL — the files behind it are listed before anything downloads
+            </div>
+          </div>
+          <button className="btn ghost icon sm" style={{ marginLeft: 'auto' }} onClick={onClose}>
+            <X size={15} />
+          </button>
+        </div>
+
+        <div className="dm-dialog-body">
+          <div className="field">
+            <label>Page or file URL</label>
+            <div className="row" style={{ gap: 6 }}>
+              <input
+                className="input"
+                autoFocus
+                placeholder="https://example.org/lecture-4"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && run()}
+              />
+              <button className="btn primary" onClick={run} disabled={busy || !input.trim()}>
+                {busy ? <Loader2 size={14} className="spin" /> : <Radar size={14} />} {busy ? 'Looking…' : 'Detect'}
+              </button>
+            </div>
+          </div>
+
+          {result && !result.ok && (
+            <div className="dm-note error">
+              <AlertTriangle size={13} /> {result.error}
+            </div>
+          )}
+          {result?.ok && (
+            <>
+              <div className="dm-note">
+                {result.direct ? 'That is already a direct file.' : `Read through ${result.via}.`}{' '}
+                {result.links.length} download link{result.links.length === 1 ? '' : 's'} found.
+                {result.message ? ` ${result.message}` : ''}
+              </div>
+              <div className="dm-detect-list">
+                {result.links.map((link) => (
+                  <label key={link.url} className="dm-detect-row">
+                    <input
+                      type="checkbox"
+                      checked={!!picked[link.url]}
+                      onChange={(e) => setPicked((p) => ({ ...p, [link.url]: e.target.checked }))}
+                    />
+                    <FileTypeBadge name={link.url} size={26} />
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div className="dm-detect-name" title={link.url}>{fileNameFromUrl(link.url)}</div>
+                      <div className="muted" style={{ fontSize: 10.5 }}>
+                        {link.source} · {link.url.replace(/^https?:\/\//, '').slice(0, 58)}
+                      </div>
+                    </div>
+                  </label>
+                ))}
+              </div>
+              {!!result.links.length && (
+                <div className="field">
+                  <label className="row" style={{ justifyContent: 'space-between' }}>
+                    <span>Parts per file</span>
+                    <b className="mono">{parts}</b>
+                  </label>
+                  <input className="range" type="range" min={MIN_CONNECTIONS} max={MAX_CONNECTIONS} value={parts} onChange={(e) => setParts(Number(e.target.value))} />
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        <div className="dm-dialog-foot">
+          <span className="muted" style={{ fontSize: 11, marginRight: 'auto' }}>
+            Third-party resolver services — only the URL you paste is sent.
+          </span>
+          <button className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn primary" disabled={!chosen.length} onClick={() => onQueue(chosen, parts)}>
+            <DownloadIcon size={14} /> Download {chosen.length || ''}
           </button>
         </div>
       </div>

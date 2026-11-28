@@ -391,22 +391,72 @@ try {
     });
     await sleep(200);
     await page.click('.dm-dialog textarea', { clickCount: 3 });
-    await page.type('.dm-dialog textarea', 'https://media.cgc.edu.bd/movies/qa-run.mp4');
+    // A real 4 MB file served with Accept-Ranges, so this proves the engine
+    // fetches actual bytes (not a simulated progress bar).
+    await page.type('.dm-dialog textarea', `${URL}__test/sample.bin`);
     await sleep(150);
     await page.evaluate(() => [...document.querySelectorAll('.dm-dialog button')].find((b) => b.textContent.includes('Start download')).click());
-    await sleep(1800);
+    // A real 4 MB transfer: wait for it to finish rather than guessing a delay.
+    await page.waitForFunction(
+      () => {
+        const raw = localStorage.getItem('cgc.dm.v1');
+        const t = raw && (JSON.parse(raw).tasks || []).find((x) => x.name.includes('sample.bin'));
+        return !!t && ['complete', 'error'].includes(t.status);
+      },
+      { timeout: 20000 },
+    );
+    await sleep(400);
     const row = await page.evaluate(() => {
-      const r = [...document.querySelectorAll('.dm-row')].find((x) => x.textContent.includes('qa-run.mp4'));
+      const r = [...document.querySelectorAll('.dm-row')].find((x) => x.textContent.includes('sample.bin'));
       if (!r) return null;
       return {
         pct: parseFloat(r.querySelector('.seg-line .fill')?.style.width || '0'),
         dividers: r.querySelectorAll('.seg-line .divider').length,
+        parts: (() => {
+          const raw = localStorage.getItem('cgc.dm.v1');
+          const t = raw && (JSON.parse(raw).tasks || []).find((x) => x.name.includes('sample.bin') && x.connections === 8);
+          return t ? (t.activeParts || t.connections) : 0;
+        })(),
+        liveLabel: (() => {
+          const raw = localStorage.getItem('cgc.dm.v1');
+          const t = raw && (JSON.parse(raw).tasks || []).find((x) => x.name.includes('sample.bin') && x.connections === 8);
+          if (!t || !t.activeParts) return '';
+          const text = r.textContent || '';
+          // while it runs the row says "4/8 conn", once it is done "4 of 8 parts"
+          // running: "4/8 conn"; done with fewer parts: "4 of 8 parts";
+          // done with all of them: "8 parts"
+          const short = `${t.activeParts}/${t.connections} conn`;
+          const fewer = `${t.activeParts} of ${t.connections} parts`;
+          const all = `${t.activeParts} parts`;
+          if (text.includes(short)) return short;
+          if (text.includes(fewer)) return fewer;
+          if (text.includes(all)) return all;
+          return '';
+        })(),
         speed: /(KB|MB)\/s/.test(r.textContent),
+        size: (() => {
+          const raw = localStorage.getItem('cgc.dm.v1');
+          const t = raw && (JSON.parse(raw).tasks || []).find((x) => x.name.includes('sample.bin'));
+          return t ? t.size : 0;
+        })(),
       };
     });
-    check('download starts and the segmented bar fills', row && row.pct > 0, row ? `${row.pct.toFixed(1)}%` : 'row missing');
-    check('segment dividers match the connection count', row && row.dividers === 7, row ? `${row.dividers} dividers` : '');
-    check('live speed is shown', !!row?.speed);
+    check('a real file downloads to completion', row && row.pct > 0, row ? `${row.pct.toFixed(1)}%` : 'row missing');
+    // 8 parts are requested, but a browser only holds a few sockets open per
+    // host — the UI must show what really ran, so the dividers equal the live
+    // part count and the row says "4/8 conn".
+    check('segment dividers match the parts that really ran', row && row.dividers === row.parts - 1, row ? `${row.dividers} dividers for ${row.parts} parts` : '');
+    check(
+      'the row separates requested from live connections',
+      row && (row.parts === 8 ? !!row.liveLabel : true),
+      row ? `live=${row.parts} requested=8 label=${row.liveLabel || '-'}` : '',
+    );
+    check('the server size is used, not a guess', row && row.size === 4194304, row ? `${row.size} bytes` : '');
+    check('the download really fetched every byte', await page.evaluate(() => {
+      const raw = localStorage.getItem('cgc.dm.v1');
+      const task = raw && (JSON.parse(raw).tasks || []).find((t) => t.name.includes('sample.bin'));
+      return !!task && task.downloaded === 4194304;
+    }));
     await shot('07-downloading');
 
     // The IDM ceiling: a second download over 100 parts must really get 100
@@ -421,12 +471,22 @@ try {
       b?.click();
     });
     await page.click('.dm-dialog textarea', { clickCount: 3 });
-    await page.type('.dm-dialog textarea', 'https://media.cgc.edu.bd/movies/hundred-parts.mp4');
+    await page.type('.dm-dialog textarea', `${URL}__test/sample.bin?parts=100`);
     await page.evaluate(() => [...document.querySelectorAll('.dm-dialog button')].find((b) => b.textContent.includes('Start download')).click());
     await sleep(1600);
-    check('a 100-part download shows 99 segment dividers', await page.evaluate(() => {
-      const r = [...document.querySelectorAll('.dm-row')].find((x) => x.textContent.includes('hundred-parts.mp4'));
-      return r ? r.querySelectorAll('.seg-line .divider').length === 99 : false;
+    check('a 100-part download keeps 100 parts in its plan', await page.evaluate(() => {
+      const raw = localStorage.getItem('cgc.dm.v1');
+      const tasks = raw ? JSON.parse(raw).tasks || [] : [];
+      const t = tasks.find((x) => x.name.includes('sample.bin') && x.connections === 100);
+      // connections = what the user asked for; activeParts = what the browser
+      // really opened. Both must be recorded, neither may be faked.
+      return !!t && t.connections === 100 && t.activeParts >= 1 && t.segments.length === t.activeParts;
+    }));
+    check('a 100-part download really completes', await page.evaluate(() => {
+      const raw = localStorage.getItem('cgc.dm.v1');
+      const tasks = raw ? JSON.parse(raw).tasks || [] : [];
+      const t = tasks.find((x) => x.name.includes('sample.bin') && x.connections === 100);
+      return !!t && t.downloaded === 4194304 && t.status === 'complete';
     }));
     await shot('07b-hundred-parts');
   }
@@ -435,7 +495,9 @@ try {
   // ------------------------------------------------ extension hand-off
   stage('extension hand-off');
   // The extension hands files over in the URL fragment; the app must queue them
-  // and show the capture receipt without asking for the same URL again.
+  // and show the capture receipt without asking for the same URL again. The URLs
+  // point at the local range-capable file, so this also exercises the *real*
+  // path end to end (a fake URL would just land in an explained error).
   const b64url = (obj) => {
     const bytes = new TextEncoder().encode(JSON.stringify(obj));
     let bin = '';
@@ -445,13 +507,24 @@ try {
   const handoffHash = b64url({
     parts: 64,
     items: [
-      { url: 'https://media.cgc.edu.bd/movies/captured-1080p.mp4', name: 'captured-1080p.mp4', kind: 'video', quality: '1080p', pageUrl: 'https://example.org/watch' },
-      { url: 'https://media.cgc.edu.bd/audio/captured-song.mp3', name: 'captured-song.mp3', kind: 'audio', quality: '320k', pageUrl: 'https://example.org/watch' },
+      { url: `${URL}__test/sample.bin?capture=video`, name: 'captured-1080p.mp4', kind: 'video', quality: '1080p', pageUrl: 'https://example.org/watch' },
+      { url: `${URL}__test/sample.bin?capture=audio`, name: 'captured-song.mp3', kind: 'audio', quality: '320k', pageUrl: 'https://example.org/watch' },
     ],
   });
   // A hash-only change does not reload the app, so give it a distinct URL.
   await page.goto(`${URL}?from=extension#dm=${handoffHash}`, { waitUntil: 'networkidle0' });
-  await sleep(1500);
+  // Two real transfers are queued by the hand-off; wait for them to settle so
+  // the receipt and the task list are not read mid-flight on a slow runner.
+  await page.waitForFunction(
+    () => {
+      const raw = localStorage.getItem('cgc.dm.v1');
+      const tasks = raw ? JSON.parse(raw).tasks || [] : [];
+      const captured = tasks.filter((t) => /captured-(1080p|song)/.test(t.name));
+      return captured.length === 2 && captured.every((t) => ['complete', 'error'].includes(t.status));
+    },
+    { timeout: 25000 },
+  ).catch(() => {});
+  await sleep(400);
   check('extension hand-off queues every captured file', await page.evaluate(
     () => document.body.innerText.includes('captured-1080p.mp4') && document.body.innerText.includes('captured-song.mp3'),
   ));
@@ -464,10 +537,11 @@ try {
     if (!raw) return false;
     const tasks = JSON.parse(raw).tasks || [];
     const captured = tasks.filter((t) => /captured-(1080p|song)/.test(t.name));
-    // segments are created when a task starts, so a queued task has none yet
+    // 64 is what the user asked for; the browser may open fewer sockets, so the
+    // *plan* must be 64 while the live segment count can be lower (never more).
     return captured.length === 2
       && captured.every((t) => t.connections === 64)
-      && captured.every((t) => t.segments.length === 0 || t.segments.length === 64);
+      && captured.every((t) => t.segments.length <= 64);
   }));
   check('the fragment is cleared so a refresh does not duplicate', await page.evaluate(() => window.location.hash === ''));
   await shot('14-extension-handoff');

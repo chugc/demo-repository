@@ -7,7 +7,7 @@ runtime-version: '24.08'
 sdk: org.freedesktop.Sdk
 base: org.electronjs.Electron2.BaseApp
 base-version: '24.08'
-command: chunarughat-govt-college
+command: cgc-download-manager
 separate-locales: false
 finish-args:
   - --share=ipc
@@ -17,13 +17,13 @@ finish-args:
   - --share=network
   - --filesystem=xdg-download
 modules:
-  - name: chunarughat-govt-college
+  - name: cgc-download-manager
     buildsystem: simple
     build-commands:
-      - mkdir -p /app/chunarughat-govt-college
-      - cp -r index.html dist public electron package.json /app/chunarughat-govt-college/
-      - install -Dm755 cgc.sh /app/bin/chunarughat-govt-college
-      - install -Dm644 build/chunarughat-govt-college.desktop /app/share/applications/edu.bd.chunarughat.cgc.desktop
+      - mkdir -p /app/cgc-download-manager
+      - cp -r index.html dist public electron package.json /app/cgc-download-manager/
+      - install -Dm755 cgc.sh /app/bin/cgc-download-manager
+      - install -Dm644 build/cgc-download-manager.desktop /app/share/applications/edu.bd.chunarughat.cgc.desktop
       - install -Dm644 build/icons/512x512.png /app/share/icons/hicolor/512x512/apps/edu.bd.chunarughat.cgc.png
     sources:
       - type: dir

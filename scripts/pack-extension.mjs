@@ -127,10 +127,10 @@ end.writeUInt32LE(centralBuf.length, 12);
 end.writeUInt32LE(offset, 16);
 end.writeUInt16LE(0, 20);
 
-const out = path.join(SRC, `chunarughat-download-manager-${manifest.version}.zip`);
+const out = path.join(SRC, `cgc-download-manager-${manifest.version}.zip`);
 fs.writeFileSync(out, Buffer.concat([...local, centralBuf, end]));
 
 const kb = (n) => `${(n / 1024).toFixed(0)} kB`;
-console.log(`\n  extension/chunarughat-download-manager-${manifest.version}.zip — ${kb(fs.statSync(out).size)}`);
+console.log(`\n  extension/cgc-download-manager-${manifest.version}.zip — ${kb(fs.statSync(out).size)}`);
 console.log(`  ${FILES.length} files (mv${manifest.manifest_version}: ${manifest.name})`);
 console.log('  load it: chrome://extensions → Developer mode → Load unpacked → pick extension/\n');

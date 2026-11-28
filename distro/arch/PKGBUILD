@@ -1,7 +1,7 @@
 # Maintainer: Chunarughat Govt. College <info@cgc.edu.bd>
 # Build with:  cd distro/arch && makepkg -si
 # (makepkg refuses to run as root — that is on purpose.)
-pkgname=chunarughat-govt-college
+pkgname=cgc-download-manager
 pkgver=1.0.4
 pkgrel=1
 pkgdesc="Chunarughat Govt. College desktop environment with an IDM-inspired download manager"
@@ -14,7 +14,7 @@ source=("$pkgname-$pkgver.tar.gz")
 sha256sums=('SKIP')
 
 # The tarball is produced by: npm run build && node scripts/make-icons.mjs
-# then:  tar czf chunarughat-govt-college-$pkgver.tar.gz index.html dist public electron package.json build
+# then:  tar czf cgc-download-manager-$pkgver.tar.gz index.html dist public electron package.json build
 prepare() {
   cd "$srcdir"
 }
@@ -28,10 +28,10 @@ package() {
     "$pkgdir/usr/share/icons/hicolor/512x512/apps" "$pkgdir/usr/share/doc/$pkgname"
   cp -r index.html dist public electron package.json "$pkgdir/usr/lib/$pkgname/"
   install -Dm755 "$srcdir/cgc.sh" "$pkgdir/usr/bin/$pkgname"
-  install -Dm644 "build/chunarughat-govt-college.desktop" "$pkgdir/usr/share/applications/$pkgname.desktop"
+  install -Dm644 "build/cgc-download-manager.desktop" "$pkgdir/usr/share/applications/$pkgname.desktop"
   install -Dm644 "build/icons/512x512.png" "$pkgdir/usr/share/icons/hicolor/512x512/apps/$pkgname.png"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-  install -Dm644 build/chunarughat-govt-college.desktop "$pkgdir/usr/share/doc/$pkgname/chunarughat-govt-college.desktop"
+  install -Dm644 build/cgc-download-manager.desktop "$pkgdir/usr/share/doc/$pkgname/cgc-download-manager.desktop"
 }
 
 # AUR note: depending on Arch's own `electron` package keeps the download small
