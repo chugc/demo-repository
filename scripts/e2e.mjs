@@ -495,14 +495,9 @@ try {
   // ------------------------------------------------ extension hand-off
   stage('extension hand-off');
   // The extension hands files over in the URL fragment; the app must queue them
-  // and show the capture receipt without asking for the same URL again. The
-  // URLs do not exist, so put the engine back in simulation for this part.
-  await page.evaluate(() => {
-    const raw = localStorage.getItem('cgc.dm.v1');
-    const state = raw ? JSON.parse(raw) : { tasks: [], settings: {} };
-    state.settings.realDownloads = false;
-    localStorage.setItem('cgc.dm.v1', JSON.stringify(state));
-  });
+  // and show the capture receipt without asking for the same URL again. The URLs
+  // point at the local range-capable file, so this also exercises the *real*
+  // path end to end (a fake URL would just land in an explained error).
   const b64url = (obj) => {
     const bytes = new TextEncoder().encode(JSON.stringify(obj));
     let bin = '';
@@ -512,8 +507,8 @@ try {
   const handoffHash = b64url({
     parts: 64,
     items: [
-      { url: 'https://media.cgc.edu.bd/movies/captured-1080p.mp4', name: 'captured-1080p.mp4', kind: 'video', quality: '1080p', pageUrl: 'https://example.org/watch' },
-      { url: 'https://media.cgc.edu.bd/audio/captured-song.mp3', name: 'captured-song.mp3', kind: 'audio', quality: '320k', pageUrl: 'https://example.org/watch' },
+      { url: `${URL}__test/sample.bin?capture=video`, name: 'captured-1080p.mp4', kind: 'video', quality: '1080p', pageUrl: 'https://example.org/watch' },
+      { url: `${URL}__test/sample.bin?capture=audio`, name: 'captured-song.mp3', kind: 'audio', quality: '320k', pageUrl: 'https://example.org/watch' },
     ],
   });
   // A hash-only change does not reload the app, so give it a distinct URL.
@@ -531,10 +526,11 @@ try {
     if (!raw) return false;
     const tasks = JSON.parse(raw).tasks || [];
     const captured = tasks.filter((t) => /captured-(1080p|song)/.test(t.name));
-    // segments are created when a task starts, so a queued task has none yet
+    // 64 is what the user asked for; the browser may open fewer sockets, so the
+    // *plan* must be 64 while the live segment count can be lower (never more).
     return captured.length === 2
       && captured.every((t) => t.connections === 64)
-      && captured.every((t) => t.segments.length === 0 || t.segments.length === 64);
+      && captured.every((t) => t.segments.length <= 64);
   }));
   check('the fragment is cleared so a refresh does not duplicate', await page.evaluate(() => window.location.hash === ''));
   await shot('14-extension-handoff');
