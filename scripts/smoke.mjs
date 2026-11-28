@@ -49,6 +49,16 @@ const check = (name, fn) => {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * jsdom has no network stack, so this test drives the *simulated* engine
+ * (`realDownloads: false`) — the real HTTP path is covered by
+ * scripts/engine-test.mjs with a stubbed fetch, and by the browser suite.
+ */
+window.localStorage.setItem(
+  'cgc.dm.v1',
+  JSON.stringify({ tasks: [], settings: { realDownloads: false, connections: 8, maxConcurrent: 3, soundOnComplete: false }, seq: 0 }),
+);
+
 window.eval(bundle);
 await sleep(400);
 

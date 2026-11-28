@@ -16,7 +16,7 @@ function load() {
     {
       id: 'n1',
       color: COLORS[0],
-      text: 'Chunarughat Govt. College demo\n\n• Try the Download Manager\n• Drag windows by their title bar\n• Right-click the desktop for wallpapers',
+      text: 'CGC Download Manager demo\n\n• Try the Download Manager\n• Drag windows by their title bar\n• Right-click the desktop for wallpapers',
       updatedAt: Date.now(),
     },
   ];

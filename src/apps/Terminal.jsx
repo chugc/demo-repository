@@ -6,7 +6,7 @@ import { formatBytes, sleep } from '../lib/utils.js';
 import { useDownloads } from '../lib/useDownloads.js';
 
 const BANNER = [
-  'Chunarughat Govt. College 1.0.0  ·  x86_64 browser edition',
+  'CGC Download Manager 1.0.4  ·  x86_64 browser edition',
   'Type "help" for a list of commands.',
   '',
 ];
@@ -109,7 +109,7 @@ export default function Terminal({ win }) {
     neofetch: () => [
       { type: 'accent', text: '       ▄▄▄▄▄▄▄        cgc@college' },
       { type: 'out', text: '     ▄█████████▄      ---------' },
-      { type: 'out', text: '    █████████████     OS: Chunarughat Govt. College 1.0.0' },
+      { type: 'out', text: '    █████████████     OS: CGC Download Manager 1.0.4' },
       { type: 'out', text: '    ███  ███  ███     Host: Browser Runtime' },
       { type: 'out', text: '    █████████████     Kernel: React 19' },
       { type: 'out', text: '     ▀█████████▀      Shell: cgc-sh' },

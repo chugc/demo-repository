@@ -34,7 +34,9 @@ function check(name, fn) {
   }
 }
 
-engine.updateSettings({ maxConcurrent: 2, connections: 4, speedLimit: 0, soundOnComplete: false });
+// These checks are about the scheduler, so keep them on the offline simulation;
+// the real HTTP path has its own checks at the bottom (with a stubbed fetch).
+engine.updateSettings({ maxConcurrent: 2, connections: 4, speedLimit: 0, soundOnComplete: false, realDownloads: false });
 const stop = engine.startEngine();
 
 const small = 220 * 1024; // completes in a tick or two
@@ -161,6 +163,82 @@ check('kept bytes stay inside the new parts', () => {
   return { ok: sum === resplit.downloaded, detail: `${sum} of ${resplit.downloaded}` };
 });
 engine.removeTask(hundred);
+
+// ------------------------------------------------- real downloads (stubbed)
+const bytes = new Uint8Array(200 * 1024).map((_, i) => i % 251);
+const rangeCalls = [];
+globalThis.fetch = async (url, init = {}) => {
+  const headers = new Headers(init.headers || {});
+  const range = headers.get('range');
+  if ((!init.method || init.method === 'GET') && range) rangeCalls.push(range);
+  if (init.method === 'HEAD') {
+    return new Response(null, {
+      status: 200,
+      headers: { 'content-length': String(bytes.length), 'accept-ranges': 'bytes', 'content-type': 'video/mp4' },
+    });
+  }
+  if (range) {
+    const [a, b] = range.replace(/bytes=/, '').split('-').map(Number);
+    const end = Number.isFinite(b) ? Math.min(b, bytes.length - 1) : bytes.length - 1;
+    return new Response(bytes.slice(a, end + 1), {
+      status: 206,
+      headers: { 'content-range': `bytes ${a}-${end}/${bytes.length}`, 'accept-ranges': 'bytes' },
+    });
+  }
+  return new Response(bytes, { status: 200, headers: { 'content-length': String(bytes.length) } });
+};
+
+const realEngine = await import('../src/lib/downloadEngine.js');
+realEngine.updateSettings({ realDownloads: true, maxConcurrent: 1, soundOnComplete: false });
+realEngine.resetAll();
+const realId = realEngine.addTask({
+  url: 'https://cdn.cgc.edu.bd/test/real-file.mp4',
+  connections: 8,
+  startImmediately: true,
+});
+await sleep(1200);
+const realTask = realEngine.getState().tasks.find((t) => t.id === realId);
+check('a real task learns its size from the server', () => ({
+  ok: realTask.size === bytes.length,
+  detail: `${realTask.size} bytes`,
+}));
+check('a real task actually downloads the bytes', () => ({
+  ok: realTask.status === 'complete' && realTask.downloaded === bytes.length,
+  detail: `${realTask.status}, ${realTask.downloaded} bytes`,
+}));
+check('real download issues range requests', () => ({
+  ok: rangeCalls.length >= 2 && rangeCalls[0].startsWith('bytes=0-'),
+  detail: `${rangeCalls.length} range request(s)`,
+}));
+check('a finished real task keeps the file as a Blob', () => {
+  const blob = realEngine.taskBlob(realId);
+  return { ok: !!blob && blob.size === bytes.length, detail: blob ? `${blob.size} bytes` : 'no blob' };
+});
+
+// No range support ⇒ one streamed pass, still a complete file.
+globalThis.fetch = async (url, init = {}) => {
+  if (init.method === 'HEAD') return new Response(null, { status: 200, headers: { 'content-length': String(bytes.length) } });
+  return new Response(bytes, { status: 200, headers: { 'content-length': String(bytes.length) } });
+};
+realEngine.removeTask(realTask.id);
+const plainId = realEngine.addTask({ url: 'https://cdn.cgc.edu.bd/test/no-ranges.bin', connections: 32, startImmediately: true });
+await sleep(900);
+const plain = realEngine.getState().tasks.find((t) => t.id === plainId);
+check('a server without ranges falls back to one stream', () => ({
+  ok: plain.status === 'complete' && plain.downloaded === bytes.length && plain.serverRanges === false,
+  detail: `${plain.status}, ranges=${plain.serverRanges}`,
+}));
+
+// A server that refuses everything must explain itself, not spin.
+globalThis.fetch = async () => new Response('nope', { status: 403 });
+realEngine.removeTask(plain.id);
+const badId = realEngine.addTask({ url: 'https://cdn.cgc.edu.bd/private/secret.zip', startImmediately: true });
+await sleep(500);
+const bad = realEngine.getState().tasks.find((t) => t.id === badId);
+check('a refused download ends in an explained error', () => ({
+  ok: bad.status === 'error' && /403/.test(bad.errorMessage),
+  detail: bad.errorMessage,
+}));
 
 stop();
 check('engine stops cleanly', () => true);

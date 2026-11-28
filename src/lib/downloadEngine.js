@@ -9,6 +9,7 @@
  * task continues from where it stopped.
  */
 import { uid, hashCode, fileNameFromUrl, categoryOf, extOf, seededRandom } from './utils.js';
+import { createDownload, probe } from './realDownloader.js';
 
 export const STORAGE_KEY = 'cgc.dm.v1';
 
@@ -31,6 +32,10 @@ export function clampConnections(n) {
 }
 
 export const DEFAULT_SETTINGS = {
+  /** true = fetch real bytes over HTTP; false = the old offline simulation. */
+  realDownloads: true,
+  /** 'ask' | 'folder' — what to do when a file finishes. */
+  saveMode: 'ask',
   connections: 8, // segments per task, up to MAX_CONNECTIONS (100)
   speedLimit: 0, // bytes/sec, 0 = unlimited
   maxConcurrent: 3,
@@ -86,10 +91,20 @@ function blankTask(input) {
     history: [], // [{t, speed}]
     resumeCount: 0,
     attempts: 0,
+    // real = actually fetched over HTTP (see lib/realDownloader.js)
+    real: input.demo ? false : state?.settings?.realDownloads !== false,
+    saved: false,
+    mime: '',
+    retries: 0,
   };
-  task.size = input.size || deriveSize(task);
+  // A real task learns its size from the server; the demo needs a fake one now.
+  task.size = input.size || (task.real ? 0 : deriveSize(task));
   return task;
 }
+
+/** Live handles for real transfers (not persisted — they die with the page). */
+const handles = new Map();
+const activeSockets = new Map(); // taskId -> last known speed, for connection maths
 
 function makeSegments(size, count) {
   const segments = [];
@@ -175,7 +190,7 @@ export function addTask(input) {
     if (active < state.settings.maxConcurrent) {
       task.status = 'connecting';
       task.startedAt = Date.now();
-      task.segments = makeSegments(task.size, task.connections);
+      if (!task.real) task.segments = makeSegments(task.size, task.connections);
     } else {
       task.status = 'queued';
     }
@@ -183,6 +198,7 @@ export function addTask(input) {
     task.status = 'queued';
   }
   state.tasks = [task, ...state.tasks];
+  if (task.real && task.status === 'connecting') startReal(task);
   emit();
   save();
   pump();
@@ -191,6 +207,149 @@ export function addTask(input) {
 
 export function addTasks(inputs) {
   return inputs.map((i) => addTask(i));
+}
+
+/**
+ * Start a real HTTP transfer for one task.
+ *
+ * Everything the UI shows is driven by the transfer itself: the server's size,
+ * the parts it actually got, the speed measured between chunks. If the server
+ * refuses CORS or has no range support the task explains that instead of
+ * pretending to download.
+ */
+function startReal(task) {
+  task.status = 'connecting';
+  task.startedAt = task.startedAt || Date.now();
+  task.errorMessage = '';
+  const handle = createDownload({
+    url: task.url,
+    parts: task.connections,
+    maxBytes: state.settings.maxDownloadBytes || 512 * 1024 * 1024,
+  });
+  handles.set(task.id, handle);
+
+  handle.start({
+    onStart: ({ size, ranges, parts, type, name }) => {
+      task.size = size || task.size;
+      task.mime = type || '';
+      task.serverRanges = !!ranges;
+      task.activeParts = parts;
+      if (name && (!task.name || task.name === 'unknown-file.bin')) {
+        task.name = name;
+        task.ext = extOf(name);
+        task.category = categoryOf(name);
+      }
+      task.status = 'running';
+      // Represent what the server actually opened, so the bar and the
+      // "N conn" label tell the truth even when ranges are not supported.
+      task.segments = makeSegments(task.size || 1, parts);
+      emit();
+      save();
+    },
+    onProgress: ({ received, total, speed }) => {
+      task.downloaded = received;
+      if (total) task.size = total;
+      if (speed) task.speed = Math.round(speed);
+      task.peakSpeed = Math.max(task.peakSpeed || 0, task.speed || 0);
+      if (total && task.segments.length) {
+        // Spread the bytes over the parts that are actually open.
+        const each = Math.floor(received / task.segments.length);
+        task.segments.forEach((seg, i) => {
+          const len = seg.end - seg.start;
+          seg.done = Math.max(0, Math.min(len, each + (i === 0 ? received % task.segments.length : 0)));
+        });
+      }
+      task.history = [...(task.history || []).slice(-79), { t: Date.now(), speed: task.speed || 0 }];
+      emit();
+      save();
+    },
+    onRetry: ({ attempt, error }) => {
+      task.retries = attempt;
+      task.errorMessage = `retrying (${attempt}): ${error}`;
+      emit();
+    },
+    onPause: ({ elapsed }) => {
+      if (elapsed) task.elapsed = elapsed;
+      task.speed = 0;
+      emit();
+      save();
+    },
+    onDone: ({ bytes, type, elapsed }) => {
+      handles.delete(task.id);
+      const blob = new Blob([bytes], { type: type || 'application/octet-stream' });
+      task._blob = blob;
+      task.size = bytes.length;
+      task.downloaded = bytes.length;
+      task.elapsed = Math.max(0.5, elapsed || 0);
+      task.status = 'complete';
+      task.completedAt = Date.now();
+      task.speed = 0;
+      task.segments = task.segments.map((s) => ({ ...s, done: s.end - s.start }));
+      if (state.settings.soundOnComplete) playChime();
+      emit();
+      save();
+      // Hand the file to the user (or the native shell), then free the memory.
+      deliver(task, blob);
+      pump();
+    },
+    onError: (message) => {
+      handles.delete(task.id);
+      task.status = 'error';
+      task.errorMessage = message || 'download failed';
+      task.speed = 0;
+      emit();
+      save();
+      pump();
+    },
+  });
+  return task.id;
+}
+
+/**
+ * Give the finished file to the user.
+ *
+ * In the Electron shell the main process saves it to the Downloads folder (a
+ * real <a download> in a browser tab), otherwise the browser's own save dialog
+ * opens. Either way nothing is uploaded anywhere.
+ */
+function deliver(task, blob) {
+  if (task.cancelled) return;
+  try {
+    const url = URL.createObjectURL(blob);
+    if (window.cgc?.saveFile) {
+      blob.arrayBuffer().then((buf) => window.cgc.saveFile({ name: task.name, buffer: buf, type: blob.type }));
+      URL.revokeObjectURL(url);
+      task.saved = true;
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = task.name;
+    a.rel = 'noopener';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    task.saved = true;
+  } catch {
+    /* the blob stays in memory and the row's Save button still works */
+  }
+}
+
+/** The raw Blob for a finished real task (used by the "Save as…" button). */
+export function taskBlob(id) {
+  const task = find(id);
+  return task?._blob || null;
+}
+
+/** Probe a URL and report what the server allows — used by the add dialog. */
+export async function inspectUrl(url) {
+  if (!/^https?:\/\//i.test(url || '')) return { ok: false, error: 'not an http(s) URL' };
+  const info = await probe(url.trim());
+  return {
+    ...info,
+    name: info.name || fileNameFromUrl(url) || 'download.bin',
+  };
 }
 
 let pumpLock = false;
@@ -209,6 +368,10 @@ export function pump() {
       if (slots-- <= 0) break;
       task.status = 'connecting';
       task.startedAt = task.startedAt || Date.now();
+      if (task.real) {
+        startReal(task);
+        continue;
+      }
       task.connectUntil = Date.now() + 500 + Math.random() * 500;
       if (!task.segments.length) task.segments = makeSegments(task.size, task.connections);
     }
@@ -221,6 +384,9 @@ export function pump() {
 export function pauseTask(id) {
   const task = find(id);
   if (!task || !['running', 'connecting'].includes(task.status)) return;
+  // The bytes already fetched stay in the handle, so resume continues from
+  // exactly there instead of starting the file again.
+  handles.get(id)?.pause();
   task.status = 'paused';
   task.speed = 0;
   emit();
@@ -237,7 +403,22 @@ export function resumeTask(id) {
   }
   if (task.status === 'paused') {
     task.resumeCount += 1;
+    const handle = handles.get(id);
+    if (task.real && handle) {
+      task.status = 'running';
+      task.startedAt = task.startedAt || Date.now();
+      handle.resume({});
+      emit();
+      save();
+      return;
+    }
     task.status = 'connecting';
+    if (task.real) {
+      startReal(task);
+      emit();
+      save();
+      return;
+    }
     task.connectUntil = Date.now() + 350 + Math.random() * 400;
     task.startedAt = task.startedAt || Date.now();
   }
@@ -247,6 +428,9 @@ export function resumeTask(id) {
 export function removeTask(id, deleteFile = true) {
   const task = find(id);
   if (!task) return;
+  task.cancelled = true;
+  handles.get(id)?.cancel();
+  handles.delete(id);
   state.tasks = state.tasks.filter((t) => t.id !== id);
   emit();
   save();
@@ -262,6 +446,8 @@ export function clearCompleted() {
 export function retryTask(id) {
   const task = find(id);
   if (!task) return;
+  handles.get(id)?.cancel();
+  handles.delete(id);
   task.status = 'queued';
   task.errorMessage = '';
   task.segments = [];

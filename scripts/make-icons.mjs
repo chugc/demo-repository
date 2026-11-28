@@ -67,7 +67,7 @@ function mix(a, b, t) {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 }
 
-/** Draws the Chunarughat Govt. College mark at an arbitrary resolution with 4×4 supersampling. */
+/** Draws the CGC Download Manager mark at an arbitrary resolution with 4×4 supersampling. */
 function renderIcon(size) {
   const px = Buffer.alloc(size * size * 4);
   const SS = size <= 48 ? 8 : 4; // supersample factor

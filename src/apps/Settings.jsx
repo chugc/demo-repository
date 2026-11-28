@@ -329,7 +329,7 @@ export default function Settings() {
 
         {section === 'about' && (
           <>
-            <h2 style={h2}>Chunarughat Govt. College</h2>
+            <h2 style={h2}>CGC Download Manager</h2>
             <div
               style={{
                 border: '1px solid var(--stroke)',
@@ -354,7 +354,7 @@ export default function Settings() {
                   <Zap size={24} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 15, fontWeight: 600 }}>Chunarughat Govt. College 1.0.0</div>
+                  <div style={{ fontSize: 15, fontWeight: 600 }}>CGC Download Manager 1.0.4</div>
                   <div className="muted" style={{ fontSize: 11.5 }}>
                     Browser edition · build 2026.11.27
                   </div>

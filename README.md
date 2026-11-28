@@ -1,12 +1,13 @@
-# Chunarughat Govt. College
+# CGC Download Manager
 
-A **GNOME / COSMIC-flavoured Linux desktop environment for Chunarughat Govt. College** — installable
-on Fedora, Ubuntu, Debian, Arch or Kali — plus the IDM-inspired download manager that started the
-project. It is a web-platform desktop wrapped in a native Electron shell, so the same code runs as
+**An IDM-style download manager** — real HTTP downloads, up to **100 parallel parts**, pause/resume
+that keeps the bytes already fetched, queues, and a link detector — wrapped in a GNOME/COSMIC
+desktop you can install on Fedora, Ubuntu, Debian, Arch or Kali. Built for **Chunarughat Govt.
+College**, so the desktop calls itself *CGC Linux* inside. It is a web-platform desktop wrapped in a native Electron shell, so the same code runs as
 an installed app with its own window and icon, or in any browser tab.
 
 The name is the college's, and it is used for the package name, the window title, the desktop
-entry, the `/usr/bin/chunarughat-govt-college` launcher, the AppStream id
+entry, the `/usr/bin/cgc-download-manager` launcher, the AppStream id
 (`edu.bd.chunarughat.cgc`) and the machine identity inside the shell (`cgc@college`, CGC SSD,
 CGC Campus Wi-Fi). Nothing inside still calls itself by the old demo name.
 
@@ -20,19 +21,29 @@ CGC Campus Wi-Fi). Nothing inside still calls itself by the old demo name.
 
 ## The download manager (the IDM part)
 
-This is the piece people come for. It is a real scheduler, not a progress bar:
+This fetches **real bytes over HTTP**, the way IDM does — not a simulated bar:
 
-- **Up to 100 parts per file** (IDM's ceiling). The slider goes 1 → 100 with
-  presets at 1/8/16/32/64/100, every part is shown separately, and you can
-  re-split a running download without losing the bytes already fetched.
-- **Pause / resume / retry**, a queue with a concurrency limit, speed limiting,
-  mirror selection, per-category folders, and a live graph per task.
+- **Up to 100 parts per file.** The app probes the server (`HEAD`, then a 1-byte
+  range `GET`), splits the file with `Range: bytes=…` requests and writes each
+  part into its own slice of the buffer. A dropped part retries from the exact
+  byte it reached; **pause keeps everything** and resume continues from there.
+- **Honest about limits.** A browser only keeps a few sockets open per host, so a
+  100-part plan is reported as *"4 of 100 parts"* — the requested count is never
+  faked. Servers without `Accept-Ranges` fall back to a single streamed pass, and
+  a CORS refusal is explained instead of spinning forever.
+- **Link detector.** Paste a page URL and the app finds the files behind it
+  (direct URLs, `<a href>`, `<video>/<audio>/<source>`, `srcset`, JSON-LD,
+  OpenGraph) through public resolver services — then lists them for you to tick.
+  A direct file URL never leaves the app.
+- **Saving.** A finished file is handed to the browser's save dialog; in the
+  Electron build it is written to `~/Downloads` with a collision-safe name
+  (`report (1).txt`), and the row's Save button can save it again.
 - **Browser extension** that catches every video, audio file and image on a page,
   groups the qualities of one asset into one card, and downloads the one you pick.
   → [docs/EXTENSION.md](docs/EXTENSION.md)
 
 ```bash
-npm run pack:extension      # -> extension/chunarughat-download-manager-1.0.4.zip
+npm run pack:extension      # -> extension/cgc-download-manager-1.1.0.zip
 ```
 
 ## Install on Linux
@@ -43,15 +54,15 @@ Grab them from **[the latest release](https://github.com/chugc/demo-repository/r
 
 | Distro | Package | Command |
 | --- | --- | --- |
-| Ubuntu · Debian · Kali · Mint · Pop!_OS | `chunarughat-govt-college_1.0.4_amd64.deb` | `sudo apt install ./chunarughat-govt-college_1.0.4_amd64.deb` |
-| Fedora · RHEL · openSUSE (rpm) | `chunarughat-govt-college-1.0.4.x86_64.rpm` | `sudo dnf install ./chunarughat-govt-college-1.0.4.x86_64.rpm` |
-| Any distro (no root needed) | `Chunarughat.Govt.College-1.0.4.AppImage` | `chmod +x Chunarughat.Govt.College-*.AppImage && ./Chunarughat.Govt.College-*.AppImage` |
+| Ubuntu · Debian · Kali · Mint · Pop!_OS | `cgc-download-manager_1.1.0_amd64.deb` | `sudo apt install ./cgc-download-manager_1.1.0_amd64.deb` |
+| Fedora · RHEL · openSUSE (rpm) | `cgc-download-manager-1.1.0.x86_64.rpm` | `sudo dnf install ./cgc-download-manager-1.1.0.x86_64.rpm` |
+| Any distro (no root needed) | `CGC.Download.Manager-1.1.0.AppImage` | `chmod +x Chunarughat.Govt.College-*.AppImage && ./Chunarughat.Govt.College-*.AppImage` |
 | Arch · Manjaro · EndeavourOS | `distro/arch/PKGBUILD` | `cd distro/arch && makepkg -si` |
 | Any distro (sandboxed) | `distro/flatpak/*.yml` | `flatpak-builder --user --install …` |
 
-Then launch **Chunarughat Govt. College** from your application menu, or run `chunarughat-govt-college` in a terminal. The
+Then launch **CGC Download Manager** from your application menu, or run `cgc-download-manager` in a terminal. The
 packages install a `.desktop` entry (`Utility;Network;FileTransfer;`), a hicolor icon set and a
-`/usr/bin/chunarughat-govt-college` launcher — the same conventions as any other Linux app.
+`/usr/bin/cgc-download-manager` launcher — the same conventions as any other Linux app.
 
 > **Where the binaries come from:** electron-builder needs to download a ~90 MB Electron runtime,
 > which the development sandbox cannot reach. `release.yml` builds the real `.deb`, `.rpm`,
@@ -100,20 +111,20 @@ The short version:
 
    ```bash
    # the file names come from package.json, so bump "version" first
-   git tag v1.0.3
-   git push origin v1.0.3
+   git tag v1.1.0
+   git push origin v1.1.0
    ```
 
    → the **Release packages** workflow builds the `.deb`, `.rpm`, `.AppImage`, `.tar.gz` and the
-   offline `chunarughat-govt-college.html`, then attaches all of them to a GitHub Release.
+   offline `cgc-download-manager.html`, then attaches all of them to a GitHub Release.
    → the **Deploy to GitHub Pages** workflow publishes the playable demo at
    `https://<your-user>.github.io/<repo>/`.
 
 | Workflow | Runs on | Produces |
 | --- | --- | --- |
-| `checks.yml` | every push / PR | engine unit tests, headless desktop boot test, single-file build, icon generation, 69-check browser QA |
+| `checks.yml` | every push / PR | engine unit tests, headless desktop boot test, single-file build, icon generation, 72-check browser QA |
 | `pages.yml` | push to `main` | the playable web demo on GitHub Pages |
-| `release.yml` | tag `v*` or manual | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, `chunarughat-govt-college.html` on a Release |
+| `release.yml` | tag `v*` or manual | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, `cgc-download-manager.html` on a Release |
 
 ### About the "Workflow permissions" radio buttons
 
@@ -143,7 +154,7 @@ to read-only: that policy is a hard ceiling, and then an org owner has to relax 
 
 Notes that save time:
 
-- The **AppImage** (`Chunarughat.Govt.College-1.0.4.AppImage`) needs no root and works on every distro, so it is
+- The **AppImage** (`CGC.Download.Manager-1.1.0.AppImage`) needs no root and works on every distro, so it is
   the one to share in an issue or a README download button.
 - The **Linux job is pinned to `ubuntu-24.04` on purpose.** `ubuntu-latest` is Ubuntu 26.04 since
   late 2026 and ships **rpm 6**; electron-builder's bundled fpm 1.9.3 tells `rpmbuild` where the
@@ -154,7 +165,7 @@ Notes that save time:
   refuses to publish a release that is missing a package — it names the missing pattern instead of
   silently shipping four files. That guard is what caught the bug above.
 - **Arch** users build from `distro/arch/PKGBUILD`; publishing to the AUR is a separate repo
-  (`chunarughat-govt-college` on aur.archlinux.org) and is not automated here.
+  (`cgc-download-manager` on aur.archlinux.org) and is not automated here.
 - On a private repo the Linux build may be skipped by your org's Actions policy; public is simpler.
 - **Every release carries `SHA256SUMS`**, and `npm run dist` writes one locally too
   (`npm run checksums`). Verify a download before installing:
@@ -212,14 +223,14 @@ boundaries, toast notifications with actions, taskbar flyouts, right-click deskt
 
 ### Easiest: one file, no install
 
-Download **`chunarughat-govt-college.html`** from the repository root and double-click it. Everything (CSS,
+Download **`cgc-download-manager.html`** from the repository root and double-click it. Everything (CSS,
 JavaScript, Inter font, wallpaper, favicon) is inlined into that single ~700 kB file, so it
 opens offline in Chrome, Edge, Firefox or Safari — **no Node.js, no build, no server**. There is
 nothing to "install": it is a web app, not a native program, so there is no OS kernel, driver or
 admin password involved. Saving it to your desktop and pinning it as an app (Chrome: ⋮ →
 *Cast, save and share* → *Install page as app*) gives you a normal-looking program window.
 
-`npm run package` regenerates that file, and it is also served at `/chunarughat-govt-college.html` by
+`npm run package` regenerates that file, and it is also served at `/cgc-download-manager.html` by
 `npm start` — handy when you want to send someone a single link instead of a zip.
 
 ### From source
@@ -240,9 +251,10 @@ Checks:
 
 ```bash
 npm run smoke            # jsdom boot test: opens every app, drives a download
-npm run test:engine      # 27 unit tests for the download scheduler (no browser needed)
+npm run test:engine      # 33 scheduler checks, incl. real HTTP with a stubbed fetch
+npm run test:links       # 33 link-detector checks (no network)
 npm run test:extension   # 27 checks for the browser extension's media scraping (jsdom)
-npm run e2e              # optional: 69 real-browser checks (needs Chrome + puppeteer-core)
+npm run e2e              # optional: 72 real-browser checks (needs Chrome + puppeteer-core)
 ```
 
 `npm run e2e` drives an actual Chromium against the built app: it boots the desktop, drags,
@@ -270,7 +282,7 @@ distro/
   flatpak/*.yml         Flatpak manifest for every distro
 build/
   icons/                generated PNG icons (16…1024 px)
-  chunarughat-govt-college.desktop      desktop entry installed by the packages
+  cgc-download-manager.desktop      desktop entry installed by the packages
 src/
   main.jsx              boot + app registry + window layer
   store.jsx             OS context: windows, focus, prefs, notifications

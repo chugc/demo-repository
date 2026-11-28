@@ -39,7 +39,7 @@ jobs:
       - name: Bundle the static site
         run: |
           mkdir -p _site
-          cp index.html chunarughat-govt-college.html _site/
+          cp index.html cgc-download-manager.html _site/
           cp -r dist public _site/
           touch _site/.nojekyll
       - uses: actions/configure-pages@v6

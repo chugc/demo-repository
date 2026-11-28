@@ -1,9 +1,9 @@
 {
-  "name": "chunarughat-govt-college",
-  "version": "1.0.4",
+  "name": "cgc-download-manager",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
-  "description": "Chunarughat Govt. College \u2014 a GNOME-style Linux desktop environment and IDM-style download manager (web + native shell)",
+  "description": "CGC Download Manager \u2014 an IDM-style download manager with a GNOME-flavoured desktop (web + native shell) for Chunarughat Govt. College",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
@@ -11,6 +11,7 @@
     "smoke": "node scripts/build.mjs && node scripts/smoke.mjs",
     "test:engine": "node scripts/engine-test.mjs",
     "test:extension": "node scripts/extension-test.mjs",
+    "test:links": "node scripts/link-test.mjs",
     "package": "node scripts/build.mjs && node scripts/package.mjs",
     "electron": "npm run build && electron .",
     "dist": "npm run build && node scripts/make-icons.mjs && electron-builder --linux && npm run checksums",
@@ -19,7 +20,7 @@
     "dist:appimage": "npm run build && node scripts/make-icons.mjs && electron-builder --linux AppImage",
     "dist:dir": "npm run build && node scripts/make-icons.mjs && electron-builder --linux dir",
     "checksums": "node scripts/checksums.mjs release",
-    "test": "npm run test:engine && npm run test:extension && npm run smoke",
+    "test": "npm run test:engine && npm run test:extension && npm run test:links && npm run smoke",
     "e2e": "node scripts/build.mjs && node scripts/e2e.mjs",
     "pack:extension": "node scripts/make-icons.mjs && node scripts/pack-extension.mjs"
   },
@@ -43,7 +44,7 @@
   "main": "electron/main.cjs",
   "build": {
     "appId": "edu.bd.chunarughat.cgc",
-    "productName": "Chunarughat Govt. College",
+    "productName": "CGC Download Manager",
     "copyright": "Copyright \u00a9 2026 Chunarughat Govt. College",
     "directories": {
       "output": "release",
@@ -85,21 +86,21 @@
         }
       ],
       "category": "Utility",
-      "synopsis": "College desktop environment with an IDM-inspired download manager",
-      "description": "Chunarughat Govt. College turns the web platform into a GNOME/COSMIC-flavoured desktop: top panel, activities overview, workspaces, dock, lock screen and a full download manager with segmented transfers, pause/resume and queues. It is a demo environment, not a real kernel-level OS.",
+      "synopsis": "IDM-style download manager with a desktop shell",
+      "description": "CGC Download Manager fetches files over HTTP with up to 100 parallel parts, pause/resume, queues and a link detector, and ships a GNOME/COSMIC-flavoured desktop to run it in. It is a demo environment for Chunarughat Govt. College, not a kernel-level OS.",
       "desktop": {
         "entry": {
-          "Name": "Chunarughat Govt. College",
+          "Name": "CGC Download Manager",
           "GenericName": "Desktop Environment",
           "Comment": "A GNOME-style desktop and IDM-style download manager",
           "Categories": "Utility;Network;FileTransfer;",
           "Keywords": "download;desktop;manager;idm;gnome;",
-          "StartupWMClass": "Chunarughat Govt. College",
+          "StartupWMClass": "CGC Download Manager",
           "Terminal": "false"
         }
       },
       "icon": "build/icons",
-      "executableName": "chunarughat-govt-college"
+      "executableName": "cgc-download-manager"
     },
     "deb": {
       "depends": [
@@ -116,7 +117,7 @@
       "recommends": [
         "libappindicator3-1"
       ],
-      "synopsis": "College desktop environment with an IDM-inspired download manager",
+      "synopsis": "IDM-style download manager with a desktop shell (CGC)",
       "priority": "optional",
       "category": "utils"
     },
@@ -130,7 +131,7 @@
         "at-spi2-core",
         "libsecret"
       ],
-      "synopsis": "College desktop environment with an IDM-inspired download manager",
+      "synopsis": "IDM-style download manager with a desktop shell (CGC)",
       "category": "Applications/Internet"
     },
     "appImage": {

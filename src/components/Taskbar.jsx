@@ -341,7 +341,7 @@ function StartMenu({ onClose }) {
             title="Shut down — clears the demo data"
             onClick={() => {
               onClose();
-              if (confirm('Shut down Chunarughat Govt. College and clear saved demo data?')) {
+              if (confirm('Shut down CGC Download Manager and clear saved demo data?')) {
                 localStorage.clear();
                 window.location.reload();
               }

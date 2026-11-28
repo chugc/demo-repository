@@ -1,5 +1,5 @@
 /**
- * Chunarughat Govt. College — native shell (Electron).
+ * CGC Download Manager — native shell (Electron).
  *
  * Wraps the very same web app in a real desktop window so it can be shipped as
  * .deb / .rpm / .AppImage / .tar.gz and installed on Fedora, Ubuntu, Debian,
@@ -60,7 +60,7 @@ function createWindow() {
     minHeight: 520,
     show: false,
     backgroundColor: '#0b1020',
-    title: 'Chunarughat Govt. College',
+    title: 'CGC Download Manager',
     icon: path.join(ROOT, 'build', 'icons', '512x512.png'),
     frame: useNativeFrame,
     titleBarStyle: useNativeFrame ? 'default' : 'hidden',
@@ -108,7 +108,7 @@ function createWindow() {
 function buildMenu() {
   const template = [
     {
-      label: 'Chunarughat Govt. College',
+      label: 'CGC Download Manager',
       submenu: [
         { role: 'about' },
         { type: 'separator' },
@@ -139,12 +139,12 @@ function buildMenu() {
       label: 'Help',
       submenu: [
         {
-          label: 'About Chunarughat Govt. College',
+          label: 'About CGC Download Manager',
           click: () =>
             dialog.showMessageBox(mainWindow, {
               type: 'info',
-              title: 'About Chunarughat Govt. College',
-              message: 'Chunarughat Govt. College 1.0.0 (native shell)',
+              title: 'About CGC Download Manager',
+              message: 'CGC Download Manager 1.0.4 (native shell)',
               detail:
                 `Electron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}\n\n` +
                 'A Linux desktop environment and IDM-style download manager that run on top of the web platform.',
@@ -175,7 +175,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     stateFile = path.join(app.getPath('userData'), 'window-state.json');
     nativeTheme.themeSource = 'dark';
-    app.setName('Chunarughat Govt. College');
+    app.setName('CGC Download Manager');
     if (process.platform === 'linux') app.setDesktopName(`${APP_ID}.desktop`);
     buildMenu();
     createWindow();
@@ -204,6 +204,40 @@ ipcMain.handle('cgc:version', () => ({
 ipcMain.handle('cgc:open-external', (_event, url) => {
   if (typeof url === 'string' && /^https?:/i.test(url)) return shell.openExternal(url);
   return false;
+});
+
+/**
+ * Save a finished download to the user's Downloads folder.
+ *
+ * The renderer does the fetching (it is the only place with the session cookies
+ * and the CORS context) and hands over an ArrayBuffer; this side just writes the
+ * file. The name is sanitised — a download must never be able to escape the
+ * Downloads folder with `../`.
+ */
+ipcMain.handle('cgc:save-file', async (_event, { name, buffer } = {}) => {
+  try {
+    const safe = String(name || 'download.bin')
+      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
+      .replace(/^\.+/, '')
+      .slice(0, 180) || 'download.bin';
+    const dir = app.getPath('downloads');
+    fs.mkdirSync(dir, { recursive: true });
+    // Never overwrite: report.txt, report (1).txt, report (2).txt …
+    const ext = path.extname(safe);
+    const base = safe.slice(0, safe.length - ext.length);
+    let target = path.join(dir, safe);
+    for (let i = 1; fs.existsSync(target) && i < 1000; i++) {
+      target = path.join(dir, `${base} (${i})${ext}`);
+    }
+    fs.writeFileSync(target, Buffer.from(buffer));
+    return { ok: true, path: target };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('cgc:show-in-folder', (_event, target) => {
+  if (typeof target === 'string' && fs.existsSync(target)) shell.showItemInFolder(target);
 });
 
 ipcMain.handle('cgc:toggle-fullscreen', () => {

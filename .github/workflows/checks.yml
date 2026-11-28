@@ -36,7 +36,7 @@ jobs:
       - name: Single-file build
         run: |
           node scripts/package.mjs
-          test -s chunarughat-govt-college.html
+          test -s cgc-download-manager.html
       - name: Icons generate for packaging
         run: node scripts/make-icons.mjs && test -s build/icons/512x512.png
 
@@ -54,7 +54,7 @@ jobs:
       - run: npm ci
       - name: Install the browser driver (not a project dependency)
         run: npm i --no-save puppeteer-core@23
-      - name: Run the 69-check UI suite
+      - name: Run the 72-check UI suite
         env:
           # a missing browser must fail this job, never silently skip it
           E2E_REQUIRED: '1'

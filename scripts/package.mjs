@@ -3,7 +3,7 @@
  * all inlined, so the app can be opened by double-clicking — no Node, no server,
  * no internet needed.
  *
- *   npm run package   ->  dist/chunarughat-govt-college.html
+ *   npm run package   ->  dist/cgc-download-manager.html
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -79,13 +79,13 @@ html = html
   // Static assets are already inlined — make sure nothing tries to fetch them.
   .replace(/<img[^>]*src="\.\/public\/[^"]*"[^>]*>/g, '');
 
-const out = path.join(DIST, 'chunarughat-govt-college.html');
+const out = path.join(DIST, 'cgc-download-manager.html');
 fs.writeFileSync(out, html);
 // A copy at the repository root is committed on purpose: it is the file you can
 // download from GitHub and double-click. Keep it in sync with `npm run package`.
-fs.copyFileSync(out, path.join(ROOT, 'chunarughat-govt-college.html'));
+fs.copyFileSync(out, path.join(ROOT, 'cgc-download-manager.html'));
 
 const kb = (n) => `${(n / 1024).toFixed(0)} kB`;
-console.log(`\n  dist/chunarughat-govt-college.html + chunarughat-govt-college.html  —  ${kb(html.length)} (single file, works offline)`);
+console.log(`\n  dist/cgc-download-manager.html + cgc-download-manager.html  —  ${kb(html.length)} (single file, works offline)`);
 console.log(`  inlined ${inlined} asset(s)${missing.length ? `, MISSING: ${missing.join(', ')}` : ''}`);
 console.log('  open it with a double-click, or host it anywhere.\n');

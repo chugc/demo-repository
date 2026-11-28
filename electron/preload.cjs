@@ -10,6 +10,9 @@ contextBridge.exposeInMainWorld('cgc', {
   version: () => ipcRenderer.invoke('cgc:version'),
   openExternal: (url) => ipcRenderer.invoke('cgc:open-external', url),
   toggleFullscreen: () => ipcRenderer.invoke('cgc:toggle-fullscreen'),
+  /** Save a finished download into ~/Downloads; returns { ok, path }. */
+  saveFile: ({ name, buffer, type }) => ipcRenderer.invoke('cgc:save-file', { name, buffer, type }),
+  showInFolder: (target) => ipcRenderer.invoke('cgc:show-in-folder', target),
   onShortcuts: (cb) => {
     const listener = () => cb();
     ipcRenderer.on('cgc:shortcuts', listener);
