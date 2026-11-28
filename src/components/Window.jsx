@@ -16,9 +16,22 @@ export default function WindowFrame({ win, children, hidden = false }) {
   // converted back to CSS px so dragged windows stay under the cursor.
   const uiScale = Math.min(1.4, Math.max(0.8, (prefs.textScale || 13) / 13));
   const active = focused === win.id;
+  // A ref as well as state: the window position set by the drag is not
+  // committed yet when the next mousemove arrives, and `win` in this render is
+  // still the old value. Reading win.x here made the window stop after one step.
   const [drag, setDrag] = useState(null);
+  const winRef = useRef(win);
+  winRef.current = win;
   const [snap, setSnap] = useState(null);
-  const raf = useRef(0);
+  // The mouseup handler decides what to do from the snap zone. Reading the
+  // state there means reading the value from when the effect last ran, so a
+  // fast drag (or a synthetic one) could reach the edge and still drop the
+  // window instead of tiling it. Keep the zone in a ref that onMove writes.
+  const snapRef = useRef(null);
+  const setSnapZone = (zone) => {
+    snapRef.current = zone;
+    setSnap(zone);
+  };
   const app = APP_MAP[win.appId];
 
   const clampToDesktop = useCallback(
@@ -41,6 +54,9 @@ export default function WindowFrame({ win, children, hidden = false }) {
     if (win.maximized) return;
     if (e.button !== 0) return;
     if (e.target.closest('.win-btn')) return;
+    // Stop the browser from starting a native text/image drag: if it does, it
+    // swallows every following mousemove and the window freezes mid-drag.
+    e.preventDefault();
     focusWindow(win.id);
     if (win.tiled) {
       // Pull the tiled window back to its original size under the cursor.
@@ -52,36 +68,46 @@ export default function WindowFrame({ win, children, hidden = false }) {
     }
     const startX = e.clientX;
     const startY = e.clientY;
-    setDrag({ startX, startY, ox: win.x, oy: win.y });
+    setDrag({ startX, startY, ox: winRef.current.x, oy: winRef.current.y, w: winRef.current.w });
   };
 
   useEffect(() => {
     if (!drag) return;
     const onMove = (e) => {
-      cancelAnimationFrame(raf.current);
-      raf.current = requestAnimationFrame(() => {
-        const dx = (e.clientX - drag.startX) / uiScale;
-        const dy = (e.clientY - drag.startY) / uiScale;
-        const { x, y } = clampToDesktop(drag.ox + dx, drag.oy + dy, win.w);
-        updateWindow(win.id, { x, y });
-        // Edge snapping hint
-        if (e.clientY < 6) setSnap('max');
-        else if (e.clientX < 6) setSnap('left');
-        else if (e.clientX > viewport.w - 6) setSnap('right');
-        else setSnap(null);
-      });
+      // Self-healing: if the release happened where we could not hear it (the
+      // pointer left the window, the browser lost focus, ...), the button
+      // state says so. Without this the window stayed latched to the cursor and
+      // the *next* drag did nothing at all, because the old drag was still open.
+      if (e.buttons === 0) {
+        setDrag(null);
+        setSnapZone(null);
+        return;
+      }
+      // Update straight away instead of throttling through requestAnimationFrame:
+      // rAF does not fire while the page is not painting, and any move dropped
+      // that way left the window behind the cursor. React batches the renders.
+      const dx = (e.clientX - drag.startX) / uiScale;
+      const dy = (e.clientY - drag.startY) / uiScale;
+      const { x, y } = clampToDesktop(drag.ox + dx, drag.oy + dy, drag.w || winRef.current.w);
+      updateWindow(win.id, { x, y });
+      // Edge snapping hint
+      if (e.clientY < 6) setSnapZone('max');
+      else if (e.clientX < 6) setSnapZone('left');
+      else if (e.clientX > viewport.w - 6) setSnapZone('right');
+      else setSnapZone(null);
     };
-    const onUp = () => {
-      if (snap === 'max') {
+    const onUp = (e) => {
+      const zone = snapRef.current;
+      if (zone === 'max') {
         toggleMaximize(win.id);
-      } else if (snap === 'left' || snap === 'right') {
+      } else if (zone === 'left' || zone === 'right') {
         const w = Math.round(viewport.w / 2);
         const h = viewport.h - TASKBAR - topOffset;
         updateWindow(win.id, {
           maximized: false,
-          tiled: snap,
+          tiled: zone,
           restore: { x: win.x, y: win.y, w: win.w, h: win.h },
-          x: snap === 'left' ? 0 : w,
+          x: zone === 'left' ? 0 : w,
           y: topOffset,
           w,
           h,
@@ -90,13 +116,19 @@ export default function WindowFrame({ win, children, hidden = false }) {
       setDrag(null);
       setSnap(null);
     };
+    const onBlur = () => {
+      setDrag(null);
+      setSnapZone(null);
+    };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
+    window.addEventListener('blur', onBlur);
     return () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('blur', onBlur);
     };
-  }, [drag, snap, win, updateWindow, toggleMaximize, clampToDesktop, viewport, topOffset, uiScale]);
+  }, [drag, updateWindow, toggleMaximize, clampToDesktop, viewport, topOffset, uiScale]);
 
   const startResize = (e, dir) => {
     e.preventDefault();
@@ -122,7 +154,7 @@ export default function WindowFrame({ win, children, hidden = false }) {
       }
       updateWindow(win.id, { w, h, x: ox, y: oy });
     };
-    const onUp = () => {
+    const onUp = (e) => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };

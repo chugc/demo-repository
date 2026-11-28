@@ -42,6 +42,12 @@ const OSContext = createContext(null);
 
 export function OSProvider({ children }) {
   const [windows, setWindows] = useState([]);
+  // Mirror of `windows` that openApp() can update synchronously (see the note
+  // there). Kept in step after each commit, which is when the state is final.
+  const windowsRef = useRef([]);
+  useEffect(() => {
+    windowsRef.current = windows;
+  }, [windows]);
   const [focused, setFocused] = useState(null);
   const [prefs, setPrefs] = useState(loadPrefs);
   const [toasts, setToasts] = useState([]);
@@ -110,17 +116,22 @@ export function OSProvider({ children }) {
     (appId, props = {}) => {
       const app = APP_MAP[appId];
       if (!app) return null;
-      const existing = windows.find((w) => w.appId === appId);
+      // Read the window list from a ref, not from this closure. React StrictMode
+      // invokes mount effects twice in the same tick, and a closure captured
+      // before the first openApp() commits still says "no Download Manager" —
+      // so both calls created a window. Two identical windows meant the second
+      // one sat on top of the first, hiding its dialogs behind a stale copy.
+      const existing = windowsRef.current.find((w) => w.appId === appId);
       if (existing && !props.forceNew) {
         zRef.current += 1;
         const z = zRef.current;
-        setWindows((ws) =>
-          ws.map((w) =>
-            w.id === existing.id
-              ? { ...w, z, minimized: false, workspace: activeWorkspace, props: { ...w.props, ...props } }
-              : w,
-          ),
+        const next = windowsRef.current.map((w) =>
+          w.id === existing.id
+            ? { ...w, z, minimized: false, workspace: activeWorkspace, props: { ...w.props, ...props } }
+            : w,
         );
+        windowsRef.current = next;
+        setWindows(next);
         setFocused(existing.id);
         setOverview(false);
         return existing.id;
@@ -131,7 +142,7 @@ export function OSProvider({ children }) {
       const dh = app.defaultSize?.h || 600;
       const w = isMobile ? viewport.w : Math.min(dw, viewport.w - 40);
       const h = isMobile ? viewport.h - 48 : Math.min(dh, viewport.h - 100);
-      const offset = windows.length % 5;
+      const offset = windowsRef.current.length % 5;
       const x = isMobile ? 0 : Math.max(12, Math.round((viewport.w - w) / 2) + offset * 26 - 52);
       const y = isMobile ? 0 : Math.max(32, Math.round((viewport.h - 48 - h) / 2) + offset * 20 - 40);
       const win = {
@@ -149,12 +160,13 @@ export function OSProvider({ children }) {
         workspace: activeWorkspace,
         props,
       };
-      setWindows((ws) => [...ws, win]);
+      windowsRef.current = [...windowsRef.current, win];
+      setWindows(windowsRef.current);
       setFocused(id);
       setOverview(false);
       return id;
     },
-    [windows, isMobile, viewport, activeWorkspace],
+    [isMobile, viewport, activeWorkspace],
   );
 
   /**
