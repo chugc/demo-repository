@@ -1029,6 +1029,11 @@ try {
       && as.some((h) => h === 'https://chugc.github.io/demo-repository/')
       && as.some((h) => h.endsWith('/demo-repository'));
   }));
+  check('About describes the real engine, not the old simulation', await page.evaluate(() => {
+    const w = [...document.querySelectorAll('.window')].find((x) => (x.querySelector('.title')?.textContent || '') === 'Settings');
+    const t = w?.querySelector('.window-body')?.innerText || '';
+    return /real HTTP Range requests/.test(t) && !/simulated/.test(t);
+  }));
   check('no app rendered an error boundary', await page.evaluate(() => !document.body.innerText.includes('Something went wrong')));
   await page.screenshot({ path: path.join(ROOT, SHOTS || 'docs/e2e', '13-apps.png') }).catch(() => {});
 
