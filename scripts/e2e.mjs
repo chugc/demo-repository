@@ -163,9 +163,9 @@ const shot = async (name) => {
   // headless Chromium commits frames lazily; a discarded capture forces the
   // compositor to draw the *current* state, otherwise the saved PNG can show the
   // previous step (which once hid a dialog behind a stale window copy).
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))).catch(() => {});
   await sleep(350);
-  await page.screenshot({ encoding: 'binary' });
+  await page.screenshot({ encoding: 'binary' }).catch(() => {});
   await sleep(350);
   await page.screenshot({ path: path.join(ROOT, SHOTS, `${name}.png`) });
 };
@@ -240,12 +240,16 @@ const pressSuper = async (key) => {
   await sleep(200);
 };
 
+let viewportInfo = 'unknown';
 try {
   await page.goto(URL, { waitUntil: 'networkidle0', timeout: 30000 });
   await sleep(900);
 
   // ---------------------------------------------------------------- boot
   stage('boot');
+  viewportInfo = await page.evaluate(
+    () => `${window.innerWidth}x${window.innerHeight} dpr=${window.devicePixelRatio} scale=${localStorage.getItem('cgc.prefs.v2') ? JSON.parse(localStorage.getItem('cgc.prefs.v2')).textScale : '?'}`,
+  );
   check('desktop boots', (await page.$('.desktop')) !== null);
   check('no page errors on boot', pageErrors.length === 0, pageErrors[0]);
   check('no failed asset requests', failedRequests.length === 0, failedRequests.join(', '));
@@ -1031,6 +1035,10 @@ try {
   server.kill('SIGTERM');
 }
 
+// Screen size / zoom matter to the window checks, so print them once: a failure
+// that only reproduces on the CI runner needs this in the annotation.
+console.log(`viewport ${viewportInfo}`);
+
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} e2e checks passed`);
 if (failed.length) {
@@ -1043,6 +1051,8 @@ if (failed.length) {
   // GitHub renders ::error:: as a check annotation, which survives even when
   // the job log zip cannot be downloaded. One print, so nothing is lost.
   if (process.env.GITHUB_ACTIONS) {
+    // include the counts too, so one annotation says how bad it was
+    lines.push(`::error title=e2e::${results.length - failed.length}/${results.length} checks passed — ${failed.map((f) => f.name).join(' | ')}`.replace(/[\r\n]+/g, ' '));
     lines.push(...failed.map((f) => `::error title=e2e::${`${f.name}${f.detail ? ` — ${f.detail}` : ''}`.replace(/[\r\n]+/g, ' ')}`));
   }
   console.log(lines.join('\n'));
