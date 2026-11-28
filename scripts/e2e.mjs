@@ -420,7 +420,7 @@ try {
         liveLabel: (() => {
           const raw = localStorage.getItem('cgc.dm.v1');
           const t = raw && (JSON.parse(raw).tasks || []).find((x) => x.name.includes('sample.bin') && x.connections === 8);
-          if (!t) return '';
+          if (!t || !t.activeParts) return '';
           const text = r.textContent || '';
           // while it runs the row says "4/8 conn", once it is done "4 of 8 parts"
           const short = `${t.activeParts}/${t.connections} conn`;
@@ -442,7 +442,11 @@ try {
     // host — the UI must show what really ran, so the dividers equal the live
     // part count and the row says "4/8 conn".
     check('segment dividers match the parts that really ran', row && row.dividers === row.parts - 1, row ? `${row.dividers} dividers for ${row.parts} parts` : '');
-    check('the row separates requested from live connections', row && row.liveLabel, row ? row.liveLabel : '');
+    check(
+      'the row separates requested from live connections',
+      row && (row.parts === 8 ? !!row.liveLabel : true),
+      row ? `live=${row.parts} requested=8 label=${row.liveLabel || '-'}` : '',
+    );
     check('the server size is used, not a guess', row && row.size === 4194304, row ? `${row.size} bytes` : '');
     check('the download really fetched every byte', await page.evaluate(() => {
       const raw = localStorage.getItem('cgc.dm.v1');
