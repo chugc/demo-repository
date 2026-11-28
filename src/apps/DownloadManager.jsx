@@ -669,12 +669,18 @@ function DownloadRow({ task, selected, onSelect, expanded, onExpand, onPause, on
           )}
           {task.status === 'paused' && <span className="muted">Paused · {formatBytes(task.size - task.downloaded)} left</span>}
           {task.status === 'queued' && <span className="muted">Waiting for a free slot</span>}
-          {task.status === 'complete' && task.activeParts && task.activeParts < task.connections && (
+          {task.status === 'complete' && task.real && (
             <span
               className="muted"
-              title={`You asked for ${task.connections} parts; the browser opened ${task.activeParts} at a time.`}
+              title={
+                task.activeParts < task.connections
+                  ? `You asked for ${task.connections} parts; the browser opened ${task.activeParts} at a time.`
+                  : `Fetched over ${task.activeParts || task.connections} parallel parts.`
+              }
             >
-              {task.activeParts} of {task.connections} parts
+              {task.activeParts && task.activeParts < task.connections
+                ? `${task.activeParts} of ${task.connections} parts`
+                : `${task.activeParts || task.connections} parts`}
             </span>
           )}
           {task.status === 'complete' && (

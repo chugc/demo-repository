@@ -423,11 +423,15 @@ try {
           if (!t || !t.activeParts) return '';
           const text = r.textContent || '';
           // while it runs the row says "4/8 conn", once it is done "4 of 8 parts"
+          // running: "4/8 conn"; done with fewer parts: "4 of 8 parts";
+          // done with all of them: "8 parts"
           const short = `${t.activeParts}/${t.connections} conn`;
-          const doneLabel = `${t.activeParts} of ${t.connections} parts`;
+          const fewer = `${t.activeParts} of ${t.connections} parts`;
+          const all = `${t.activeParts} parts`;
           if (text.includes(short)) return short;
-          if (text.includes(doneLabel)) return doneLabel;
-          return t.activeParts === t.connections && text.includes(`${t.connections} conn`) ? 'all parts live' : '';
+          if (text.includes(fewer)) return fewer;
+          if (text.includes(all)) return all;
+          return '';
         })(),
         speed: /(KB|MB)\/s/.test(r.textContent),
         size: (() => {
