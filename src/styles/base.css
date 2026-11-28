@@ -300,6 +300,8 @@ select {
 }
 
 .window-titlebar {
+  -webkit-user-drag: none;
+  user-select: none;
   height: 34px;
   display: flex;
   align-items: center;
@@ -310,6 +312,15 @@ select {
   border-bottom: 1px solid var(--stroke);
   flex: none;
   cursor: default;
+}
+
+/* Drag the title bar to move a window; never drag its contents. */
+.window-titlebar img,
+.window-titlebar svg,
+.dock img,
+.desktop-icon img {
+  -webkit-user-drag: none;
+  user-select: none;
 }
 
 .window-titlebar .title {
@@ -1699,7 +1710,16 @@ select.input {
   .win-btn {
     width: 46px;
   }
-  .window-titlebar .title {
+  /* Drag the title bar to move a window; never drag its contents. */
+.window-titlebar img,
+.window-titlebar svg,
+.dock img,
+.desktop-icon img {
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.window-titlebar .title {
     font-size: 13px;
   }
   .dm-toolbar .btn:not(.primary),

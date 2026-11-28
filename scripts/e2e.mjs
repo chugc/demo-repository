@@ -9,6 +9,7 @@
  * normal `npm test` stays dependency-free.
  */
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -116,7 +117,18 @@ if (!(await waitForServer())) {
 const browser = await puppeteer.launch({
   executablePath,
   headless: process.env.E2E_HEADFUL ? false : 'shell',
-  args: ['--no-sandbox', '--disable-dev-shm-usage', '--force-color-profile=srgb'],
+  args: [
+    '--no-sandbox',
+    '--disable-dev-shm-usage',
+    '--force-color-profile=srgb',
+    // headless 'shell' skips frames it thinks nobody sees, so captures of a
+    // freshly animated window came out blank; keep raster work on and disable
+    // the occlusion checks so every screenshot is the current frame.
+    '--disable-backgrounding-occluded-windows',
+    '--disable-renderer-backgrounding',
+    '--disable-features=CalculateNativeWinOcclusion',
+    '--run-all-compositor-stages-before-draw',
+  ],
   defaultViewport: { width: 1440, height: 900 },
 });
 
@@ -129,10 +141,50 @@ page.on('requestfailed', (r) => {
   if (!url.startsWith('data:')) failedRequests.push(`${url.split('/').pop()} (${r.failure()?.errorText})`);
 });
 
+const md5hex = (buf) => createHash('md5').update(buf).digest('hex').slice(0, 8);
+
 const shot = async (name) => {
   if (!SHOTS) return;
   fs.mkdirSync(path.join(ROOT, SHOTS), { recursive: true });
+  // Screenshots were being taken mid-transition, so a dialog that the DOM said
+  // was open came out invisible in the image. Wait for animations to settle and
+  // for any .dm-dialog to be the topmost hit-test target before capturing.
+  for (let i = 0; i < 40; i += 1) {
+    const ready = await page.evaluate(() => {
+      const dialog = document.querySelector('.dm-dialog');
+      if (!dialog) return true;
+      const r = dialog.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 24);
+      return !!hit && dialog.contains(hit);
+    });
+    if (ready) break;
+    await sleep(100);
+  }
+  // headless Chromium commits frames lazily; a discarded capture forces the
+  // compositor to draw the *current* state, otherwise the saved PNG can show the
+  // previous step (which once hid a dialog behind a stale window copy).
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await sleep(350);
+  await page.screenshot({ encoding: 'binary' });
+  await sleep(350);
   await page.screenshot({ path: path.join(ROOT, SHOTS, `${name}.png`) });
+};
+
+// Types into a controlled React input. page.type() needs the element to keep
+// focus; the desktop shell moves focus on window events, so set the value and
+// fire `input` the way React expects instead.
+const setInputValue = async (selector, value) => {
+  await page.evaluate(
+    (sel, val) => {
+      const el = document.querySelector(sel);
+      if (!el) throw new Error(`no ${sel}`);
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(el, val);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    },
+    selector,
+    value,
+  );
 };
 
 const clickSelector = async (selector, index = 0) => {
@@ -150,6 +202,35 @@ const clickSelector = async (selector, index = 0) => {
   if (!box) throw new Error(`element not clickable: ${selector}[${index}]`);
   await page.mouse.click(box.x, box.y);
   await sleep(220);
+};
+
+// Dragging with page.mouse.* proved unreliable here: puppeteer's cached button
+// state drifted from the page's mid-drag, so a release sometimes threw
+// "'left' is not pressed" (leaving the window latched to the cursor) and the next
+// press then threw "'left' is already pressed". Dispatch the pointer events
+// straight through CDP instead — same events, no shared state to get out of sync.
+const dragMouse = async (from, to, { steps = 10, via = null } = {}) => {
+  const client = await page.createCDPSession();
+  const send = (type, x, y, buttons) =>
+    client.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
+  try {
+    await send('mouseMoved', from.x, from.y, 0);
+    await send('mousePressed', from.x, from.y, 1);
+    const points = via ? [...via] : [];
+    points.push(to);
+    for (const point of points) {
+      const last = points[points.length - 1];
+      const count = point === last ? steps : 4;
+      for (let i = 1; i <= count; i += 1) {
+        const previous = points[points.indexOf(point) - 1] || from;
+        await send('mouseMoved', previous.x + ((point.x - previous.x) * i) / count, previous.y + ((point.y - previous.y) * i) / count, 1);
+      }
+      await sleep(40);
+    }
+    await send('mouseReleased', to.x, to.y, 0);
+  } finally {
+    await client.detach();
+  }
 };
 
 const pressSuper = async (key) => {
@@ -222,10 +303,12 @@ try {
     const r = bar.getBoundingClientRect();
     return { x: r.x + 120, y: r.y + r.height / 2, id: document.querySelector('.window').style.zIndex };
   });
-  await page.mouse.move(start.x, start.y);
-  await page.mouse.down();
-  await page.mouse.move(start.x - 2000, start.y - 400, { steps: 12 });
-  await page.mouse.up();
+  // stay above the taskbar: a mouseup on the panel would be swallowed
+  const dragTo = await page.evaluate(() => {
+    const dock = document.querySelector('.dock').getBoundingClientRect();
+    return { x: 60, y: Math.round(window.innerHeight - dock.height - 240) };
+  });
+  await dragMouse(start, dragTo, { steps: 12 });
   await sleep(300);
   const clamped = await page.evaluate(() => {
     const w = document.querySelector('.window').getBoundingClientRect();
@@ -235,7 +318,7 @@ try {
       right: Math.round(w.right),
       top: Math.round(w.top),
       panel: Math.round(panel.height),
-      vw: window.innerWidth,
+      maximized: document.querySelector('.window').classList.contains('maximized'),
     };
   });
   check(
@@ -243,22 +326,51 @@ try {
     clamped.left > -900 && clamped.right > 100,
     `left=${clamped.left} right=${clamped.right}`,
   );
+  check('dragging left does not maximise', clamped.maximized === false);
   check(
-    'dragging up cannot hide the title bar under the top panel',
+    'a dragged window never slides under the top panel',
     clamped.top >= clamped.panel - 1,
     `top=${clamped.top} panel=${clamped.panel}`,
   );
-  // put it back somewhere sensible for the next checks
+  // put it back somewhere sensible before the screenshot: the clamp test left
+  // it hanging off the left edge, and windows must not *stay* ungrabbable.
   const place = await page.evaluate(() => {
     const bar = document.querySelector('.window-titlebar').getBoundingClientRect();
-    return { x: bar.x + 120, y: bar.y + bar.height / 2 };
+    const dock = document.querySelector('.dock').getBoundingClientRect();
+    // the clamp left the titlebar under the dock; grab the visible part of it
+    // and drag back towards the middle of the screen
+    const grabY = Math.min(window.innerHeight - 120, Math.round(bar.top) + bar.height / 2);
+    return { x: Math.round(dock.right) + 160, y: Math.max(40, grabY) };
   });
-  await page.mouse.move(place.x, place.y);
-  await page.mouse.down();
-  await page.mouse.move(place.x + 600, place.y + 120, { steps: 8 });
-  await page.mouse.up();
-  await sleep(250);
+  await dragMouse(place, { x: 640, y: 360 }, { steps: 12 });
+  await sleep(300);
+  check('a window left hanging off the edge can be dragged back', await page.evaluate(() => {
+    const w = document.querySelector('.window');
+    const r = w.getBoundingClientRect();
+    return !w.classList.contains('maximized')
+      && Math.round(r.width) < window.innerWidth - 100
+      && Math.round(r.left) > 20;
+  }));
   await shot('02-dragged');
+
+  // dragging to the very top edge maximises, the way GNOME does it
+  const edge = await page.evaluate(() => {
+    const bar = document.querySelector('.window-titlebar').getBoundingClientRect();
+    return { x: bar.x + 200, y: bar.y + bar.height / 2 };
+  });
+  await dragMouse(edge, { x: edge.x, y: 0 }, { steps: 8 });
+  await sleep(400);
+  check('dragging to the top edge maximises', await page.evaluate(
+    () => document.querySelector('.window').classList.contains('maximized'),
+  ));
+  check('a maximised window still clears the top panel', await page.evaluate(() => {
+    const w = document.querySelector('.window').getBoundingClientRect();
+    const panel = document.querySelector('.gpanel').getBoundingClientRect();
+    return Math.round(w.top) >= Math.round(panel.height) - 1;
+  }));
+  // back to a normal window so the tiling checks below start from a known state
+  await page.evaluate(() => document.querySelectorAll('.window .win-btn')[1]?.click());
+  await sleep(350);
 
   // ------------------------------------------------ tiling + maximise
   // focus a specific window first: the tiled one is the one that has focus.
@@ -544,6 +656,9 @@ try {
       && captured.every((t) => t.segments.length <= 64);
   }));
   check('the fragment is cleared so a refresh does not duplicate', await page.evaluate(() => window.location.hash === ''));
+  check('a hand-off opens one window, not two stacked copies', await page.evaluate(
+    () => document.querySelectorAll('.window').length === 1,
+  ));
   await shot('14-extension-handoff');
   // leave the desktop in a clean state for the checks that follow
   await page.evaluate(() => {
@@ -566,8 +681,7 @@ try {
     return /bridge (ready|not running)|checking/.test(t);
   }));
   // a direct file needs no service at all
-  await page.click('.dm-dialog input.input', { clickCount: 3 });
-  await page.type('.dm-dialog input.input', `${URL}__test/sample.bin`);
+  await setInputValue('.dm-dialog input.input', `${URL}__test/sample.bin`);
   await page.evaluate(() => [...document.querySelectorAll('.dm-dialog button')].find((b) => b.textContent.includes('Detect'))?.click());
   await sleep(700);
   check('a direct file is detected without a service', await page.evaluate(() => {
@@ -575,12 +689,7 @@ try {
     return t.includes('already a direct file') && t.includes('sample.bin');
   }));
   // YouTube: no resolver running here, so the app must explain and offer setup
-  await page.evaluate(() => {
-    const input = document.querySelector('.dm-dialog input.input');
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-    setter.call(input, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  await setInputValue('.dm-dialog input.input', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
   await page.evaluate(() => [...document.querySelectorAll('.dm-dialog button')].find((b) => b.textContent.includes('Detect'))?.click());
   await sleep(1600);
   check('a YouTube link asks for a resolver instead of failing silently', await page.evaluate(() => {
@@ -749,10 +858,7 @@ try {
     return { before: Math.round(r.width), x, y, hit: hit ? hit.className : null, title: win.querySelector('.title')?.textContent };
   });
   if (resize) {
-    await page.mouse.move(resize.x, resize.y);
-    await page.mouse.down();
-    await page.mouse.move(resize.x + 140, resize.y + 90, { steps: 8 });
-    await page.mouse.up();
+    await dragMouse({ x: resize.x, y: resize.y }, { x: resize.x + 140, y: resize.y + 90 }, { steps: 8 });
     await sleep(250);
     const after = await page.evaluate(() => {
       const win = document.querySelector('.window[data-e2e-resize="target"]');
