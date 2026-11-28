@@ -21,6 +21,7 @@ import { useDownloads } from '../lib/useDownloads.js';
 import { Switch, Segmented, SpeedGraph } from '../components/ui.jsx';
 import { clsx, formatBytes, formatSpeed } from '../lib/utils.js';
 import { vfs } from '../lib/vfs.js';
+import { APP_VERSION } from '../lib/version.js';
 
 const SECTIONS = [
   { id: 'desktop', label: 'Desktop', icon: Monitor },
@@ -354,7 +355,7 @@ export default function Settings() {
                   <Zap size={24} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 15, fontWeight: 600 }}>CGC Download Manager 1.0.4</div>
+                  <div style={{ fontSize: 15, fontWeight: 600 }}>{`CGC Download Manager ${APP_VERSION}`}</div>
                   <div className="muted" style={{ fontSize: 11.5 }}>
                     Browser edition · build 2026.11.27
                   </div>
