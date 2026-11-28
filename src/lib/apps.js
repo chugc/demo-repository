@@ -1,3 +1,4 @@
+import { SITES, siteApp } from '../apps/CollegeSites.jsx';
 import {
   Download,
   Globe,
@@ -10,6 +11,7 @@ import {
   Image as ImageIcon,
   FileText,
   Activity,
+  House,
 } from 'lucide-react';
 
 export const APPS = [
@@ -99,6 +101,18 @@ export const APPS = [
     gradient: ['#8fa3b8', '#5d7285'],
     defaultSize: { w: 860, h: 620 },
   },
+  // ---- the college sites, as their own apps (see apps/CollegeSites.jsx)
+  siteApp(SITES.cyou),
+  siteApp(SITES.bond),
+  siteApp(SITES.cccd),
+  {
+    id: 'home',
+    name: 'College Home',
+    short: 'Home',
+    icon: House,
+    gradient: ['#4facfe', '#00d4ff'],
+    defaultSize: { w: 820, h: 620 },
+  },
   {
     id: 'monitor',
     name: 'Task Manager',
@@ -108,6 +122,10 @@ export const APPS = [
     defaultSize: { w: 780, h: 560 },
   },
 ];
+
+// The college sites live in their own module (they carry real URLs and content),
+// but they are ordinary apps to the shell: dock, overview, Alt+Tab, `open`.
+export { SITES, siteApp } from '../apps/CollegeSites.jsx';
 
 export const APP_MAP = Object.fromEntries(APPS.map((a) => [a.id, a]));
 

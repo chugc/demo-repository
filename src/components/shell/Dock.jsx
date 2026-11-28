@@ -4,7 +4,7 @@ import { APP_MAP } from '../../lib/apps.js';
 import { AppIcon } from '../AppIcon.jsx';
 import { clsx } from '../../lib/utils.js';
 
-const PINNED = ['browser', 'files', 'dm', 'notepad', 'terminal', 'music', 'settings'];
+const PINNED = ['cyou', 'home', 'browser', 'files', 'dm', 'notepad', 'terminal', 'music', 'settings'];
 
 /**
  * Ubuntu/COSMIC-style dock. Sits on the left edge (or bottom on small screens),
