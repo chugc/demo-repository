@@ -35,6 +35,13 @@ This fetches **real bytes over HTTP**, the way IDM does — not a simulated bar:
   (direct URLs, `<a href>`, `<video>/<audio>/<source>`, `srcset`, JSON-LD,
   OpenGraph) through public resolver services — then lists them for you to tick.
   A direct file URL never leaves the app.
+- **YouTube / Facebook** need a resolver (signed URLs, po-tokens, CORS). This app
+  uses one *you* own — the local `yt-dlp` bridge or your own cobalt instance —
+  never somebody else's public API. → [docs/YOUTUBE-FACEBOOK.md](docs/YOUTUBE-FACEBOOK.md)
+
+  ```bash
+  pipx install yt-dlp && npm run bridge     # then paste the link in Link detector
+  ```
 - **Saving.** A finished file is handed to the browser's save dialog; in the
   Electron build it is written to `~/Downloads` with a collision-safe name
   (`report (1).txt`), and the row's Save button can save it again.
@@ -122,7 +129,7 @@ The short version:
 
 | Workflow | Runs on | Produces |
 | --- | --- | --- |
-| `checks.yml` | every push / PR | engine unit tests, headless desktop boot test, single-file build, icon generation, 72-check browser QA |
+| `checks.yml` | every push / PR | engine unit tests, headless desktop boot test, single-file build, icon generation, 79-check browser QA |
 | `pages.yml` | push to `main` | the playable web demo on GitHub Pages |
 | `release.yml` | tag `v*` or manual | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, `cgc-download-manager.html` on a Release |
 
@@ -253,8 +260,9 @@ Checks:
 npm run smoke            # jsdom boot test: opens every app, drives a download
 npm run test:engine      # 33 scheduler checks, incl. real HTTP with a stubbed fetch
 npm run test:links       # 33 link-detector checks (no network)
+npm run test:bridge      # 27 resolver-bridge checks (fake yt-dlp, no network)
 npm run test:extension   # 27 checks for the browser extension's media scraping (jsdom)
-npm run e2e              # optional: 72 real-browser checks (needs Chrome + puppeteer-core)
+npm run e2e              # optional: 79 real-browser checks (needs Chrome + puppeteer-core)
 ```
 
 `npm run e2e` drives an actual Chromium against the built app: it boots the desktop, drags,
@@ -288,7 +296,9 @@ src/
   store.jsx             OS context: windows, focus, prefs, notifications
   lib/
     downloadEngine.js   the scheduler (up to 100 parts, queue, speed limit, persistence)
-    handoff.js          decodes the browser extension's #dm= payload
+    handoff.js          decodes the browser extension's #dm= / #resolve= payloads
+    linkDetector.js     page → files, through reader/resolver services
+    mediaResolvers.js   YouTube/Facebook via the local bridge or your cobalt
     useDownloads.js     React binding, reference-counted engine clock
     vfs.js              localStorage-backed virtual file system
     apps.js, utils.js   app metadata + formatting helpers
@@ -297,7 +307,8 @@ src/
   styles/base.css       design tokens (light/dark) + Fluent-ish component styles
 extension/              browser extension: media.js (scrape), content.js (overlay),
                         popup.html, background.js (hand-off)
-scripts/                build, dev server, static server, smoke/engine/extension tests,
+scripts/                build, dev server, static server, smoke/engine/extension/
+                        link/bridge tests, bridge.mjs (yt-dlp loopback),
                         pack-extension.mjs (zip for chrome://extensions)
 ```
 

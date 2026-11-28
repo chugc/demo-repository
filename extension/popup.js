@@ -171,7 +171,33 @@ $('go').addEventListener('click', async () => {
   });
 });
 
+/**
+ * YouTube, Facebook and friends do not expose a plain media URL to a content
+ * script (signed URLs, CORS). Instead of showing an empty list, offer the one
+ * thing that works: open the app's link detector on this page, where a resolver
+ * you control (local yt-dlp bridge or your own cobalt) takes over.
+ */
+const PLATFORM = /(^|\.)(youtube\.com|youtu\.be|facebook\.com|fb\.watch|instagram\.com|tiktok\.com)$/i;
+function maybeOfferResolve() {
+  chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
+    let host = '';
+    try {
+      host = new URL(tab?.url || '').hostname;
+    } catch {
+      host = '';
+    }
+    if (!PLATFORM.test(host)) return;
+    const hint = $('platform-hint');
+    hint.style.display = 'block';
+    $('resolve').addEventListener('click', () => {
+      chrome.runtime.sendMessage({ type: 'cgc:resolve-page', url: tab.url });
+      window.close();
+    });
+  });
+}
+
 (async function init() {
+  maybeOfferResolve();
   chrome.storage?.local?.get(['cgcParts'], (v) => {
     if (v?.cgcParts) $('parts').value = String(v.cgcParts);
   });

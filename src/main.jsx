@@ -5,7 +5,7 @@ import { OSProvider, useOS } from './store.jsx';
 import Desktop from './components/Desktop.jsx';
 import Taskbar from './components/Taskbar.jsx';
 import Toasts from './components/Toasts.jsx';
-import { decodeHandoff, applyHandoff } from './lib/handoff.js';
+import { decodeHandoff, applyHandoff, decodeResolve } from './lib/handoff.js';
 import WindowFrame from './components/Window.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import TopPanel from './components/shell/TopPanel.jsx';
@@ -108,6 +108,20 @@ function Shell() {
         body: `${result.added} item(s) from the browser extension · ${result.parts} parts each`,
       });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // "Resolve this page" from the browser extension (#resolve=<url>): open the
+  // Download Manager with the link detector already pointed at it.
+  useEffect(() => {
+    const pageUrl = decodeResolve(window.location.hash);
+    if (!pageUrl) return;
+    try {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    } catch {
+      /* ignore */
+    }
+    openApp('dm', { detectFor: pageUrl });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

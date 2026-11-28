@@ -32,6 +32,8 @@ import {
 import { useOS } from '../store.jsx';
 import { useDownloads } from '../lib/useDownloads.js';
 import { MAX_CONNECTIONS, MIN_CONNECTIONS } from '../lib/downloadEngine.js';
+import { detectLinks } from '../lib/linkDetector.js';
+import { resolveMedia, bridgeHealth, isPlatformUrl, RESOLVERS } from '../lib/mediaResolvers.js';
 import { vfs, fileBlobUrl, downloadBlob } from '../lib/vfs.js';
 import { FileTypeBadge, SpeedGraph, Segmented, Switch, Check, Pill } from '../components/ui.jsx';
 import {
@@ -87,6 +89,14 @@ export default function DownloadManager({ win }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [dialog]);
+
+  // Opened from the extension on a YouTube/Facebook page: start the detector at
+  // that URL instead of making the user paste it again.
+  useEffect(() => {
+    if (!win.props?.detectFor) return;
+    setDialog({ mode: 'detect', seed: win.props.detectFor });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [win.props?.detectFor]);
 
   // Files handed over by the browser extension: show them with the quality and
   // part count the extension used, so the user sees what was captured.
@@ -513,6 +523,7 @@ export default function DownloadManager({ win }) {
 
       {dialog?.mode === 'detect' && (
         <LinkDetectorDialog
+          seed={dialog.seed}
           onClose={() => setDialog(null)}
           onQueue={(picks, parts) => {
             picks.forEach((item) => dl.addTask({ url: item.url, name: item.name, connections: parts, startImmediately: true }));
@@ -978,12 +989,41 @@ function NewDownloadDialog({ initialUrl = '', initialName = '', settings, onClos
  * lib/linkDetector.js) and every download link in its HTML is listed with where
  * it came from. Nothing is queued until the user ticks it.
  */
-function LinkDetectorDialog({ onClose, onQueue }) {
-  const [input, setInput] = useState('');
+function LinkDetectorDialog({ onClose, onQueue, seed = '' }) {
+  const [input, setInput] = useState(seed);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [picked, setPicked] = useState({});
   const [parts, setParts] = useState(8);
+  const [showSetup, setShowSetup] = useState(false);
+  const [bridge, setBridge] = useState(null);
+  const [cfg, setCfg] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('cgc.resolvers.v1') || '{}');
+    } catch {
+      return {};
+    }
+  });
+  const [quality, setQuality] = useState('1080');
+
+  useEffect(() => {
+    bridgeHealth().then(setBridge);
+  }, []);
+
+  useEffect(() => {
+    if (seed && !result && !busy) run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seed]);
+
+  const saveCfg = (patch) => {
+    const next = { ...cfg, ...patch };
+    setCfg(next);
+    try {
+      localStorage.setItem('cgc.resolvers.v1', JSON.stringify(next));
+    } catch {
+      /* private mode */
+    }
+  };
 
   const run = async () => {
     const url = input.trim();
@@ -991,6 +1031,31 @@ function LinkDetectorDialog({ onClose, onQueue }) {
     setBusy(true);
     setResult(null);
     try {
+      // YouTube / Facebook: a page scrape cannot work (signed URLs, CORS), so
+      // ask a resolver the user controls instead of returning junk.
+      if (isPlatformUrl(url)) {
+        const res = await resolveMedia(url, { config: { ...cfg, quality } });
+        setResult(
+          res.ok
+            ? {
+                ok: true,
+                direct: false,
+                via: res.via,
+                platform: true,
+                title: res.title,
+                preview: res.thumbnail ? { thumbnail: res.thumbnail } : res.preview,
+                links: res.formats.map((f) => ({ url: f.url, source: `${f.kind} · ${f.quality}`, name: res.title || '' })),
+                message: res.title ? res.title : '',
+              }
+            : { ok: false, error: res.error, links: [], needsSetup: res.needsSetup, preview: res.preview },
+        );
+        const next = {};
+        (res.formats || []).forEach((f) => {
+          next[f.url] = true;
+        });
+        setPicked(next);
+        return;
+      }
       const res = await detectLinks(url);
       setResult(res);
       // Everything detected is ticked by default — that is what "detect" means.
@@ -1044,9 +1109,84 @@ function LinkDetectorDialog({ onClose, onQueue }) {
             </div>
           </div>
 
+          <div className="dm-resolver-strip">
+            <span className={`dm-dot ${bridge?.ok ? 'on' : 'off'}`} />
+            <span className="muted" style={{ fontSize: 11 }}>
+              {bridge
+                ? bridge.ok
+                  ? `Local bridge ready — ${bridge.backend} ${bridge.version}`
+                  : 'Local bridge not running (npm run bridge)'
+                : 'checking the local bridge…'}
+            </span>
+            <button className="btn ghost sm" style={{ marginLeft: 'auto' }} onClick={() => setShowSetup((v) => !v)}>
+              {showSetup ? 'Hide setup' : 'Resolver setup'}
+            </button>
+          </div>
+
+          {showSetup && (
+            <div className="dm-setup">
+              <div className="muted" style={{ fontSize: 11 }}>
+                YouTube and Facebook hide their files behind signed URLs, so a resolver has to do it.
+                Both options below are <b>yours</b> — no third-party downloader site is used.
+              </div>
+              <div className="field">
+                <label>Local bridge URL (yt-dlp on this machine)</label>
+                <input
+                  className="input"
+                  placeholder="http://127.0.0.1:8790"
+                  defaultValue={cfg.bridgeUrl || ''}
+                  onBlur={(e) => saveCfg({ bridgeUrl: e.target.value.trim() })}
+                />
+                <span className="muted" style={{ fontSize: 10.5 }}>
+                  Terminal: <code>pipx install yt-dlp</code> then <code>npm run bridge</code> — nothing leaves the machine.
+                </span>
+              </div>
+              <div className="field">
+                <label>Your cobalt instance URL (optional)</label>
+                <input
+                  className="input"
+                  placeholder="https://cobalt.myserver.dev"
+                  defaultValue={cfg.cobaltUrl || ''}
+                  onBlur={(e) => saveCfg({ cobaltUrl: e.target.value.trim() })}
+                />
+                <span className="muted" style={{ fontSize: 10.5 }}>
+                  Where do I get one? <code>docker run -p 9000:9000 ghcr.io/imputnet/cobalt:latest</code>.
+                  {' '}cobalt&apos;s public API is bot-protected and not for third-party apps — that is why this is self-hosted.
+                </span>
+              </div>
+              <div className="row" style={{ gap: 6 }}>
+                <input
+                  className="input"
+                  placeholder="cobalt API key (optional)"
+                  defaultValue={cfg.cobaltKey || ''}
+                  onBlur={(e) => saveCfg({ cobaltKey: e.target.value.trim() })}
+                />
+                <select className="input" style={{ maxWidth: 108 }} value={quality} onChange={(e) => setQuality(e.target.value)}>
+                  {['2160', '1440', '1080', '720', '480', '360'].map((q) => (
+                    <option key={q} value={q}>
+                      {q}p
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+
           {result && !result.ok && (
-            <div className="dm-note error">
-              <AlertTriangle size={13} /> {result.error}
+            <div className="dm-note error" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 3 }}>
+              <span className="row" style={{ gap: 6 }}>
+                <AlertTriangle size={13} /> {result.error}
+              </span>
+              {result.preview?.title && (
+                <span className="muted" style={{ fontSize: 10.5 }}>
+                  Found on the page: “{result.preview.title}”
+                </span>
+              )}
+              {result.needsSetup && !showSetup && (
+                <button className="btn ghost sm" onClick={() => setShowSetup(true)}>
+                  Set up a resolver
+                </button>
+              )}
             </div>
           )}
           {result?.ok && (
