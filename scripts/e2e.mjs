@@ -552,6 +552,66 @@ try {
   });
   await sleep(300);
 
+  // ------------------------------------------------ link detector + resolvers
+  // A plain page with files must be listed; a YouTube link must honestly say it
+  // needs a resolver instead of pretending or showing junk links.
+  await page.evaluate(() => {
+    const nav = [...document.querySelectorAll('.dm-nav-item')].find((x) => x.textContent.includes('Link detector'));
+    nav?.click();
+  });
+  await sleep(400);
+  check('the link detector opens', (await page.$('.dm-dialog .dm-resolver-strip')) !== null);
+  check('it shows whether the local bridge is up', await page.evaluate(() => {
+    const t = document.querySelector('.dm-resolver-strip')?.textContent || '';
+    return /bridge (ready|not running)|checking/.test(t);
+  }));
+  // a direct file needs no service at all
+  await page.click('.dm-dialog input.input', { clickCount: 3 });
+  await page.type('.dm-dialog input.input', `${URL}__test/sample.bin`);
+  await page.evaluate(() => [...document.querySelectorAll('.dm-dialog button')].find((b) => b.textContent.includes('Detect'))?.click());
+  await sleep(700);
+  check('a direct file is detected without a service', await page.evaluate(() => {
+    const t = document.querySelector('.dm-dialog')?.textContent || '';
+    return t.includes('already a direct file') && t.includes('sample.bin');
+  }));
+  // YouTube: no resolver running here, so the app must explain and offer setup
+  await page.evaluate(() => {
+    const input = document.querySelector('.dm-dialog input.input');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.evaluate(() => [...document.querySelectorAll('.dm-dialog button')].find((b) => b.textContent.includes('Detect'))?.click());
+  await sleep(1600);
+  check('a YouTube link asks for a resolver instead of failing silently', await page.evaluate(() => {
+    const t = document.querySelector('.dm-dialog')?.textContent || '';
+    return /needs a resolver/i.test(t) && /bridge/i.test(t);
+  }));
+  check('the resolver setup is one click away', await page.evaluate(() => {
+    const b = [...document.querySelectorAll('.dm-dialog button')].find((x) => x.textContent.includes('Set up a resolver'));
+    if (!b) return false;
+    b.click();
+    return true;
+  }));
+  await sleep(300);
+  check('setup names both self-hosted options', await page.evaluate(() => {
+    const t = document.querySelector('.dm-setup')?.textContent || '';
+    return /npm run bridge/.test(t) && /cobalt/i.test(t) && /yt-dlp/i.test(t);
+  }));
+  await shot('15-link-detector');
+  await page.evaluate(() => [...document.querySelectorAll('.dm-dialog button')].find((x) => x.textContent.trim() === 'Cancel')?.click());
+  await sleep(300);
+
+  // #resolve= from the extension opens the detector on that page
+  await page.goto(`${URL}?from=ext2#resolve=${encodeURIComponent('https://www.youtube.com/watch?v=dQw4w9WgXcQ')}`, { waitUntil: 'networkidle0' });
+  await sleep(2000);
+  check('the extension can hand the page to the detector', await page.evaluate(() => {
+    const t = document.querySelector('.dm-dialog')?.textContent || '';
+    return /needs a resolver/i.test(t) && window.location.hash === '';
+  }));
+  await page.evaluate(() => [...document.querySelectorAll('.dm-dialog button')].find((x) => x.textContent.trim() === 'Cancel')?.click());
+  await sleep(200);
+
   // ------------------------------------------------ lock screen round trip
   stage('lock screen');
   await pressSuper('l');

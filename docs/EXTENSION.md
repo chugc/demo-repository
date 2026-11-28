@@ -67,6 +67,9 @@ loads 360p, 720p and 1080p separately shows a single card with three buttons.
 - ⚠️ A page that only reveals its media inside a cross-origin iframe will list
   that iframe ("embeds") rather than the media inside it — Chrome does not let a
   content script read another origin's DOM.
+- ⚠️ YouTube / Facebook: the extension cannot read those files, so it offers
+  **Download with CGC** instead, which opens the app's link detector where a
+  resolver you own handles it — see [YOUTUBE-FACEBOOK.md](YOUTUBE-FACEBOOK.md).
 
 It deliberately does **not** inject ads, track anything, or upload anything: no
 analytics, no remote code, and the only network calls are to the app itself.

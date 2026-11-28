@@ -2947,3 +2947,40 @@ select.input {
 }
 .spin { animation: cgc-spin 1s linear infinite; }
 @keyframes cgc-spin { to { transform: rotate(360deg); } }
+
+/* ---------------------------------------------------------------------------
+   Resolver strip (YouTube / Facebook) inside the link detector
+   ------------------------------------------------------------------------ */
+.dm-resolver-strip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.dm-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+.dm-dot.on { background: #34d399; box-shadow: 0 0 7px #34d399; }
+.dm-dot.off { background: #6b7280; }
+.dm-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px;
+  border: 1px dashed var(--line);
+  border-radius: 9px;
+  background: rgba(79, 172, 254, 0.05);
+}
+.dm-setup code {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 1px 4px;
+  border-radius: 4px;
+}

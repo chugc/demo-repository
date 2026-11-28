@@ -111,6 +111,19 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     handOff(payload).then(reply).catch((err) => reply({ ok: false, error: err.message }));
     return true; // async reply
   }
+  if (msg?.type === 'cgc:resolve-page') {
+    // Hand the page to the app's link detector (#resolve=<page url>).
+    const target = String(msg.url || '');
+    if (!/^https?:\/\//i.test(target)) {
+      reply({ ok: false, error: 'not a page url' });
+      return true;
+    }
+    const url = `${APP_URL.replace(/\/$/, '')}/#resolve=${encodeURIComponent(target)}`;
+    chrome.tabs.create({ url });
+    note(`Asked the app to resolve ${new URL(target).hostname}`);
+    reply({ ok: true, url });
+    return true;
+  }
   if (msg?.type === 'cgc:open-app') {
     chrome.tabs.create({ url: APP_URL });
     reply({ ok: true });

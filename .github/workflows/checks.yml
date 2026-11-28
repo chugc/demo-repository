@@ -27,6 +27,8 @@ jobs:
         run: npm run test:engine
       - name: Browser-extension scraping tests
         run: npm run test:extension
+      - name: Resolver bridge tests (YouTube/Facebook path, fake yt-dlp)
+        run: npm run test:bridge
       - name: Pack the extension
         run: npm run pack:extension
       - name: Build the web bundle
@@ -54,7 +56,7 @@ jobs:
       - run: npm ci
       - name: Install the browser driver (not a project dependency)
         run: npm i --no-save puppeteer-core@23
-      - name: Run the 72-check UI suite
+      - name: Run the 79-check UI suite
         env:
           # a missing browser must fail this job, never silently skip it
           E2E_REQUIRED: '1'

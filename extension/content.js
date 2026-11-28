@@ -121,7 +121,24 @@
     const list = el('div', { className: 'cgc-list' });
     const items = state.assets.filter((a) => a.kind === tab);
     if (!items.length) {
-      list.append(el('div', { className: 'cgc-empty', textContent: `No ${tab} found on this page yet. Play the video for a second, then reopen.` }));
+      const platform = /(^|\.)(youtube\.com|youtu\.be|facebook\.com|fb\.watch|instagram\.com|tiktok\.com)$/i.test(location.hostname);
+      const empty = el('div', { className: 'cgc-empty' });
+      empty.append(
+        document.createTextNode(
+          platform
+            ? 'This site hides its files behind signed URLs — a page script cannot read them. '
+            : `No ${tab} found on this page yet. Play the video for a second, then reopen. `,
+        ),
+      );
+      if (platform) {
+        const b = el('button', { className: 'cgc-go', textContent: 'Download with CGC', style: 'margin-top:8px' });
+        b.addEventListener('click', () => {
+          chrome.runtime.sendMessage({ type: 'cgc:resolve-page', url: location.href });
+          toast('Opening the app\'s link detector…');
+        });
+        empty.append(b);
+      }
+      list.append(empty);
       return list;
     }
     for (const asset of items) {

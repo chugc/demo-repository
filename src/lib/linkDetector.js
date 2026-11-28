@@ -56,7 +56,7 @@ export const HTML_PROXIES = [
   },
 ];
 
-const DOWNLOADABLE = /\.(mp4|m4v|webm|mkv|mov|mp3|m4a|aac|ogg|opus|flac|wav|zip|rar|7z|tar|gz|bz2|xz|iso|pdf|epub|apk|exe|msi|dmg|deb|rpm|AppImage|jpg|jpeg|png|webp|avif|gif|svg|srt|vtt|csv|json|docx?|xlsx?|pptx?|ttf|otf|woff2?)(\?|#|$)/i;
+const DOWNLOADABLE = /\.(mp4|m4v|webm|mkv|mov|ts|mp3|m4a|aac|ogg|opus|flac|wav|m3u8|mpd|zip|rar|7z|tar|gz|bz2|xz|iso|pdf|epub|apk|exe|msi|dmg|deb|rpm|appimage|bin|dat|img|torrent|jpg|jpeg|png|webp|avif|gif|svg|srt|vtt|csv|json|docx?|xlsx?|pptx?|ttf|otf|woff2?)(\?|#|$)/i;
 
 /** The attribute soup a page can hide a media/file URL in. */
 const ATTRS = ['href', 'src', 'data-src', 'data-href', 'data-url', 'data-file', 'data-download', 'data-video', 'data-audio', 'data-original', 'content'];

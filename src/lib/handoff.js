@@ -25,6 +25,17 @@ function decodeBase64Url(text) {
   return new TextDecoder().decode(bytes);
 }
 
+/** `#resolve=<url>` from the extension: open the link detector for that page. */
+export function decodeResolve(hash) {
+  if (typeof hash !== 'string' || !hash.startsWith('#resolve=')) return null;
+  try {
+    const url = decodeURIComponent(hash.slice('#resolve='.length));
+    return /^https?:\/\//i.test(url) ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Returns `{ parts, items }` or null. Never throws: a bad link is just ignored. */
 export function decodeHandoff(hash) {
   if (typeof hash !== 'string' || !hash.startsWith(HASH_PREFIX)) return null;
