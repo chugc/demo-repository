@@ -21,7 +21,7 @@ import { useDownloads } from '../lib/useDownloads.js';
 import { Switch, Segmented, SpeedGraph } from '../components/ui.jsx';
 import { clsx, formatBytes, formatSpeed } from '../lib/utils.js';
 import { vfs } from '../lib/vfs.js';
-import { APP_VERSION } from '../lib/version.js';
+import { APP_VERSION, DEMO_URL, RELEASE_URL, REPO_URL } from '../lib/version.js';
 
 const SECTIONS = [
   { id: 'desktop', label: 'Desktop', icon: Monitor },
@@ -393,10 +393,50 @@ export default function Settings() {
                 height={70}
               />
             </div>
+
+            <AboutSession />
           </>
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * Settings → About → this session. Its own component because the session
+ * details need a hook (to ask the Electron preload), and the About tab can then
+ * stay a plain fragment.
+ */
+function AboutSession() {
+  const [native, setNative] = React.useState(null);
+  React.useEffect(() => {
+    if (window.cgc?.isNative) window.cgc.version().then(setNative).catch(() => {});
+  }, []);
+
+  return (
+    <>
+      <h2 style={{ ...h2, marginTop: 22 }}>About this session</h2>
+      <div className="qp-card" style={{ maxWidth: 460 }}>
+        <small>{native ? 'Native build' : 'Browser build'}</small>
+        <strong>{native ? `Electron ${native.electron} · ${native.platform}` : 'Web app in a browser tab'}</strong>
+        <div className="muted" style={{ fontSize: 11, marginTop: 6, lineHeight: 1.6 }}>
+          {native
+            ? 'Installed as a desktop application — packaged with electron-builder for .deb, .rpm, .AppImage and .tar.gz.'
+            : 'For a standalone window install the Linux packages (deb / rpm / AppImage) from the releases page.'}
+        </div>
+        <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 11.5 }}>
+          <a className="link" href={`${RELEASE_URL}/tag/v${APP_VERSION}`} target="_blank" rel="noreferrer">
+            Download packages &amp; the single-file build (v{APP_VERSION})
+          </a>
+          <a className="link" href={DEMO_URL} target="_blank" rel="noreferrer">
+            Play the web demo
+          </a>
+          <a className="link" href={REPO_URL} target="_blank" rel="noreferrer">
+            Source, issues and the browser extension
+          </a>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -544,18 +584,6 @@ function DesktopSection() {
         )}
       </div>
 
-      <h2 style={{ ...h2, marginTop: 22 }}>About this session</h2>
-      <div className="qp-card" style={{ maxWidth: 460 }}>
-        <small>{native ? 'Native build' : 'Browser build'}</small>
-        <strong>
-          {native ? `Electron ${native.electron} · ${native.platform}` : 'Web app in a browser tab'}
-        </strong>
-        <div className="muted" style={{ fontSize: 11, marginTop: 6, lineHeight: 1.6 }}>
-          {native
-            ? 'Installed as a desktop application — packaged with electron-builder for .deb, .rpm, .AppImage and .tar.gz.'
-            : 'For a standalone window install the Linux packages (deb / rpm / AppImage) from the releases page.'}
-        </div>
-      </div>
     </>
   );
 }

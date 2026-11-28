@@ -1014,6 +1014,21 @@ try {
     opened.push(`${name}:${body}`);
     check(`${name} window renders content`, body > 0, body === -1 ? 'no window' : `${body} chars`);
   }
+  // Settings → About has to hand out the release and the demo even inside the
+  // installed app, where there is no address bar to copy from.
+  await page.evaluate(() => document.querySelector('.dock-item[title="Settings"]')?.click());
+  await sleep(500);
+  await page.evaluate(() => {
+    const w = [...document.querySelectorAll('.window')].find((x) => (x.querySelector('.title')?.textContent || '') === 'Settings');
+    [...(w?.querySelectorAll('button') || [])].find((b) => b.textContent.trim() === 'About')?.click();
+  });
+  await sleep(300);
+  check('Settings links to the matching release and the demo', await page.evaluate(() => {
+    const as = [...document.querySelectorAll('.window a.link')].map((a) => a.getAttribute('href') || '');
+    return as.some((h) => /\/releases\/tag\/v\d+\.\d+\.\d+$/.test(h))
+      && as.some((h) => h === 'https://chugc.github.io/demo-repository/')
+      && as.some((h) => h.endsWith('/demo-repository'));
+  }));
   check('no app rendered an error boundary', await page.evaluate(() => !document.body.innerText.includes('Something went wrong')));
   await page.screenshot({ path: path.join(ROOT, SHOTS || 'docs/e2e', '13-apps.png') }).catch(() => {});
 
