@@ -166,5 +166,11 @@ if (errors.length) {
   console.log('\nRuntime errors:');
   errors.slice(0, 8).forEach((e) => console.log(' •', e.split('\n')[0]));
 }
+// The run log zip is not always downloadable, so leave the reason as an
+// annotation when there is one — a red job must never be a mystery.
+if (process.env.GITHUB_ACTIONS) {
+  for (const f of failures) console.log(`::error title=smoke::${f.name}${f.detail ? ` — ${f.detail}` : ''}`);
+  for (const e of errors.slice(0, 3)) console.log(`::error title=runtime::${e.split('\n')[0].slice(0, 240)}`);
+}
 window.close();
 process.exit(failures.length ? 1 : 0);
