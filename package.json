@@ -21,6 +21,10 @@
     "dist:rpm": "npm run build && node scripts/make-icons.mjs && electron-builder --linux rpm",
     "dist:appimage": "npm run build && node scripts/make-icons.mjs && electron-builder --linux AppImage",
     "dist:dir": "npm run build && node scripts/make-icons.mjs && electron-builder --linux dir",
+    "build:win": "node scripts/make-icons.mjs && node scripts/build-windows.mjs",
+    "dist:win": "node scripts/make-icons.mjs && node scripts/build-windows.mjs --installer",
+    "electron:win": "node scripts/build-windows.mjs && electron electron/main-windows.cjs",
+    "test:win": "node scripts/windows-test.mjs",
     "checksums": "node scripts/checksums.mjs release",
     "test": "npm run test:engine && npm run test:extension && npm run test:links && npm run test:bridge && npm run smoke",
     "e2e": "node scripts/build.mjs && node scripts/e2e.mjs",
@@ -143,6 +147,32 @@
     "appImage": {
       "license": "LICENSE",
       "synopsis": "GNOME-style desktop environment with an IDM-inspired download manager"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/win/icon.ico",
+      "publisherName": "Chunarughat Govt. College",
+      "legalTrademarks": "CGC Download Manager",
+      "executableName": "CGC Download Manager",
+      "artifactName": "CGC-Download-Manager-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "CGC Download Manager",
+      "installerIcon": "build/win/icon.ico",
+      "uninstallerIcon": "build/win/icon.ico",
+      "deleteAppDataOnUninstall": false
     }
   },
   "repository": {
