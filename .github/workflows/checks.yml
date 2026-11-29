@@ -8,12 +8,16 @@
 #     tree that was merged, so repeating it doubles the bill for no new signal.
 #   • Pushing five times in a row costs one run, not five: the concurrency
 #     group cancels the superseded run.
+#   • Markdown-only changes skip this workflow entirely — `docs.yml` covers them.
 name: Checks
 
 on:
   pull_request:
+    # Documentation-only changes cannot break the app; `docs.yml` covers them.
+    paths-ignore: ['**.md', 'docs/**']
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
 
 permissions:
