@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const EXTS = ['.deb', '.rpm', '.AppImage', '.tar.gz', '.html', '.zip']; // .zip = the browser extension
+const EXTS = ['.deb', '.rpm', '.pacman', '.AppImage', '.tar.gz', '.flatpak', '.html', '.html.gz', '.zip']; // .zip = the browser extension
 const dirs = process.argv.slice(2).filter(Boolean);
 
 if (!dirs.length) {

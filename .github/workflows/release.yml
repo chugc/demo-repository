@@ -5,6 +5,8 @@
 #   • cgc-download-manager_<version>_amd64.deb Ubuntu · Debian · Kali · Mint · Pop!_OS
 #   • cgc-download-manager-<version>.x86_64.rpm Fedora · RHEL · openSUSE
 #   • cgc-download-manager-<version>.tar.gz    Arch · Manjaro (also what the PKGBUILD expects)
+#   • cgc-download-manager-<version>.pacman    Arch · Manjaro · EndeavourOS (real `pacman -U` package, no makepkg)
+#   • cgc-download-manager.html.gz             the single file, compressed for a ~10× smaller download
 #
 # <version> is package.json's "version", not the tag — bump it before tagging.
 #
@@ -62,11 +64,19 @@ jobs:
           grep -q "data:image/jpeg;base64" cgc-download-manager.html   # wallpaper inlined
           ! grep -q 'dist/app.js' cgc-download-manager.html            # no external bundle refs
           ls -lh cgc-download-manager.html
+      - name: Compress the single file (the page is mostly text, so it shrinks ~10×)
+        run: |
+          gzip -9 -k -f cgc-download-manager.html
+          ls -lh cgc-download-manager.html cgc-download-manager.html.gz
+          # it must still be a valid gzip stream that unpacks to the same bytes
+          gzip -t cgc-download-manager.html.gz
+          gunzip -c cgc-download-manager.html.gz | cmp - cgc-download-manager.html
       - uses: actions/upload-artifact@v4
         with:
           name: cgc-download-manager-html
           path: |
             cgc-download-manager.html
+            cgc-download-manager.html.gz
             extension/cgc-download-manager-*.zip
           retention-days: 1
 
@@ -157,9 +167,10 @@ jobs:
           rc=0
           pack deb      '*.deb'      release/deb      /tmp/builder.log          || rc=1
           pack rpm      '*.rpm'      release/rpm      /tmp/builder-rpm.log      || echo "::warning title=rpm::no rpm this run (see the annotations)"
+          pack pacman   '*.pacman'   release/pacman   /tmp/builder-pacman.log   || echo "::warning title=pacman::no pacman package this run (fpm unavailable?)"
           pack AppImage '*.AppImage' release/appimage /tmp/builder-appimage.log || rc=1
           pack tar.gz   '*.tar.gz'   release/targz    /tmp/builder-targz.log    || rc=1
-          echo "=== what came out:"; find release -maxdepth 2 \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' \) -printf '%p %s\n'
+          echo "=== what came out:"; find release -maxdepth 2 \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' -o -name '*.pacman' \) -printf '%p %s\n'
           exit "$rc"
 
       - name: Explain any failed target
@@ -202,11 +213,11 @@ jobs:
       - name: Write SHA256SUMS
         run: |
           mkdir -p release/sums
-          node scripts/checksums.mjs release/deb release/rpm release/appimage release/targz
+          node scripts/checksums.mjs release/deb release/rpm release/appimage release/targz release/pacman
           # one combined file for the release page, with every package in it
           # (explicit list: a glob would also match release/sums itself)
           : > release/sums/SHA256SUMS
-          for d in deb rpm appimage targz; do
+          for d in deb rpm appimage targz pacman; do
             [ -f "release/$d/SHA256SUMS" ] && cat "release/$d/SHA256SUMS" >> release/sums/SHA256SUMS
           done
           echo "=== SHA256SUMS:"; cat release/sums/SHA256SUMS
@@ -223,13 +234,53 @@ jobs:
             release/rpm/*.rpm
             release/appimage/*.AppImage
             release/targz/*.tar.gz
+            release/pacman/*.pacman
             release/sums/SHA256SUMS
           if-no-files-found: error
           retention-days: 1
 
+
+  flatpak:
+    # A .flatpak is the only package that installs on every distribution without
+    # root and without a distro package manager. It is deliberately the last job
+    # and never blocks the release: building it needs flatpak-builder plus a
+    # ~1.5 GB runtime download from Flathub, which may be unavailable or slow.
+    # scripts/pack-flatpak.mjs exits 0 with a clear warning when it cannot build,
+    # so a missing Flatpak costs a warning, never a red release.
+    name: Flatpak bundle (best effort)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/make-icons.mjs
+      - name: Install flatpak + flatpak-builder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
+          flatpak --version
+      - name: Install the 24.08 SDK and Electron base app from Flathub
+        run: |
+          flatpak remote-add --if-not-exists --user flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install -y --user --noninteractive flathub org.freedesktop.Sdk//24.08 org.electronjs.Electron2.BaseApp//24.08
+      - name: Build the bundle
+        run: node scripts/pack-flatpak.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cgc-download-manager-flatpak
+          path: release/flatpak/*.flatpak
+          if-no-files-found: warn
+          retention-days: 1
+
   publish:
     name: Attach everything to the release
-    needs: [web, linux]
+    needs: [web, linux, flatpak]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -242,17 +293,23 @@ jobs:
       - name: Flatten artefacts
         run: |
           mkdir -p files
-          find artifacts -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' -o -name 'cgc-download-manager.html' -o -name 'cgc-download-manager-*.zip' -o -name 'SHA256SUMS' \) -exec cp {} files/ \;
+          find artifacts -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' -o -name '*.pacman' -o -name '*.flatpak' -o -name 'cgc-download-manager.html' -o -name 'cgc-download-manager.html.gz' -o -name 'cgc-download-manager-*.zip' -o -name 'SHA256SUMS' \) -exec cp {} files/ \;
           echo "=== attaching:"; ls -lh files/
           # An empty upload would still "succeed" and publish a release with no
           # packages, so fail loudly instead — naming what is missing, because
           # a bare `exit 2` says nothing.
           missing=0
           for f in cgc-download-manager.html; do [ -s "files/$f" ] || { echo "::error title=missing::$f"; missing=1; }; done
-          for pat in '*.deb' '*.rpm' '*.AppImage' '*.tar.gz' 'SHA256SUMS' 'cgc-download-manager-*.zip'; do
+          for pat in '*.deb' '*.rpm' '*.AppImage' '*.tar.gz' 'SHA256SUMS' 'cgc-download-manager-*.zip' 'cgc-download-manager.html.gz'; do
             set -- files/$pat
             [ -s "$1" ] || { echo "::error title=missing::$pat (linux $pat was not built)"; missing=1; }
           done
+          # pacman is best-effort the same way rpm is: fpm has to be able to
+          # build it, and the release notes say so when it is absent.
+          set -- files/*.pacman
+          [ -s "$1" ] || echo "::warning title=missing::no .pacman package this run"
+          set -- files/*.flatpak
+          [ -s "$1" ] || echo "::warning title=missing::no .flatpak bundle this run (the flatpak job is best-effort)"
           [ "$missing" = 0 ]
       - uses: softprops/action-gh-release@v2
         with:
@@ -268,8 +325,11 @@ jobs:
             | Ubuntu · Debian · Kali · Mint · Pop!_OS | `cgc-download-manager_*_amd64.deb` | `sudo apt install ./cgc-download-manager_*_amd64.deb` |
             | Fedora · RHEL · openSUSE | `cgc-download-manager-*.x86_64.rpm` | `sudo dnf install ./cgc-download-manager-*.x86_64.rpm` |
             | Any Linux (no root) | `CGC.Download.Manager-*.AppImage` | `chmod +x CGC.Download.Manager-*.AppImage && ./CGC.Download.Manager-*.AppImage` |
-            | Arch · Manjaro · EndeavourOS | build `distro/arch/PKGBUILD` | `cd distro/arch && makepkg -si` |
+            | Arch · Manjaro · EndeavourOS | `cgc-download-manager-*.pacman` | `sudo pacman -U cgc-download-manager-*.pacman` |
+            | Arch · Manjaro (build from source) | `distro/arch/PKGBUILD` | `cd distro/arch && makepkg -si` |
+            | **Every distribution** | `edu.bd.chunarughat.cgc-*.flatpak` | `flatpak install ./edu.bd.chunarughat.cgc-*.flatpak` (needs Flatpak installed) |
             | Windows · macOS · any browser | `cgc-download-manager.html` | double-click it — no install needed |
+            | …on a slow connection | `cgc-download-manager.html.gz` | `gunzip -k cgc-download-manager.html.gz` → then open the `.html` |
             | Chrome · Edge · Brave | `cgc-download-manager-*.zip` | `chrome://extensions` → Developer mode → Load unpacked (unzip first) |
 
             ### Verify your download
@@ -280,9 +340,10 @@ jobs:
             sha256sum -c SHA256SUMS --ignore-missing
             ```
 
-            The AppImage is the quickest way to try it. The `cgc-download-manager.html` file is the same app
-            bundled into one offline page — and the playable web demo lives at
-            https://chugc.github.io/demo-repository/
+            Every distributable format this project can build is above — pick the one your machine understands.
+            The AppImage is the quickest way to try it on Linux; the single `.html` file is the whole
+            desktop bundled into one offline page (the `.gz` is the same bytes, ~10× smaller).
+            The playable web demo lives at https://chugc.github.io/demo-repository/
           files: |
             files/*
       # …and delete the 380 MB hand-over copies immediately. The Release page
