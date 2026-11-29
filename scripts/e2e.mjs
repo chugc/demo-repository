@@ -276,6 +276,16 @@ try {
   await page.evaluate(() => document.querySelector('.shell-hints .icon-btn')?.click());
   await sleep(350);
   check('cheat-sheet can be dismissed', (await page.$('.shell-hints')) === null);
+  check('the dock sits on the bottom edge', await page.evaluate(() => {
+    const d = document.querySelector('.dock').getBoundingClientRect();
+    return (
+      d.width > d.height &&
+      d.top > window.innerHeight - 140 &&
+      d.bottom <= window.innerHeight &&
+      d.left >= 0 &&
+      d.right <= window.innerWidth
+    );
+  }));
   check('desktop icons clear the dock', await page.evaluate(() => {
     const dock = document.querySelector('.dock').getBoundingClientRect();
     return [...document.querySelectorAll('.desktop-icon')].every((i) => {
@@ -352,13 +362,21 @@ try {
   );
   // put it back somewhere sensible before the screenshot: the clamp test left
   // it hanging off the left edge, and windows must not *stay* ungrabbable.
+  // Grab a point that is actually part of the window — the dock lives on the
+  // bottom edge now, so `dock.right + 160` can land outside the desktop.
   const place = await page.evaluate(() => {
-    const bar = document.querySelector('.window-titlebar').getBoundingClientRect();
+    const el = document.querySelector('.window');
+    const bar = el.querySelector('.window-titlebar').getBoundingClientRect();
+    const r = el.getBoundingClientRect();
     const dock = document.querySelector('.dock').getBoundingClientRect();
-    // the clamp left the titlebar under the dock; grab the visible part of it
-    // and drag back towards the middle of the screen
-    const grabY = Math.min(window.innerHeight - 120, Math.round(bar.top) + bar.height / 2);
-    return { x: Math.round(dock.right) + 160, y: Math.max(40, grabY) };
+    // Only the part of the titlebar that is on screen can be grabbed: the
+    // clamp leaves the window hanging off the left edge.
+    const left = Math.max(0, r.left);
+    const right = Math.min(window.innerWidth, bar.right);
+    const x = Math.round(left + (right - left) / 2);
+    // ...and stay clear of the dock, which floats over the bottom edge.
+    const y = Math.min(Math.round(window.innerHeight - dock.height - 12), Math.round(bar.top + bar.height / 2));
+    return { x, y };
   });
   await dragMouse(place, { x: 640, y: 360 }, { steps: 12 });
   await sleep(300);
@@ -385,6 +403,11 @@ try {
     const w = document.querySelector('.window').getBoundingClientRect();
     const panel = document.querySelector('.gpanel').getBoundingClientRect();
     return Math.round(w.top) >= Math.round(panel.height) - 1;
+  }));
+  check('a maximised window clears the bottom dock', await page.evaluate(() => {
+    const w = document.querySelector('.window').getBoundingClientRect();
+    const dock = document.querySelector('.dock').getBoundingClientRect();
+    return Math.round(w.bottom) <= Math.round(dock.top);
   }));
   // back to a normal window so the tiling checks below start from a known state
   await page.evaluate(() => document.querySelectorAll('.window .win-btn')[1]?.click());
@@ -787,6 +810,25 @@ try {
   // Make sure at least two windows exist before switching between them.
   await clickDock('File Explorer');
   await sleep(500);
+  // Super+T = Plasma's "arrange all windows" (present windows on one workspace)
+  await page.evaluate(() => document.querySelector('.dock-item[title="Terminal"]')?.click());
+  await sleep(400);
+  await pressSuper('t');
+  await sleep(350);
+  const arranged = await page.evaluate(() => {
+    const wins = [...document.querySelectorAll('.window')];
+    const dock = document.querySelector('.dock').getBoundingClientRect();
+    const rects = wins.map((w) => w.getBoundingClientRect());
+    return {
+      count: wins.length,
+      // side by side or stacked, but never on top of each other
+      spread: rects.length > 1 && rects.every((a, i) => rects.every((b, j) => i === j || a.right <= b.left + 2 || b.right <= a.left + 2 || a.bottom <= b.top + 2 || b.bottom <= a.top + 2)),
+      clearsDock: rects.every((r) => Math.round(r.bottom) <= Math.round(dock.top)),
+    };
+  });
+  check('Super+T arranges the open windows without overlapping them', arranged.spread, `${arranged.count} window(s)`);
+  check('arranged windows stay above the dock', arranged.clearsDock);
+
   await page.keyboard.down('Alt');
   await page.keyboard.press('Tab');
   await sleep(120);

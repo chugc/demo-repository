@@ -563,6 +563,10 @@ function DesktopSection() {
           <Switch checked={prefs.dockAutoHide} onChange={(v) => os.setPref({ dockAutoHide: v })} label="Auto hide dock" />
           <span style={{ fontSize: 12.5 }}>Auto-hide the dock</span>
         </label>
+        <div className="muted" style={{ fontSize: 11.5, lineHeight: 1.5 }}>
+          The dock sits on the bottom edge like a KDE Plasma panel. Maximised windows and desktop icons
+          stop above it, and <b>Super + T</b> arranges every open window in a grid.
+        </div>
         <label className="row" style={{ gap: 10 }}>
           <Switch checked={prefs.showSeconds} onChange={(v) => os.setPref({ showSeconds: v })} label="Clock seconds" />
           <span style={{ fontSize: 12.5 }}>Show seconds in the top bar clock</span>

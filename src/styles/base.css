@@ -196,6 +196,11 @@ select {
 .desktop-icons {
   position: absolute;
   inset: 8px auto auto 8px;
+  /* 0, so measuring the grid (offsetWidth) gives the content width, not the
+     `left: 0; right: 0` width. The icon grid has to grow into more columns
+     when a bottom dock frees the left gutter. */
+  right: auto;
+  bottom: auto;
   display: grid;
   grid-auto-flow: column;
   grid-template-rows: repeat(auto-fill, 92px);
@@ -1819,6 +1824,10 @@ select.input {
 :root {
   --panel-h: 32px;
   --dock-w: 56px;
+  /* horizontal dock: 44px buttons + 8px padding*2 + 1px border*2, plus the
+     10px gap it floats above the bottom edge. Store.jsx DOCK_H/DOCK_GAP
+     mirror these numbers for window geometry. */
+  --dock-h: 62px;
   --gnome-radius: 12px;
   --panel-bg: rgba(18, 21, 28, 0.62);
   --panel-fg: #f2f5fa;
@@ -2159,6 +2168,18 @@ select.input {
   left: calc(var(--dock-w) + 20px);
 }
 
+/* Bottom dock: the icon column keeps its top-left place, but must not run
+   down behind the dock. */
+.desktop-icons.above-dock {
+  max-height: calc(100% - var(--panel-h, 32px) - var(--dock-h) - 32px);
+  overflow: hidden;
+  align-content: start;
+  /* start under the panel (the desktop fills the screen, the panel floats on
+     top) and keep the full width: the left gutter is no longer a dock. */
+  top: calc(var(--panel-h, 32px) + 8px);
+  left: 8px;
+}
+
 /* ---------------- dock ---------------- */
 
 .dock {
@@ -2187,6 +2208,7 @@ select.input {
   left: 50%;
   bottom: 10px;
   transform: translateX(-50%);
+  height: var(--dock-h);
   flex-direction: row;
   border-radius: 16px;
   /* More icons than a phone is wide: scroll inside the dock instead of
@@ -2855,6 +2877,21 @@ select.input {
   border-radius: 0;
   top: var(--panel-h) !important;
   height: calc(100% - var(--panel-h)) !important;
+}
+
+/* Bottom dock: a maximised window stops above the dock instead of running
+   under it — the same thing Plasma does with its default panel. */
+.shell-root.shell-dock-bottom .window.maximized {
+  height: calc(100% - var(--panel-h) - var(--dock-h) - 12px) !important;
+}
+
+/* ...and every shell popover that hangs off the bottom edge moves up with it. */
+.shell-root.shell-dock-bottom .toast-stack {
+  bottom: calc(var(--dock-h) + 26px);
+}
+
+.shell-root.shell-dock-bottom .shell-hints {
+  bottom: calc(var(--dock-h) + 22px);
 }
 
 /* ---------------- responsive ---------------- */

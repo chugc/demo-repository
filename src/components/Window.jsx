@@ -9,9 +9,13 @@ const TASKBAR = 48;
 const PANEL = 32;
 
 export default function WindowFrame({ win, children, hidden = false }) {
-  const { focused, focusWindow, closeWindow, minimizeWindow, toggleMaximize, updateWindow, viewport, prefs } = useOS();
+  const { focused, focusWindow, closeWindow, minimizeWindow, toggleMaximize, updateWindow, viewport, prefs, workArea } =
+    useOS();
   const gnome = prefs.shell === 'gnome';
   const topOffset = gnome ? PANEL : 0;
+  // Bottom edge of the usable desktop: above the dock when it sits at the
+  // bottom, above the taskbar height otherwise.
+  const bottomLimit = Math.max(TASKBAR, workArea?.bottom ?? TASKBAR);
   // Pointer deltas arrive in screen px; with a zoomed shell they must be
   // converted back to CSS px so dragged windows stay under the cursor.
   const uiScale = Math.min(1.4, Math.max(0.8, (prefs.textScale || 13) / 13));
@@ -41,13 +45,13 @@ export default function WindowFrame({ win, children, hidden = false }) {
       const minX = -w + 120;
       const maxX = Math.max(minX, viewport.w - 120);
       const minY = topOffset;
-      const maxY = Math.max(minY, viewport.h - TASKBAR - 44);
+      const maxY = Math.max(minY, viewport.h - bottomLimit - 44);
       return {
         x: Math.min(Math.max(x, minX), maxX),
         y: Math.min(Math.max(y, minY), maxY),
       };
     },
-    [viewport, topOffset],
+    [viewport, topOffset, bottomLimit],
   );
 
   const startDrag = (e) => {
@@ -102,7 +106,7 @@ export default function WindowFrame({ win, children, hidden = false }) {
         toggleMaximize(win.id);
       } else if (zone === 'left' || zone === 'right') {
         const w = Math.round(viewport.w / 2);
-        const h = viewport.h - TASKBAR - topOffset;
+        const h = viewport.h - bottomLimit - topOffset;
         updateWindow(win.id, {
           maximized: false,
           tiled: zone,
@@ -128,7 +132,7 @@ export default function WindowFrame({ win, children, hidden = false }) {
       window.removeEventListener('mouseup', onUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [drag, updateWindow, toggleMaximize, clampToDesktop, viewport, topOffset, uiScale]);
+  }, [drag, updateWindow, toggleMaximize, clampToDesktop, viewport, topOffset, bottomLimit, uiScale]);
 
   const startResize = (e, dir) => {
     e.preventDefault();
