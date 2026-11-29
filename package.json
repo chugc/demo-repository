@@ -1,6 +1,6 @@
 {
   "name": "cgc-download-manager",
-  "version": "1.5.3",
+  "version": "1.5.4",
   "private": true,
   "type": "module",
   "description": "CGC Download Manager — an IDM-style download manager with a GNOME-flavoured desktop (web + native shell) for Chunarughat Govt. College",

@@ -315,29 +315,35 @@ jobs:
           [ "$missing" = 0 ]
       - name: Write SHA256SUMS over every attached file
         # No checkout in this job: it starts from artefacts, so there is no
-        # scripts/ directory here. (The previous version called
-        # `node scripts/checksums.mjs files` and died with
-        # "Cannot find module" — after every package had been built.)
-        # `sha256sum` is all this needs, and `sha256sum -c` is what users run.
+        # scripts/ directory here. (`node scripts/checksums.mjs` failed with
+        # "Cannot find module" the first time this ran.)
+        # No `find | xargs` either: xargs splits on whitespace, so one file name
+        # containing a space turns into two arguments and the whole step dies
+        # with exit 123 — which is exactly what happened. The loop below quotes
+        # every name and keeps going, and `printf %q` prints them literally so a
+        # bad name is visible in the log instead of implied by an exit code.
         run: |
           cd files
           rm -f SHA256SUMS
-          # --ignore-missing is not needed here: every match is a real file.
-          # sort by name so two runs over the same files are byte-identical.
-          find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' \
-            | LC_ALL=C sort \
-            | xargs -r sha256sum > SHA256SUMS
+          echo "=== files to hash:"; printf '%q\n' *
+          : > SHA256SUMS
+          bad=0
+          for f in *; do
+            [ "$f" = SHA256SUMS ] && continue
+            sha256sum -- "$f" >> SHA256SUMS || bad=1
+          done
           echo "=== SHA256SUMS"; cat SHA256SUMS
           test -s SHA256SUMS
+          [ "$bad" = 0 ] || { echo "::error title=sums::sha256sum failed on at least one file (see above)"; exit 1; }
           # every attached file must be in it, and the file must verify
           missing=0
           for f in *; do
             [ "$f" = SHA256SUMS ] && continue
-            grep -q "  $f$" SHA256SUMS || { echo "::error title=sums::$f is not in SHA256SUMS"; missing=1; }
+            grep -qF "  $f" SHA256SUMS || { echo "::error title=sums::$f is not in SHA256SUMS"; missing=1; }
           done
           [ "$missing" = 0 ]
           sha256sum -c SHA256SUMS --quiet
-          echo "::notice title=sums::SHA256SUMS covers $(find . -maxdepth 1 -type f | wc -l) files and verifies"
+          echo "::notice title=sums::SHA256SUMS covers $(ls -1A | grep -vc '^SHA256SUMS$') files and verifies"
 
       - uses: softprops/action-gh-release@v2
         with:
