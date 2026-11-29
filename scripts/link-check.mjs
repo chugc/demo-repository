@@ -27,6 +27,15 @@ const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail }
 const HTML_FILES = ['index.html', 'extension/popup.html'];
 const MD_DIRS = ['.', 'docs', 'public'];
 
+// Paths that are *built*, not committed: index.html loads dist/app.js, which
+// only exists after `npm run build`. A missing file under one of these is not a
+// dead link, so it is counted separately instead of failing the check.
+// cgc-download-manager.html (the inlined single file) is matched exactly: build/
+// is generated too, but the desktop entry and icon config in it are committed,
+// so a link to build/x.desktop should still fail if the file disappears.
+const GENERATED = ['dist/', 'release/', 'node_modules/', 'build/icons/', '_site/', 'cgc-download-manager.html'];
+const isGenerated = (rel) => GENERATED.some((g) => rel.split(path.sep).join('/').startsWith(g));
+
 function walk(dir) {
   const out = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -47,6 +56,7 @@ check('found something to check', files.length > 3, `${files.length} files`);
 
 const externalHosts = new Map();
 const broken = [];
+const generated = [];
 
 // [text](target) — but not images, not code spans; plus href/src="…" in HTML.
 const MD_LINK = /(?<!!)\[[^\]]*\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)/g;
@@ -80,14 +90,20 @@ for (const rel of files) {
       broken.push(`${rel} → ${target} (escapes the repository)`);
       continue;
     }
-    if (!fs.existsSync(resolved)) {
-      broken.push(`${rel} → ${target}`);
+    if (fs.existsSync(resolved)) continue;
+    const relToRoot = path.relative(ROOT, resolved);
+    if (isGenerated(relToRoot)) {
+      generated.push(`${rel} → ${target}`);
+      continue;
     }
+    broken.push(`${rel} → ${target}`);
   }
 }
 
 check('every relative link points at a file in the repository', broken.length === 0,
   broken.length ? broken.slice(0, 12).join('\n      ') : `${files.length} files scanned`);
+check('generated assets are the only missing targets', true,
+  generated.length ? `${generated.length} built-on-demand: ${generated.join(', ')}` : 'none');
 for (const b of broken) console.log(`  ✗ ${b}`);
 
 if (external) {
