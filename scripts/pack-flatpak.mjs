@@ -71,13 +71,25 @@ const runtimes = () => {
   }
 };
 
+// Which freedesktop branch to target: FLATPAK_BRANCH if the caller chose one,
+// otherwise whichever of 24.08 / 23.08 is actually installed. The two runtimes
+// are published per branch (base app 24.08 = Electron 39, 23.08 = Electron 31),
+// so building against the wrong one produces a bundle that starts and then
+// cannot find its Electron.
 const installed = runtimes();
-const needed = ['org.freedesktop.Sdk/x86_64/24.08', 'org.electronjs.Electron2.BaseApp/x86_64/24.08'];
-const missing = needed.filter((ref) => !installed.includes(ref));
+const BRANCHES = ['24.08', '23.08'];
+const branchOf = (ref) => ref.split('/')[2];
+const bases = installed.split('\n').filter((r) => r.startsWith('org.electronjs.Electron2.BaseApp/x86_64/'));
+const branch =
+  process.env.FLATPAK_BRANCH && bases.some((r) => branchOf(r) === process.env.FLATPAK_BRANCH)
+    ? process.env.FLATPAK_BRANCH
+    : (BRANCHES.find((b) => bases.some((r) => branchOf(r) === b)) || '');
+const needed = [`org.freedesktop.Sdk/x86_64/${branch}`, `org.electronjs.Electron2.BaseApp/x86_64/${branch}`];
+const missing = branch ? needed.filter((ref) => !installed.includes(ref)) : needed;
 
 if (missing.length) {
   warn(`reason=missing-runtime`);
-  warn(`missing runtime(s): ${missing.join(', ')}`);
+  warn(`missing runtime(s): ${missing.join(', ')}${branch ? '' : ' (no branch installed at all)'}`);
   warn('add Flathub and install them (≈1.5 GB, needs network):');
   warn('  flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo');
   for (const ref of missing) {
@@ -100,7 +112,21 @@ for (const required of ['dist/app.js', 'index.html', 'electron/main.cjs', 'build
   }
 }
 
+// The committed manifest pins 24.08; regenerate the two branch lines for the
+// branch that is actually installed, keeping every other line byte-identical.
 fs.mkdirSync(OUT_DIR, { recursive: true });
+// (the manifest's `sources: path: ../..` is relative to the manifest's own
+// directory, so the generated copy must sit exactly as deep as the original.)
+const LOCAL_MANIFEST = path.join(ROOT, 'distro', 'flatpak', 'manifest.local.yml');
+fs.writeFileSync(
+  LOCAL_MANIFEST,
+  fs
+    .readFileSync(MANIFEST, 'utf8')
+    .replace(/runtime-version: '[^']+'/, `runtime-version: '${branch}'`)
+    .replace(/base-version: '[^']+'/, `base-version: '${branch}'`),
+);
+console.log(`  target branch: ${branch}`);
+
 const repoDir = path.join(OUT_DIR, 'repo');
 fs.rmSync(repoDir, { recursive: true, force: true });
 const bundle = path.join(OUT_DIR, `${APP_ID}-${version}.flatpak`);
@@ -140,7 +166,7 @@ step('flatpak-builder --force-clean (repo at release/flatpak/repo)', () => {
       '--repo', repoDir,
       '--default-branch', 'stable',
       path.join(OUT_DIR, 'build-dir'),
-      MANIFEST,
+      LOCAL_MANIFEST,
     ],
     { cwd: ROOT, stdio: 'inherit' },
   );

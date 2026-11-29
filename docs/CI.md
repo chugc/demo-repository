@@ -120,5 +120,6 @@ merge to `main` costs `Checks/test` (~35 s) + `Pages` (~40 s), and the separate 
 | `pages.yml` | push to `main` | the playable demo is deployed | `npm run build && npm start` |
 | `release.yml` → `web` | tag `v*` or manual | single HTML + `.html.gz`, extension zip | `npm run package && npm run pack:extension` |
 | `release.yml` → `linux` | tag `v*` or manual | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, `.pacman`, `SHA256SUMS` | `npm run dist` |
+| `release.yml` → `arch` | tag `v*` or manual | `cgc-download-manager-<v>-1-x86_64.pkg.tar.gz` — a real pacman package built with `tar`, no fpm | `npm run test:arch` |
 | `release.yml` → `flatpak` | tag `v*` or manual (best effort) | `.flatpak`, the one package every distro can install | `npm run test:flatpak && node scripts/pack-flatpak.mjs` |
 | `auto-assign.yml` | new issue/PR | the issue lands on the maintainer | — |

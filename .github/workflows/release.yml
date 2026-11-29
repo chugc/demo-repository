@@ -5,7 +5,7 @@
 #   • cgc-download-manager_<version>_amd64.deb Ubuntu · Debian · Kali · Mint · Pop!_OS
 #   • cgc-download-manager-<version>.x86_64.rpm Fedora · RHEL · openSUSE
 #   • cgc-download-manager-<version>.tar.gz    Arch · Manjaro (also what the PKGBUILD expects)
-#   • cgc-download-manager-<version>.pacman    Arch · Manjaro · EndeavourOS (real `pacman -U` package, no makepkg)
+#   • cgc-download-manager-<v>-1-x86_64.pkg.tar.gz  Arch · Manjaro (real `pacman -U` package, no makepkg, no fpm)
 #   • cgc-download-manager.html.gz             the single file, compressed for a ~10× smaller download
 #
 # <version> is package.json's "version", not the tag — bump it before tagging.
@@ -142,7 +142,7 @@ jobs:
       # Each target packs the staged tree; if that ever fails, the step falls
       # back to the plain one-shot build (slower, but exactly the path that was
       # proven on 1.3.0) and leaves a ::warning: so the fallback is visible.
-      - name: Pack .deb · .rpm · AppImage · tar.gz · .pacman from the staged tree
+      - name: Pack .deb · .rpm · AppImage · tar.gz from the staged tree
         env: &builder_env
           # electron-builder downloads fpm/app-builder binaries from GitHub
           # Releases with this token; the job's default token is read-only and
@@ -174,14 +174,9 @@ jobs:
           rc=0
           pack deb      '*.deb'      release/deb      /tmp/builder.log          || rc=1
           pack rpm      '*.rpm'      release/rpm      /tmp/builder-rpm.log      || echo "::warning title=rpm::no rpm this run (see the annotations)"
-          # pacman uses the same fpm toolchain as deb/rpm. fpm is downloaded on
-          # demand from electron-builder's releases; if that download is blocked
-          # on the runner this target cannot be built, and the annotations say so
-          # instead of leaving a gap in the release page.
-          pack pacman   '*.pacman'   release/pacman   /tmp/builder-pacman.log   || echo "::warning title=pacman::no pacman package this run (fpm toolchain unavailable)"
           pack AppImage '*.AppImage' release/appimage /tmp/builder-appimage.log || rc=1
           pack tar.gz   '*.tar.gz'   release/targz    /tmp/builder-targz.log    || rc=1
-          echo "=== what came out:"; find release -maxdepth 2 \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' -o -name '*.pacman' \) -printf '%p %s\n'
+          echo "=== what came out:"; find release -maxdepth 2 \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' \) -printf '%p %s\n'
           exit "$rc"
 
       - name: Explain any failed target
@@ -224,11 +219,13 @@ jobs:
       - name: Write SHA256SUMS
         run: |
           mkdir -p release/sums
-          node scripts/checksums.mjs release/deb release/rpm release/appimage release/targz release/pacman
+          # (the Arch package is checksummed here as well; it is built by the
+          # separate `arch` job, so find it wherever it landed)
+          node scripts/checksums.mjs release/deb release/rpm release/appimage release/targz
           # one combined file for the release page, with every package in it
           # (explicit list: a glob would also match release/sums itself)
           : > release/sums/SHA256SUMS
-          for d in deb rpm appimage targz pacman; do
+          for d in deb rpm appimage targz; do
             [ -f "release/$d/SHA256SUMS" ] && cat "release/$d/SHA256SUMS" >> release/sums/SHA256SUMS
           done
           echo "=== SHA256SUMS:"; cat release/sums/SHA256SUMS
@@ -245,7 +242,7 @@ jobs:
             release/rpm/*.rpm
             release/appimage/*.AppImage
             release/targz/*.tar.gz
-            release/pacman/*.pacman
+            release/pacman/*.pkg.tar.gz
             release/sums/SHA256SUMS
           if-no-files-found: error
           retention-days: 1
@@ -276,16 +273,31 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
           flatpak --version
-      - name: Install the 24.08 SDK and Electron base app from Flathub
-        # System installation, not --user: as root there is no user session bus,
-        # so every `flatpak --user` command dies with "No medium found"/
-        # "cannot connect to session bus". As root flatpak-builder also runs
-        # without its (unavailable) sandbox, which is what we want here.
+      - name: Install the SDK and the Electron base app from Flathub
+        # 23.08 is the *older* branch, and that is deliberate: the Electron base
+        # app is published per freedesktop branch, and 23.08 ships Electron 31
+        # while 24.08 moved on to 39. The app in this repository is pinned to
+        # Electron 38 in package.json, but inside Flatpak only main.cjs runs
+        # (the runtime is the base app's), and main.cjs uses nothing newer than
+        # Electron 31 APIs. 23.08 also survived longer as the "stable" branch, so
+        # its base app is the one that is really on Flathub.
+        # The 24.08 pair is tried first: whichever installs is what we build with,
+        # and the manifest picks the same branch through FLATPAK_BRANCH.
         run: |
           flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-          flatpak install -y --noninteractive flathub org.freedesktop.Sdk//24.08 org.electronjs.Electron2.BaseApp//24.08
+          for branch in 23.08 24.08; do
+            echo "=== trying $branch"
+            if flatpak install -y --noninteractive flathub \
+                 "org.freedesktop.Sdk//$branch" "org.electronjs.Electron2.BaseApp//$branch"; then
+              echo "using $branch"
+              echo "FLATPAK_BRANCH=$branch" >> "$GITHUB_ENV"
+              break
+            fi
+            echo "::warning title=flatpak::$branch is not installable, trying the next branch"
+          done
+          test -n "${FLATPAK_BRANCH:-}" || { echo "::error title=flatpak::no freedesktop branch could be installed"; exit 1; }
           flatpak list --runtime --columns=ref | tee /tmp/runtimes.txt
-          grep -q 'org.electronjs.Electron2.BaseApp/x86_64/24.08' /tmp/runtimes.txt
+          grep -q "org.electronjs.Electron2.BaseApp/x86_64/$FLATPAK_BRANCH" /tmp/runtimes.txt
       - name: Make flatpak's own reports visible in the annotations
         run: |
           # flatpak and flatpak-builder log to files as well as stderr; the raw
@@ -299,6 +311,9 @@ jobs:
       - name: Check the manifest against the tree (offline)
         run: npm run test:flatpak
       - name: Build the bundle
+        env:
+          # 23.08 or 24.08, whichever the install step managed to get
+          FLATPAK_BRANCH: ${{ env.FLATPAK_BRANCH }}
         run: |
           node scripts/pack-flatpak.mjs --check && node scripts/pack-flatpak.mjs 2>&1 | tee /tmp/flatpak-build.log
           exit ${PIPESTATUS[0]}
@@ -319,9 +334,50 @@ jobs:
           if-no-files-found: warn
           retention-days: 1
 
+
+  arch:
+    # The Arch package is built by scripts/pack-arch.mjs — a plain .pkg.tar.gz
+    # with a .PKGINFO, written with `tar`, not fpm. (electron-builder's pacman
+    # target downloads fpm at build time and that download 404s on this runner,
+    # so the target could never succeed here; a step that always fails is noise.)
+    # It does not bundle Electron: Arch packages Electron itself, so the payload
+    # is ~1.7 MB and the launcher uses /usr/bin/electron.
+    name: Arch package (.pkg.tar.gz)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/make-icons.mjs
+      - name: Build and self-check the package
+        run: node scripts/pack-arch.mjs
+      - name: Prove pacman's exact expectations
+        run: |
+          PKG=$(ls release/pacman/*.pkg.tar.gz)
+          echo "=== .PKGINFO"; tar -xzOf "$PKG" .PKGINFO
+          echo "=== first members (no ./ prefix, .PKGINFO first)"
+          tar -tzf "$PKG" | head -3
+          test "$(tar -tzf "$PKG" | head -1)" = ".PKGINFO"
+          ! tar -tzf "$PKG" | grep -q '^\./'
+          test -x "$(mktemp -d)" # sanity: mktemp works on this runner
+          mkdir -p /tmp/x && tar -xzf "$PKG" -C /tmp/x
+          test -x /tmp/x/usr/bin/cgc-download-manager
+          test -s /tmp/x/usr/lib/cgc-download-manager/dist/app.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cgc-download-manager-arch
+          path: release/pacman/*.pkg.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
   publish:
     name: Attach everything to the release
-    needs: [web, linux, flatpak]
+    needs: [web, linux, flatpak, arch]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -334,7 +390,7 @@ jobs:
       - name: Flatten artefacts
         run: |
           mkdir -p files
-          find artifacts -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' -o -name '*.pacman' -o -name '*.flatpak' -o -name 'cgc-download-manager.html' -o -name 'cgc-download-manager.html.gz' -o -name 'cgc-download-manager-*.zip' -o -name 'SHA256SUMS' \) -exec cp {} files/ \;
+          find artifacts -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' -o -name '*.pacman' -o -name '*.pkg.tar.gz' -o -name '*.flatpak' -o -name 'cgc-download-manager.html' -o -name 'cgc-download-manager.html.gz' -o -name 'cgc-download-manager-*.zip' -o -name 'SHA256SUMS' \) -exec cp {} files/ \;
           echo "=== attaching:"; ls -lh files/
           # An empty upload would still "succeed" and publish a release with no
           # packages, so fail loudly instead — naming what is missing, because
@@ -345,10 +401,10 @@ jobs:
             set -- files/$pat
             [ -s "$1" ] || { echo "::error title=missing::$pat (linux $pat was not built)"; missing=1; }
           done
-          # pacman is best-effort the same way rpm is: fpm has to be able to
-          # build it, and the release notes say so when it is absent.
-          set -- files/*.pacman
-          [ -s "$1" ] || echo "::warning title=missing::no .pacman package this run"
+          # the Arch package is NOT best-effort: it is built from the tree with tar
+          # and must be there, otherwise this release is missing a promised format.
+          set -- files/*.pkg.tar.gz
+          [ -s "$1" ] || { echo "::error title=missing::no Arch .pkg.tar.gz in the artefacts"; missing=1; }
           set -- files/*.flatpak
           [ -s "$1" ] || echo "::warning title=missing::no .flatpak bundle this run (the flatpak job is best-effort)"
           [ "$missing" = 0 ]
@@ -366,7 +422,7 @@ jobs:
             | Ubuntu · Debian · Kali · Mint · Pop!_OS | `cgc-download-manager_*_amd64.deb` | `sudo apt install ./cgc-download-manager_*_amd64.deb` |
             | Fedora · RHEL · openSUSE | `cgc-download-manager-*.x86_64.rpm` | `sudo dnf install ./cgc-download-manager-*.x86_64.rpm` |
             | Any Linux (no root) | `CGC.Download.Manager-*.AppImage` | `chmod +x CGC.Download.Manager-*.AppImage && ./CGC.Download.Manager-*.AppImage` |
-            | Arch · Manjaro · EndeavourOS | `cgc-download-manager-*.pacman` | `sudo pacman -U cgc-download-manager-*.pacman` |
+            | Arch · Manjaro · EndeavourOS | `cgc-download-manager-*-x86_64.pkg.tar.gz` | `sudo pacman -U cgc-download-manager-*-x86_64.pkg.tar.gz` |
             | Arch · Manjaro (build from source) | `distro/arch/PKGBUILD` | `cd distro/arch && makepkg -si` |
             | **Every distribution** | `edu.bd.chunarughat.cgc-*.flatpak` | `flatpak install ./edu.bd.chunarughat.cgc-*.flatpak` (needs Flatpak installed) |
             | Windows · macOS · any browser | `cgc-download-manager.html` | double-click it — no install needed |
