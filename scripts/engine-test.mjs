@@ -12,6 +12,8 @@ globalThis.localStorage = {
   clear: () => store.clear(),
 };
 
+import { readFileSync } from 'node:fs';
+
 const engine = await import('../src/lib/downloadEngine.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -108,6 +110,21 @@ extra.forEach((taskId) => engine.removeTask(taskId));
 // Task patching re-slices remaining segments.
 engine.patchTask(big, { connections: 8 });
 check('patch re-slices segments', () => engine.getState().tasks.find((t) => t.id === big).segments.length === 8);
+// Regression: patching used to cap at 16, so the 100-part ceiling disappeared
+// as soon as a task was edited instead of created.
+engine.patchTask(big, { connections: 100 });
+check(
+  'editing a task can reach the 100-part ceiling too',
+  () => {
+    const t = engine.getState().tasks.find((x) => x.id === big);
+    const segs = [...t.segments].sort((a, b) => a.start - b.start);
+    const covered = segs.every((s, i) => (i === 0 ? s.start === t.downloaded : s.start === segs[i - 1].end));
+    return {
+      ok: t.connections === 100 && segs.length === 100 && covered && segs[segs.length - 1].end === t.size,
+      detail: `${segs.length} segments, ${t.connections} connections`,
+    };
+  },
+);
 
 engine.removeTask(id);
 check('removeTask drops it', () => !engine.getState().tasks.some((t) => t.id === id));
@@ -115,6 +132,37 @@ check('removeTask drops it', () => !engine.getState().tasks.some((t) => t.id ===
 engine.renameTask(big, 'renamed-clip.mp4');
 const renamed = engine.getState().tasks.find((t) => t.id === big);
 check('rename updates category + extension', () => renamed.name === 'renamed-clip.mp4' && renamed.category === 'video');
+
+// ------------------------------------------------- ceiling guards (regression)
+// "Ask for 100, get 16" happened twice, in two different places: a hard
+// `Math.min(16, …)` inside patchTask, and a 16-socket budget in the real
+// downloader. Both were invisible because the tests only ever asked for 8.
+// This guard reads the sources and fails if either ceiling reappears.
+const SOURCES = ['src/lib/downloadEngine.js', 'src/lib/realDownloader.js'];
+check(
+  'no hard-coded 16-part ceiling in the engine or the downloader',
+  () => {
+    const bad = [];
+    for (const rel of SOURCES) {
+      const text = readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+      text.split('\n').forEach((line, i) => {
+        if (/^\s*(\/\/|\*)/.test(line)) return; // comments may mention 16
+        if (/Math\.(min|max)\(\s*16\b/.test(line) || /\b16\s*\)\s*;?\s*$/.test(line) && /connections|parts|socket/i.test(line)) {
+          bad.push(`${rel}:${i + 1}`);
+        }
+      });
+    }
+    return { ok: bad.length === 0, detail: bad.join(', ') || 'clean' };
+  },
+);
+check(
+  'every path that accepts a part count uses clampConnections / MAX_CONNECTIONS',
+  () => {
+    const text = readFileSync(new URL('../src/lib/downloadEngine.js', import.meta.url), 'utf8');
+    const literalCaps = [...text.matchAll(/Math\.min\(\s*(\d+)\s*,\s*patch\.connections/g)];
+    return { ok: literalCaps.length === 0, detail: literalCaps.map((m) => m[1]).join(', ') || 'none' };
+  },
+);
 
 // ---------------------------------------------------------------- 100 parts
 check('the ceiling is 100 connections', () => engine.MAX_CONNECTIONS === 100);

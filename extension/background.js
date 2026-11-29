@@ -24,9 +24,14 @@ function note(text) {
   chrome.storage?.local?.set({ cgcLog: log });
 }
 
+// The default must be the *ceiling*, not a smaller number that quietly
+// replaces what the user asked for: the app's dialog and these menus now agree
+// on 100 parts, and 16 here was resetting hand-offs that asked for more.
+const DEFAULT_PARTS = 100;
+
 const clampParts = (n) => {
   const v = Math.round(Number(n));
-  return Number.isFinite(v) ? Math.min(MAX_PARTS, Math.max(1, v)) : 16;
+  return Number.isFinite(v) && v > 0 ? Math.min(MAX_PARTS, Math.max(1, v)) : DEFAULT_PARTS;
 };
 
 /** The minimal record the app needs; also what `/#dm=` carries. */
@@ -154,6 +159,16 @@ chrome.contextMenus?.onClicked.addListener(async (info, tab) => {
   const url = info.srcUrl || info.linkUrl;
   if (!url) return;
   const kind = info.mediaType === 'video' ? 'video' : info.mediaType === 'audio' ? 'audio' : info.mediaType === 'image' ? 'image' : '';
-  const payload = payloadFor([{ url, kind, pageUrl: info.pageUrl || tab?.url || '' }], 16);
+  // Use the user's saved preference, falling back to the full 100 parts.
+  let saved = null;
+  try {
+    saved = await chrome.storage?.local?.get?.('cgcParts');
+  } catch {
+    /* storage can be unavailable (private window); the default is fine */
+  }
+  const payload = payloadFor(
+    [{ url, kind, pageUrl: info.pageUrl || tab?.url || '' }],
+    saved?.cgcParts ?? DEFAULT_PARTS,
+  );
   await handOff(payload);
 });

@@ -233,7 +233,7 @@
     const partsLabel = el('label', { textContent: 'Parts' });
     const parts = el('input', { type: 'number', min: '1', max: String(MAX_PARTS), value: String(loadParts()) });
     parts.addEventListener('change', () => {
-      const n = Math.max(1, Math.min(MAX_PARTS, Number(parts.value) || 8));
+      const n = Math.max(1, Math.min(MAX_PARTS, Number(parts.value) || MAX_PARTS));
       parts.value = String(n);
       chrome.storage?.local?.set({ cgcParts: n });
     });
@@ -248,10 +248,12 @@
   }
 
   function loadParts() {
+    // Default to the ceiling (100) for the same reason as background.js: a
+    // smaller default silently downgrades what the user picked in the popup.
     try {
-      return Number(localStorage.getItem('cgc.parts')) || 16;
+      return Number(localStorage.getItem('cgc.parts')) || MAX_PARTS;
     } catch {
-      return 16;
+      return MAX_PARTS;
     }
   }
 
@@ -266,7 +268,7 @@
         pageUrl: state.pageUrl,
       }));
     if (!picks.length) return;
-    const parts = Math.max(1, Math.min(MAX_PARTS, Number(document.querySelector('#cgc-catcher input[type=number]')?.value) || 8));
+    const parts = Math.max(1, Math.min(MAX_PARTS, Number(document.querySelector('#cgc-catcher input[type=number]')?.value) || MAX_PARTS));
     try {
       localStorage.setItem('cgc.parts', String(parts));
     } catch {

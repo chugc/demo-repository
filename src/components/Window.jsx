@@ -100,7 +100,7 @@ export default function WindowFrame({ win, children, hidden = false }) {
     if (!fx.minimize) return minimizeWindow(win.id);
     busy.current = true;
     focusWindow(win.id);
-    winFx.collapseTowards(dockTarget()).then(() => {
+    winFx.minimize(dockTarget()).then(() => {
       busy.current = false;
       minimizeWindow(win.id);
       // Same acknowledgement as a launch: the window has arrived in the icon.
@@ -113,9 +113,11 @@ export default function WindowFrame({ win, children, hidden = false }) {
     if (busy.current) return;
     if (!fx.openClose) return closeWindow(win.id);
     busy.current = true;
-    // Keep the element mounted while it shrinks, then let the store drop it.
+    // Keep the element mounted while its shards fly, then let the store drop
+    // it. `shatter` clones the frame and animates the clones, so the app inside
+    // keeps rendering normally for those ~500ms.
     setClosing(true);
-    winFx.collapseTowards(dockTarget()).then(() => closeWindow(win.id));
+    winFx.close().then(() => closeWindow(win.id));
   };
 
   const clampToDesktop = useCallback(

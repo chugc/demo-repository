@@ -505,8 +505,14 @@ export function patchTask(id, patch) {
   Object.assign(task, patch);
   if (patch.connections && task.status !== 'complete') {
     // Re-slice the unfinished bytes across the new number of segments.
+    //
+    // This used to hard-cap at 16 while `addTask` allowed 100, so a user who
+    // asked for 100 connections got 100 segments at creation and 16 the moment
+    // they touched the task's options — the ceiling silently changed under
+    // them. Every path now goes through `clampConnections`, the same 1…100 rule
+    // the settings screen and the engine's own tests use.
     const remaining = task.size - task.downloaded;
-    const count = Math.max(1, Math.min(16, patch.connections));
+    const count = Math.min(clampConnections(patch.connections), Math.max(1, Math.floor(remaining)));
     const chunk = Math.floor(remaining / count);
     let cursor = task.downloaded;
     task.segments = Array.from({ length: count }, (_, i) => {

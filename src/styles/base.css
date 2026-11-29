@@ -3232,3 +3232,55 @@ html[data-motion='reduced'] *::after {
 .dock-item.bounce {
   animation: dock-bounce 0.44s cubic-bezier(0.3, 1.35, 0.4, 1);
 }
+
+/* Shatter (window close). The clips live in an overlay above everything, so
+   the pieces are not cut off by the desktop's own bounds. */
+.fx-shards {
+  position: fixed;
+  pointer-events: none;
+  z-index: 99998;
+  transform: translateZ(0);
+}
+
+.fx-shard {
+  position: absolute;
+  inset: 0;
+  will-change: transform, opacity;
+  /* a touch of edge light, like real broken glass */
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+  backface-visibility: hidden;
+}
+
+.fx-shatter-flash {
+  position: fixed;
+  pointer-events: none;
+  z-index: 99997;
+  border-radius: 10px;
+  background: radial-gradient(120% 90% at 50% 40%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.08) 70%);
+  filter: blur(1px);
+}
+
+/* A shard carries the window's paint (not its class: a shard must never be
+   matched by `.window`, which the shell and the tests count). */
+.fx-shard {
+  background: var(--surface);
+  border: 1px solid var(--stroke-strong);
+  border-radius: 10px;
+  overflow: hidden;
+  color: var(--fg);
+}
+
+/* The genie animates a snapshot of the window, not the live frame: one
+   rasterisation, then only clip/transform (cheap enough for a 2-core box). */
+.fx-genie {
+  position: fixed;
+  pointer-events: none;
+  z-index: 99998;
+  background: var(--surface);
+  border: 1px solid var(--stroke-strong);
+  border-radius: 10px;
+  overflow: hidden;
+  color: var(--fg);
+  will-change: transform, clip-path, opacity;
+  transform-origin: 50% 50%;
+}

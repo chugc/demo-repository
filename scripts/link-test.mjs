@@ -126,9 +126,17 @@ check('UTF-8 Content-Disposition filename is decoded', () => ({
   ok: fileNameFromDisposition("attachment; filename*=UTF-8''%E0%A6%AC%E0%A6%B0%E0%A7%8D%E0%A6%A4%E0%A6%AE%E0%A6%BE%E0%A6%A8.pdf") === 'বর্তমান.pdf',
 }));
 check('no header means no name', () => fileNameFromDisposition(null) === '');
-check('socket budget is sane', () => {
-  const n = socketBudget();
-  return { ok: n >= 4 && n <= 16, detail: `${n} sockets` };
+check('socket budget covers a 100-part request (no hidden 16 ceiling)', () => {
+  const n = socketBudget(100);
+  return { ok: n >= 16 && n <= 100, detail: `${n} sockets` };
+});
+check('socket budget never exceeds what was asked for', () => {
+  const n = socketBudget(8);
+  return { ok: n === 8, detail: `${n} sockets` };
+});
+check('socket budget stays within the engine ceiling', () => {
+  const n = socketBudget(1000);
+  return { ok: n <= 100, detail: `${n} sockets` };
 });
 
 for (const r of results) console.log(`${r.ok ? '✓' : '✗'} ${r.name}${r.detail ? ` — ${r.detail}` : ''}`);
