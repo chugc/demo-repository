@@ -55,9 +55,13 @@ async function installExtension() {
   if (!fs.existsSync(path.join(EXTENSION_DIR, 'manifest.json'))) {
     return { ok: false, reason: 'the extension folder is missing from this build' };
   }
+  const ses = session.defaultSession;
   try {
-    const loaded = await session.defaultSession.loadExtension(EXTENSION_DIR, { allowFileAccess: true });
-    return { ok: true, id: loaded.id, name: loaded.name, version: loaded.version };
+    // Electron 38 moved this to `session.extensions` and deprecated the old
+    // call; keep both so the app also runs on an older runtime.
+    const api = ses.extensions?.loadExtension ? ses.extensions : ses;
+    const loaded = await api.loadExtension(EXTENSION_DIR, { allowFileAccess: true });
+    return { ok: true, id: loaded.id, name: loaded.name, version: loaded.version, url: loaded.url };
   } catch (err) {
     return { ok: false, reason: err.message };
   }
