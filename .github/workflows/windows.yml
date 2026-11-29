@@ -54,7 +54,20 @@ jobs:
         env:
           # Unsigned build: no certificate to look for.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx electron-builder --win --x64 --publish never --config electron-builder-win.yml
+        shell: bash
+        # The job log is not always downloadable from this sandbox, and a bare
+        # "exit code 1" says nothing about *why* electron-builder refused. Keep
+        # the tail of its output in an annotation, which always survives.
+        run: |
+          set +e
+          npx electron-builder --win --x64 --publish never --config electron-builder-win.yml 2>&1 | tee builder.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error title=electron-builder::$line"
+            done < <(tail -n 12 builder.log | tr -d '\r')
+          fi
+          exit "$status"
 
       - name: List what was produced
         shell: bash
