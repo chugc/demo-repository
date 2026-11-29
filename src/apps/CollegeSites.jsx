@@ -279,7 +279,7 @@ export default function SiteWindow({ win }) {
 
 /** One tile per site — the home screen the user asked for. */
 export function HomeScreen() {
-  const { openApp, prefs } = useOS();
+  const { openApp } = useOS();
   const list = Object.values(SITES).sort((a, b) => (a.id === 'cyou' ? -1 : b.id === 'cyou' ? 1 : 0));
   return (
     <div style={{ height: '100%', overflow: 'auto', background: 'var(--surface)' }}>
@@ -351,8 +351,8 @@ export function HomeScreen() {
         </div>
 
         <div className="muted" style={{ fontSize: 11.5, marginTop: 18, lineHeight: 1.6 }}>
-          {prefs?.userName ? `${prefs.userName}, ` : ''}double-click a desktop icon or open a tile here.
-          Each site window has an <b>Open live site</b> button that loads the real page in your browser.
+          Double-click a desktop icon or open a tile here. Each site window has an{' '}
+          <b>Open live site</b> button that loads the real page in your browser.
         </div>
       </div>
     </div>
