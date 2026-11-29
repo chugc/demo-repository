@@ -27,6 +27,7 @@ import Photos from './apps/Photos.jsx';
 import Notepad from './apps/Notepad.jsx';
 import Settings from './apps/Settings.jsx';
 import TaskManager from './apps/TaskManager.jsx';
+import SiteWindow, { HomeScreen } from './apps/CollegeSites.jsx';
 
 const REGISTRY = {
   dm: DownloadManager,
@@ -40,6 +41,11 @@ const REGISTRY = {
   notepad: Notepad,
   settings: Settings,
   monitor: TaskManager,
+  home: HomeScreen,
+  // the three college sites all render through one window component
+  cyou: SiteWindow,
+  bond: SiteWindow,
+  cccd: SiteWindow,
 };
 
 function WindowsLayer() {

@@ -31,6 +31,11 @@ This fetches **real bytes over HTTP**, the way IDM does — not a simulated bar:
   100-part plan is reported as *"4 of 100 parts"* — the requested count is never
   faked. Servers without `Accept-Ranges` fall back to a single streamed pass, and
   a CORS refusal is explained instead of spinning forever.
+- **Your college sites as apps.** `chugc.cyou`, `chugc.bond` and `chugc.cc.cd`
+  each get a desktop icon, a dock slot and their own window (College Home lists
+  all three). A desktop window cannot embed another origin, so each site window
+  shows the site's front page and has an **Open live site** button; the same
+  window can queue a real 4 MB sample into the 100-part engine.
 - **Link detector.** Paste a page URL and the app finds the files behind it
   (direct URLs, `<a href>`, `<video>/<audio>/<source>`, `srcset`, JSON-LD,
   OpenGraph) through public resolver services — then lists them for you to tick.
@@ -50,7 +55,7 @@ This fetches **real bytes over HTTP**, the way IDM does — not a simulated bar:
   → [docs/EXTENSION.md](docs/EXTENSION.md)
 
 ```bash
-npm run pack:extension      # -> extension/cgc-download-manager-1.2.3.zip
+npm run pack:extension      # -> extension/cgc-download-manager-1.3.0.zip
 ```
 
 ## Install on Linux
@@ -61,9 +66,9 @@ Grab them from **[the latest release](https://github.com/chugc/demo-repository/r
 
 | Distro | Package | Command |
 | --- | --- | --- |
-| Ubuntu · Debian · Kali · Mint · Pop!_OS | `cgc-download-manager_1.2.3_amd64.deb` | `sudo apt install ./cgc-download-manager_1.2.3_amd64.deb` |
-| Fedora · RHEL · openSUSE (rpm) | `cgc-download-manager-1.2.3.x86_64.rpm` | `sudo dnf install ./cgc-download-manager-1.2.3.x86_64.rpm` |
-| Any distro (no root needed) | `CGC.Download.Manager-1.2.3.AppImage` | `chmod +x Chunarughat.Govt.College-*.AppImage && ./Chunarughat.Govt.College-*.AppImage` |
+| Ubuntu · Debian · Kali · Mint · Pop!_OS | `cgc-download-manager_1.3.0_amd64.deb` | `sudo apt install ./cgc-download-manager_1.3.0_amd64.deb` |
+| Fedora · RHEL · openSUSE (rpm) | `cgc-download-manager-1.3.0.x86_64.rpm` | `sudo dnf install ./cgc-download-manager-1.3.0.x86_64.rpm` |
+| Any distro (no root needed) | `CGC.Download.Manager-1.3.0.AppImage` | `chmod +x Chunarughat.Govt.College-*.AppImage && ./Chunarughat.Govt.College-*.AppImage` |
 | Arch · Manjaro · EndeavourOS | `distro/arch/PKGBUILD` | `cd distro/arch && makepkg -si` |
 | Any distro (sandboxed) | `distro/flatpak/*.yml` | `flatpak-builder --user --install …` |
 
@@ -118,8 +123,8 @@ The short version:
 
    ```bash
    # the file names come from package.json, so bump "version" first
-   git tag v1.2.3
-   git push origin v1.2.3
+   git tag v1.3.0
+   git push origin v1.3.0
    ```
 
    → the **Release packages** workflow builds the `.deb`, `.rpm`, `.AppImage`, `.tar.gz` and the
@@ -161,7 +166,7 @@ to read-only: that policy is a hard ceiling, and then an org owner has to relax 
 
 Notes that save time:
 
-- The **AppImage** (`CGC.Download.Manager-1.2.3.AppImage`) needs no root and works on every distro, so it is
+- The **AppImage** (`CGC.Download.Manager-1.3.0.AppImage`) needs no root and works on every distro, so it is
   the one to share in an issue or a README download button.
 - The **Linux job is pinned to `ubuntu-24.04` on purpose.** `ubuntu-latest` is Ubuntu 26.04 since
   late 2026 and ships **rpm 6**; electron-builder's bundled fpm 1.9.3 tells `rpmbuild` where the

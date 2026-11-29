@@ -115,7 +115,12 @@ export default function DownloadManager({ win }) {
   useEffect(() => {
     if (win.props?.prefill && !prefilled.current) {
       prefilled.current = true;
-      setDialog({ mode: 'new', url: win.props.prefill.url, name: fileNameFromUrl(win.props.prefill.url) });
+      setDialog({
+        mode: 'new',
+        url: win.props.prefill.url,
+        name: fileNameFromUrl(win.props.prefill.url),
+        ...(win.props.prefill.parts ? { parts: win.props.prefill.parts } : {}),
+      });
     }
   }, [win.props?.prefill]);
 
@@ -499,6 +504,7 @@ export default function DownloadManager({ win }) {
         <NewDownloadDialog
           initialUrl={dialog.url}
           initialName={dialog.name}
+          initialParts={dialog.parts}
           settings={settings}
           onClose={() => setDialog(null)}
           onAdd={({ urls, connections, folder, startNow, size }) => {
@@ -844,9 +850,9 @@ function HandoffDialog({ items, parts, onClose, onDone }) {
   );
 }
 
-function NewDownloadDialog({ initialUrl = '', initialName = '', settings, onClose, onAdd }) {
+function NewDownloadDialog({ initialUrl = '', initialName = '', initialParts, settings, onClose, onAdd }) {
   const [urls, setUrls] = useState(initialUrl);
-  const [connections, setConnections] = useState(settings.connections);
+  const [connections, setConnections] = useState(initialParts || settings.connections);
   const [folder, setFolder] = useState('Downloads');
   const [startNow, setStartNow] = useState(true);
   const [size, setSize] = useState(null);
@@ -905,7 +911,7 @@ function NewDownloadDialog({ initialUrl = '', initialName = '', settings, onClos
               </select>
             </div>
             <div className="field">
-              <label>Simulated size</label>
+              <label>Size (auto-detected from the server)</label>
               <button
                 className="input"
                 style={{ textAlign: 'left', cursor: 'pointer' }}

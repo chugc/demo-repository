@@ -187,6 +187,20 @@ const setInputValue = async (selector, value) => {
   );
 };
 
+// Click a dock icon by the app it launches. Index-based clicks broke as soon as
+// the dock gained an icon, and the failure ("dialog does not open") looked like a
+// dialog bug rather than a wrong index.
+const clickDock = async (title) => {
+  const ok = await page.evaluate((t) => {
+    const el = document.querySelector(`.dock-item[title="${t}"]`);
+    if (!el) return false;
+    el.click();
+    return true;
+  }, title);
+  if (!ok) throw new Error(`no dock item titled "${title}"`);
+  await sleep(220);
+};
+
 const clickSelector = async (selector, index = 0) => {
   const box = await page.evaluate(
     (sel, i) => {
@@ -285,7 +299,7 @@ try {
   // ------------------------------------------------------- dock launches
   stage('windows');
   const windowsBefore = await page.evaluate(() => document.querySelectorAll('.window').length);
-  await clickSelector('.dock-item', 1);
+  await clickDock('File Explorer');
   await sleep(500);
   const windowsAfter = await page.evaluate(() => document.querySelectorAll('.window').length);
   check('dock click opens exactly one window', windowsAfter === windowsBefore + 1, `${windowsBefore} → ${windowsAfter}`);
@@ -477,7 +491,7 @@ try {
   stage('downloads');
   await page.keyboard.press('Escape'); // dismiss any leftover popover
   await sleep(200);
-  await clickSelector('.dock-item', 2); // Download Manager
+  await clickDock('Download Manager');
   await sleep(400);
   check('dock can re-open the Download Manager', (await page.$('.dm-toolbar')) !== null);
   await page.evaluate(() => {
@@ -737,7 +751,7 @@ try {
 
   // ------------------------------------------------ browser app nav
   stage('browser');
-  await clickSelector('.dock-item', 0); // CGC Browser
+  await clickDock('CGC Browser');
   await sleep(500);
   await page.evaluate(() => {
     const input = document.querySelector('.window:last-of-type input[spellcheck="false"]') || [...document.querySelectorAll('input[spellcheck="false"]')].pop();
@@ -771,7 +785,7 @@ try {
 
   // ------------------------------------------------ alt-tab switcher
   // Make sure at least two windows exist before switching between them.
-  await clickSelector('.dock-item', 1); // Files
+  await clickDock('File Explorer');
   await sleep(500);
   await page.keyboard.down('Alt');
   await page.keyboard.press('Tab');
@@ -880,7 +894,7 @@ try {
 
   // ------------------------------------------------ terminal drives the shell
   stage('terminal');
-  await clickSelector('.dock-item', 4); // Terminal
+  await clickDock('Terminal');
   await sleep(500);
   const hasTerminal = await page.evaluate(
     () => !![...document.querySelectorAll('.window')].find((w) => w.textContent.includes('cgc@college')),
@@ -975,6 +989,65 @@ try {
     `end-task buttons: ${killInfo}, windows ${beforeKill} → ${afterKill}`,
   );
   await shot('11-taskmanager');
+
+  // ------------------------------------------------ the college sites
+  // A desktop window cannot embed another origin, so each site app shows the
+  // site's own front page and a button that opens the live page.
+  stage('sites');
+  for (const host of ['chugc.cyou', 'chugc.bond', 'chugc.cc.cd']) {
+    check(`the desktop has a ${host} icon`, await page.evaluate(
+      (h) => [...document.querySelectorAll('.desktop-icon')].some((i) => i.textContent.includes(h)),
+      host,
+    ));
+  }
+  await page.evaluate(() => document.querySelector('.desktop-icon[data-icon-app="cyou"]')
+    ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+  await sleep(600);
+  check('double-clicking a site icon opens its window', await page.evaluate(
+    () => [...document.querySelectorAll('.window')].some((w) => (w.querySelector('.title')?.textContent || '').includes('chugc.cyou')),
+  ));
+  check('the site window shows its own address and a live-site button', await page.evaluate(() => {
+    const w = [...document.querySelectorAll('.window')].find((x) => (x.querySelector('.title')?.textContent || '').includes('chugc.cyou'));
+    const t = w?.querySelector('.window-body')?.innerText || '';
+    return t.includes('https://chugc.cyou') && /Open live site/.test(t);
+  }));
+  await shot('16-site-app');
+  check('the site offers a real file to try the engine', await page.evaluate(() => {
+    const w = [...document.querySelectorAll('.window')].find((x) => (x.querySelector('.title')?.textContent || '').includes('chugc.cyou'));
+    return /4 MB sample/.test(w?.querySelector('.window-body')?.innerText || '');
+  }));
+  check('the sample opens the download dialog at 100 parts', await page.evaluate(() => {
+    const w = [...document.querySelectorAll('.window')].find((x) => (x.querySelector('.title')?.textContent || '').includes('chugc.cyou'));
+    [...(w?.querySelectorAll('button') || [])].find((b) => b.textContent.includes('4 MB sample'))?.click();
+    return true;
+  }));
+  await sleep(1200);
+  check('the pre-filled URL and part count arrive in the dialog', await page.evaluate(() => {
+    const d = document.querySelector('.dm-dialog');
+    if (!d) return false;
+    const field = d.querySelector('textarea') || d.querySelector('input.input');
+    const url = field ? field.value : '';
+    return /__test\/sample\.bin/.test(url) && d.innerText.includes('100');
+  }));
+  await page.evaluate(() => [...document.querySelectorAll('.dm-dialog button')].find((b) => b.textContent.trim() === 'Cancel')?.click());
+  await sleep(300);
+  // home screen: one tile per site
+  await page.evaluate(() => document.querySelector('.dock-item[title*="College Home"]')?.click());
+  await sleep(600);
+  check('the home screen lists every site', await page.evaluate(() => {
+    const w = [...document.querySelectorAll('.window')].find((x) => (x.querySelector('.title')?.textContent || '') === 'College Home');
+    const t = w?.querySelector('.window-body')?.innerText || '';
+    return ['chugc.cyou', 'chugc.bond', 'chugc.cc.cd'].every((h) => t.includes(h));
+  }));
+  await shot('17-college-home');
+  await page.evaluate(() => {
+    const w = [...document.querySelectorAll('.window')].find((x) => (x.querySelector('.title')?.textContent || '') === 'College Home');
+    [...(w?.querySelectorAll('button') || [])].find((b) => b.textContent.includes('CGC Cyou'))?.click();
+  });
+  await sleep(400);
+  check('a home tile opens the site window', await page.evaluate(
+    () => [...document.querySelectorAll('.window')].filter((w) => (w.querySelector('.title')?.textContent || '').includes('chugc.cyou')).length === 1,
+  ));
 
   // ------------------------------------------------ every app opens cleanly
   stage('apps');

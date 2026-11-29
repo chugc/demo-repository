@@ -5,7 +5,8 @@ import { APPS, APP_MAP, WALLPAPERS } from '../lib/apps.js';
 import { AppIcon } from './AppIcon.jsx';
 import { clsx, clockSeconds, dateLong } from '../lib/utils.js';
 
-const DESKTOP_ITEMS = ['dm', 'browser', 'files', 'notes', 'notepad', 'settings'];
+// The college sites come first: they are what the desktop is for.
+const DESKTOP_ITEMS = ['cyou', 'bond', 'cccd', 'home', 'dm', 'browser', 'files', 'notes', 'notepad', 'settings'];
 
 export default function Desktop() {
   const os = useOS();
@@ -66,7 +67,7 @@ export default function Desktop() {
         />
       )}
 
-      <div className="desktop-icons">
+      <div className={clsx('desktop-icons', gnome && prefs.dockPosition === 'left' && 'beside-dock')}>
         {DESKTOP_ITEMS.map((id) => {
           const app = APP_MAP[id];
           if (!app) return null;
@@ -75,6 +76,7 @@ export default function Desktop() {
               key={id}
               className={clsx('desktop-icon', selected === id && 'selected')}
               data-icon-app={id}
+              title={app.siteUrl || app.name}
               onClick={(e) => {
                 e.stopPropagation();
                 setSelected(id);
@@ -85,7 +87,8 @@ export default function Desktop() {
               }}
             >
               <AppIcon app={app} size={40} />
-              <span>{app.name}</span>
+              {/* Site icons read better as a host name than as a window title */}
+              <span>{app.siteUrl ? app.siteUrl.replace('https://', '') : app.name}</span>
             </button>
           );
         })}

@@ -1,5 +1,5 @@
 // One place for the version string the UI prints. Bump together with package.json.
-export const APP_VERSION = '1.2.3';
+export const APP_VERSION = '1.3.0';
 export const APP_TAGLINE = 'x86_64 browser edition';
 
 // Where the app, the packages and the source live. Bumping the version above is

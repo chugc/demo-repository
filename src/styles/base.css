@@ -204,6 +204,12 @@ select {
   z-index: 1;
 }
 
+/* GNOME: the top panel and the dock own the top-left corner, so the icon grid
+   starts below the panel and to the right of the dock instead of underneath. */
+.desktop-icons.beside-dock {
+  inset: calc(var(--panel-h, 32px) + 8px) auto auto 84px;
+}
+
 .desktop-icon {
   width: 84px;
   height: 90px;
@@ -2183,6 +2189,16 @@ select.input {
   transform: translateX(-50%);
   flex-direction: row;
   border-radius: 16px;
+  /* More icons than a phone is wide: scroll inside the dock instead of
+     overflowing the screen. max-width also covers the extra slots that appear
+     when an unpinned app is running. */
+  max-width: calc(100% - 16px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.dock.horizontal::-webkit-scrollbar {
+  display: none;
 }
 
 .dock.autohide.vertical {
