@@ -34,12 +34,9 @@ win:
     - target: portable
       arch: [x64]
   icon: build/win/icon.ico
-  publisherName: Chunarughat Govt. College
   legalTrademarks: CGC Download Manager
   executableName: CGC Download Manager
   artifactName: CGC-Download-Manager-Setup-${version}.${ext}
-  # Unsigned by design; signing needs a certificate we do not have.
-  signAndEditExecutable: true
   requestedExecutionLevel: asInvoker
 
 portable:
