@@ -277,13 +277,41 @@ jobs:
           sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
           flatpak --version
       - name: Install the 24.08 SDK and Electron base app from Flathub
+        # System installation, not --user: as root there is no user session bus,
+        # so every `flatpak --user` command dies with "No medium found"/
+        # "cannot connect to session bus". As root flatpak-builder also runs
+        # without its (unavailable) sandbox, which is what we want here.
         run: |
-          flatpak remote-add --if-not-exists --user flathub https://flathub.org/repo/flathub.flatpakrepo
-          flatpak install -y --user --noninteractive flathub org.freedesktop.Sdk//24.08 org.electronjs.Electron2.BaseApp//24.08
+          flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install -y --noninteractive flathub org.freedesktop.Sdk//24.08 org.electronjs.Electron2.BaseApp//24.08
+          flatpak list --runtime --columns=ref | tee /tmp/runtimes.txt
+          grep -q 'org.electronjs.Electron2.BaseApp/x86_64/24.08' /tmp/runtimes.txt
+      - name: Make flatpak's own reports visible in the annotations
+        run: |
+          # flatpak and flatpak-builder log to files as well as stderr; the raw
+          # job log is not always downloadable, so surface the last lines here.
+          for f in /tmp/flatpak*.log ~/.local/share/flatpak/repo/*.log; do
+            [ -f "$f" ] || continue
+            echo "::group::$f"
+            tail -n 40 "$f"
+            echo "::endgroup::"
+          done
       - name: Check the manifest against the tree (offline)
         run: npm run test:flatpak
       - name: Build the bundle
-        run: node scripts/pack-flatpak.mjs --check && node scripts/pack-flatpak.mjs
+        run: |
+          node scripts/pack-flatpak.mjs --check && node scripts/pack-flatpak.mjs 2>&1 | tee /tmp/flatpak-build.log
+          exit ${PIPESTATUS[0]}
+      - name: Report what came out
+        if: always()
+        run: |
+          if ls release/flatpak/*.flatpak >/dev/null 2>&1; then
+            ls -lh release/flatpak/*.flatpak
+          else
+            echo "::warning title=flatpak::no bundle this run — see reason= in the previous step's log"
+            ls -la release/flatpak 2>/dev/null || echo "(release/flatpak does not exist)"
+            tail -n 25 /tmp/flatpak-build.log 2>/dev/null || true
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: cgc-download-manager-flatpak
