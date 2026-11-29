@@ -119,9 +119,19 @@ inside the installer.
 ```bash
 npm run build:win      # renderer + .ico + bundled extension  → dist/win
 npm run electron:win   # run it locally (uses the Electron in node_modules)
-npm run test:win       # boot it headless and check it (13 checks)
+npm run test:win       # boot it headless and check it (14 checks + package self-test)
 npm run dist:win       # Windows installer → dist/CGC-Download-Manager-Setup-<version>.exe
 ```
+
+The `.exe` itself is built on a Windows runner, because Windows tooling is needed
+to stamp the icon and build the NSIS installer (there is no wine on the Linux CI):
+
+**Actions tab → “Windows app” → Run workflow** → download the
+`CGC-Download-Manager-Windows` artifact, which contains
+`CGC-Download-Manager-Setup-<version>.exe` (installer) and
+`CGC-Download-Manager-Portable-<version>.exe` (no install). It also runs on a
+`v*` tag. The job smoke-tests the build on Windows and then unpacks
+`app.asar` to prove the desktop shell is **not** in it.
 
 What you get:
 
