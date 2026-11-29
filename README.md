@@ -55,7 +55,7 @@ This fetches **real bytes over HTTP**, the way IDM does — not a simulated bar:
   → [docs/EXTENSION.md](docs/EXTENSION.md)
 
 ```bash
-npm run pack:extension      # -> extension/cgc-download-manager-1.5.2.zip
+npm run pack:extension      # -> extension/cgc-download-manager-1.5.3.zip
 ```
 
 ## Install on Linux
@@ -66,16 +66,16 @@ Grab them from **[the latest release](https://github.com/chugc/demo-repository/r
 
 | Distro | Package | Command |
 | --- | --- | --- |
-| **Any distribution** (sandboxed) | `edu.bd.chunarughat.cgc-1.5.2.flatpak` | `flatpak install ./edu.bd.chunarughat.cgc-1.5.2.flatpak` — **built separately**, see below |
-| Ubuntu · Debian · Kali · Mint · Pop!_OS | `cgc-download-manager_1.5.2_amd64.deb` | `sudo apt install ./cgc-download-manager_1.5.2_amd64.deb` |
-| Fedora · RHEL · openSUSE (rpm) | `cgc-download-manager-1.5.2.x86_64.rpm` | `sudo dnf install ./cgc-download-manager-1.5.2.x86_64.rpm` |
-| Arch · Manjaro · EndeavourOS (package) | `cgc-download-manager-1.5.2-1-x86_64.pkg.tar.gz` | `sudo pacman -U cgc-download-manager-1.5.2-1-x86_64.pkg.tar.gz` |
+| **Any distribution** (sandboxed) | `edu.bd.chunarughat.cgc-1.5.3.flatpak` | `flatpak install ./edu.bd.chunarughat.cgc-1.5.3.flatpak` — **built separately**, see below |
+| Ubuntu · Debian · Kali · Mint · Pop!_OS | `cgc-download-manager_1.5.3_amd64.deb` | `sudo apt install ./cgc-download-manager_1.5.3_amd64.deb` |
+| Fedora · RHEL · openSUSE (rpm) | `cgc-download-manager-1.5.3.x86_64.rpm` | `sudo dnf install ./cgc-download-manager-1.5.3.x86_64.rpm` |
+| Arch · Manjaro · EndeavourOS (package) | `cgc-download-manager-1.5.3-1-x86_64.pkg.tar.gz` | `sudo pacman -U cgc-download-manager-1.5.3-1-x86_64.pkg.tar.gz` |
 | Arch · Manjaro (build it yourself) | `distro/arch/PKGBUILD` | `cd distro/arch && makepkg -si` |
-| Any distro (no root needed) | `CGC.Download.Manager-1.5.2.AppImage` | `chmod +x CGC.Download.Manager-1.5.2.AppImage && ./CGC.Download.Manager-1.5.2.AppImage` |
-| Any distro (unpacked tree) | `cgc-download-manager-1.5.2.tar.gz` | `tar xf … && ./cgc-download-manager-1.5.2/cgc-download-manager` |
+| Any distro (no root needed) | `CGC.Download.Manager-1.5.3.AppImage` | `chmod +x CGC.Download.Manager-1.5.3.AppImage && ./CGC.Download.Manager-1.5.3.AppImage` |
+| Any distro (unpacked tree) | `cgc-download-manager-1.5.3.tar.gz` | `tar xf … && ./cgc-download-manager-1.5.3/cgc-download-manager` |
 | Windows · macOS · any browser (offline) | `cgc-download-manager.html` | double-click it — no install needed |
 | …on a slow connection | `cgc-download-manager.html.gz` | `gunzip -k cgc-download-manager.html.gz`, then open the `.html` |
-| Chrome · Edge · Brave extension | `cgc-download-manager-1.5.2.zip` | `chrome://extensions` → Developer mode → Load unpacked |
+| Chrome · Edge · Brave extension | `cgc-download-manager-1.5.3.zip` | `chrome://extensions` → Developer mode → Load unpacked |
 
 Nine files, every one of them the same app. **The `.flatpak` is the one that works on every
 distribution without root** — Flatpak pulls its runtime itself, so the file stays small. It is
@@ -201,7 +201,7 @@ to read-only: that policy is a hard ceiling, and then an org owner has to relax 
 
 Notes that save time:
 
-- The **AppImage** (`CGC.Download.Manager-1.5.2.AppImage`) needs no root and works on every distro, so it is
+- The **AppImage** (`CGC.Download.Manager-1.5.3.AppImage`) needs no root and works on every distro, so it is
   the one to share in an issue or a README download button.
 - **The release job builds the app once.** It stages the unpacked Electron tree with
   `--linux dir`, then packs `.deb`, `.rpm`, `.AppImage` and `.tar.gz` from that same tree with
