@@ -56,6 +56,48 @@ jobs:
           grep -q 'data:image/jpeg;base64' cgc-download-manager.html   # wallpaper inlined
           ! grep -q 'dist/app.js' cgc-download-manager.html            # nothing external
 
+  windows:
+    # The Windows product is a different entry point (only the Download
+    # Manager, no desktop shell). It must be built and booted on every PR that
+    # touches it, or "also ships for Windows" is just a claim in the README.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build the Windows renderer and the .ico
+        run: npm run build:win
+      - name: Install the browser driver (not a project dependency)
+        run: npm i --no-save puppeteer-core@23
+      - name: Boot the Windows build and check it
+        env:
+          # /usr/bin/google-chrome is pre-installed on ubuntu-latest.
+          PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
+          # ...and if it is ever not there, fail instead of skipping.
+          E2E_REQUIRED: '1'
+        run: |
+          set +e
+          node scripts/windows-test.mjs 2>&1 | tee /tmp/win.log
+          status=${PIPESTATUS[0]}
+          echo "=== failing checks:"
+          grep -E '^✗' /tmp/win.log || echo "(none in the log)"
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-build
+          path: |
+            dist/win/app.js
+            dist/win/app.css
+            dist/win/index.html
+            build/win/icon.ico
+          if-no-files-found: error
+          retention-days: 5
+
   browser-qa:
     # Real Chromium pass over the shell: windows, tiling, overview, Alt+Tab,
     # downloads, lock screen, mobile layout, the three college-site apps.
@@ -73,7 +115,7 @@ jobs:
       - run: npm ci
       - name: Install the browser driver (not a project dependency)
         run: npm i --no-save puppeteer-core@23
-      - name: Run the 112-check UI suite
+      - name: Run the 115-check UI suite
         env:
           # a missing browser must fail this job, never silently skip it
           E2E_REQUIRED: '1'

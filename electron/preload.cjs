@@ -23,4 +23,16 @@ contextBridge.exposeInMainWorld('cgc', {
     ipcRenderer.on('cgc:open-app', listener);
     return () => ipcRenderer.removeListener('cgc:open-app', listener);
   },
+  /** Windows build: "File → New download…" and the taskbar toast channel. */
+  notify: (title, body) => ipcRenderer.invoke('cgc:notify', title, body),
+  onMenu: (cb) => {
+    const listener = (_e, action) => cb(action);
+    ipcRenderer.on('cgc:menu', listener);
+    return () => ipcRenderer.removeListener('cgc:menu', listener);
+  },
+  onToast: (cb) => {
+    const listener = (_e, toast) => cb(toast);
+    ipcRenderer.on('cgc:toast', listener);
+    return () => ipcRenderer.removeListener('cgc:toast', listener);
+  },
 });

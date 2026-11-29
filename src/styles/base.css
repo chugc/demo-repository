@@ -3284,3 +3284,68 @@ html[data-motion='reduced'] *::after {
   will-change: transform, clip-path, opacity;
   transform-origin: 50% 50%;
 }
+
+/* ---------------------------------------------------------------------------
+   Windows build: native app chrome (src/renderer-windows.jsx)
+   ---------------------------------------------------------------------------
+   This is the *only* styling the Windows build adds — the Download Manager
+   itself is the same component and the same stylesheet as the desktop app.
+   `-webkit-app-region: drag` turns the bar into the window's drag handle, and
+   the buttons are opt-outs so they stay clickable.
+   ------------------------------------------------------------------------ */
+.win-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--surface);
+}
+
+.win-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px;
+  flex: none;
+  background: #101828;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.win-titlebar .win-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #e8eefc;
+}
+
+.win-mark {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: linear-gradient(150deg, #4facfe, #1f6feb);
+}
+
+.win-meta {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10.5px;
+  color: #9fb0cc;
+}
+
+.win-tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.win-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}

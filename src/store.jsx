@@ -69,7 +69,13 @@ function loadPrefs() {
   }
 }
 
-const OSContext = createContext(null);
+/**
+ * Exported so a second entry point can provide the same OS surface without
+ * pulling in the desktop shell. The Windows build (src/renderer-windows.jsx)
+ * mounts only the Download Manager and supplies a tiny stand-in store; the
+ * component itself, its hook and its expectations stay identical.
+ */
+export const OSContext = createContext(null);
 
 export function OSProvider({ children }) {
   const [windows, setWindows] = useState([]);

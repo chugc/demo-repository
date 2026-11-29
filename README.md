@@ -13,6 +13,8 @@ CGC Campus Wi-Fi). Nothing inside still calls itself by the old demo name.
 
 ![Chunarughat Govt. College desktop with the top panel, dock and Download Manager](docs/gnome-desktop.png)
 
+<p align="center"><img src="docs/windows-app.png" width="70%" alt="CGC Download Manager as a standalone Windows app" /></p>
+
 <p align="center">
   <img src="docs/gnome-overview.png" width="32%" alt="Activities overview with workspaces" />
   <img src="docs/gnome-lock.png" width="32%" alt="Lock screen" />
@@ -73,6 +75,7 @@ Grab them from **[the latest release](https://github.com/chugc/demo-repository/r
 | Arch · Manjaro (build it yourself) | `distro/arch/PKGBUILD` | `cd distro/arch && makepkg -si` |
 | Any distro (no root needed) | `CGC.Download.Manager-1.5.4.AppImage` | `chmod +x CGC.Download.Manager-1.5.4.AppImage && ./CGC.Download.Manager-1.5.4.AppImage` |
 | Any distro (unpacked tree) | `cgc-download-manager-1.5.4.tar.gz` | `tar xf … && ./cgc-download-manager-1.5.4/cgc-download-manager` |
+| **Windows 10/11** (app, extension included) | `CGC-Download-Manager-Setup-<version>.exe` | run the installer — see [Windows](#windows-the-download-manager-on-its-own) |
 | Windows · macOS · any browser (offline) | `cgc-download-manager.html` | double-click it — no install needed |
 | …on a slow connection | `cgc-download-manager.html.gz` | `gunzip -k cgc-download-manager.html.gz`, then open the `.html` |
 | Chrome · Edge · Brave extension | `cgc-download-manager-1.5.4.zip` | `chrome://extensions` → Developer mode → Load unpacked |
@@ -106,6 +109,40 @@ npm run dist:rpm        # only the RPM package
 npm run dist:appimage   # only the portable AppImage
 npm run electron        # run the native window straight from source
 ```
+
+### Windows: the Download Manager on its own
+
+The Linux packages ship the whole demo desktop. On Windows that is not what you
+want: this build is **only the download manager**, with the browser extension
+inside the installer.
+
+```bash
+npm run build:win      # renderer + .ico + bundled extension  → dist/win
+npm run electron:win   # run it locally (uses the Electron in node_modules)
+npm run test:win       # boot it headless and check it (13 checks)
+npm run dist:win       # Windows installer → dist/CGC-Download-Manager-Setup-<version>.exe
+```
+
+What you get:
+
+* the same Download Manager — same 100-part engine, pause/resume, queue, link
+  detector, capture list — in a normal window with a **native** Windows title bar;
+* **no desktop shell**: no panel, no dock, no activities overview, no virtual
+  file system;
+* the **extension pre-loaded** from inside the app (`unpacked` folder shipped
+  next to the renderer), so `chrome://extensions` already has it and right-click
+  → *Download with CGC* works. About box reports whether it loaded.
+
+Honest limits on Windows, because they matter before you install it:
+
+* **The `.exe` is not code-signed.** Windows SmartScreen will warn on first run
+  ("unknown publisher"); that is expected for an unsigned build. Choose *More
+  info → Run anyway*, or build it yourself with `npm run dist:win`.
+* Downloading still happens in the renderer, so the usual browser rules apply:
+  a server that sends no `Access-Control-Allow-Origin` for cross-origin files
+  will refuse the range requests, and DRM-protected media cannot be fetched.
+* The extension is loaded for the app's own session, not for Chrome/Edge. For
+  those, load `cgc-download-manager-<version>.zip` manually.
 
 ### The desktop shell
 
@@ -155,7 +192,7 @@ The short version:
 
 | Workflow | Runs on | Produces |
 | --- | --- | --- |
-| `checks.yml` | pull request, and pushes to `main` | unit tests, headless desktop boot, single-file build, icons; the 112-check browser QA on pull requests |
+| `checks.yml` | pull request, and pushes to `main` | unit tests, headless desktop boot, single-file build, icons; the 115-check browser QA on pull requests |
 | `pages.yml` | push to `main` | the playable web demo on GitHub Pages |
 | `proof-html.yml` | pull request that touches docs | dead-link check |
 | `release.yml` | tag `v*` or manual | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, `cgc-download-manager.html`, extension zip, `SHA256SUMS` |
@@ -378,6 +415,7 @@ scripts/                build, dev server, static server, smoke/engine/extension
 | --- | --- |
 | `docs/gnome-desktop.png` | top panel, bottom dock and a live transfer |
 | `docs/desktop-effects.png` | Settings → Desktop → Desktop effects (the Plasma effect switches) |
+| `docs/windows-app.png` | the standalone Windows build (Download Manager only, no desktop shell) |
 | `docs/gnome-overview.png` | Activities with window thumbnails and workspace strip |
 | `docs/gnome-lock.png` | lock screen |
 | `docs/gnome-light.png` | light theme with a second window open |
