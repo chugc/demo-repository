@@ -66,7 +66,7 @@ Grab them from **[the latest release](https://github.com/chugc/demo-repository/r
 
 | Distro | Package | Command |
 | --- | --- | --- |
-| **Any distribution** (sandboxed) | `edu.bd.chunarughat.cgc-1.5.0.flatpak` | `flatpak install ./edu.bd.chunarughat.cgc-1.5.0.flatpak` |
+| **Any distribution** (sandboxed) | `edu.bd.chunarughat.cgc-1.5.0.flatpak` | `flatpak install ./edu.bd.chunarughat.cgc-1.5.0.flatpak` — **built separately**, see below |
 | Ubuntu · Debian · Kali · Mint · Pop!_OS | `cgc-download-manager_1.5.0_amd64.deb` | `sudo apt install ./cgc-download-manager_1.5.0_amd64.deb` |
 | Fedora · RHEL · openSUSE (rpm) | `cgc-download-manager-1.5.0.x86_64.rpm` | `sudo dnf install ./cgc-download-manager-1.5.0.x86_64.rpm` |
 | Arch · Manjaro · EndeavourOS (package) | `cgc-download-manager-1.5.0-1-x86_64.pkg.tar.gz` | `sudo pacman -U cgc-download-manager-1.5.0-1-x86_64.pkg.tar.gz` |
@@ -78,9 +78,11 @@ Grab them from **[the latest release](https://github.com/chugc/demo-repository/r
 | Chrome · Edge · Brave extension | `cgc-download-manager-1.5.0.zip` | `chrome://extensions` → Developer mode → Load unpacked |
 
 Nine files, every one of them the same app. **The `.flatpak` is the one that works on every
-distribution without root** — Flatpak pulls its runtime itself, so the file stays small. The `.deb`,
-`.rpm` and `.pacman` are native packages for people who want their package manager to own the app;
-the AppImage and `tar.gz` need no installation at all.
+distribution without root** — Flatpak pulls its runtime itself, so the file stays small. It is
+built by its own workflow (`.github/workflows/flatpak.yml`, run it from the Actions tab) because
+GitHub's runner cannot install the Flathub runtime this project needs, so it is not attached to a
+release automatically. The `.deb`, `.rpm` and `.pkg.tar.gz` are native packages for people who want
+their package manager to own the app; the AppImage and `tar.gz` need no installation at all.
 
 Then launch **CGC Download Manager** from your application menu, or run `cgc-download-manager` in a terminal. The
 packages install a `.desktop` entry (`Utility;Network;FileTransfer;`), a hicolor icon set and a

@@ -6,6 +6,11 @@
 #   • cgc-download-manager-<version>.x86_64.rpm Fedora · RHEL · openSUSE
 #   • cgc-download-manager-<version>.tar.gz    Arch · Manjaro (also what the PKGBUILD expects)
 #   • cgc-download-manager-<v>-1-x86_64.pkg.tar.gz  Arch · Manjaro (real `pacman -U` package, no makepkg, no fpm)
+#
+# Not in this workflow: the .flatpak. It needs a Flathub runtime and a
+# flatpak-builder that works on the runner, which failed four different ways; it
+# lives in flatpak.yml, can be run from the Actions tab, and never blocks a
+# release.
 #   • cgc-download-manager.html.gz             the single file, compressed for a ~10× smaller download
 #
 # <version> is package.json's "version", not the tag — bump it before tagging.
@@ -216,20 +221,6 @@ jobs:
           echo "=== executable inside the deb:"; dpkg-deb -c "$DEB" | grep -E 'bin/|opt/' | head -5
           ls release/rpm/*.rpm 2>/dev/null || echo "::warning::no rpm this run (rpmbuild failed; see the annotations)"
 
-      - name: Write SHA256SUMS
-        run: |
-          mkdir -p release/sums
-          # (the Arch package is checksummed here as well; it is built by the
-          # separate `arch` job, so find it wherever it landed)
-          node scripts/checksums.mjs release/deb release/rpm release/appimage release/targz
-          # one combined file for the release page, with every package in it
-          # (explicit list: a glob would also match release/sums itself)
-          : > release/sums/SHA256SUMS
-          for d in deb rpm appimage targz; do
-            [ -f "release/$d/SHA256SUMS" ] && cat "release/$d/SHA256SUMS" >> release/sums/SHA256SUMS
-          done
-          echo "=== SHA256SUMS:"; cat release/sums/SHA256SUMS
-          test -s release/sums/SHA256SUMS
       # The artefacts are only a handover to the `publish` job below, so they
       # expire in a day and — on a tag run — are not kept at all once published:
       # the files on the Release page are the real deliverable, and a Free org
@@ -242,96 +233,7 @@ jobs:
             release/rpm/*.rpm
             release/appimage/*.AppImage
             release/targz/*.tar.gz
-            release/pacman/*.pkg.tar.gz
-            release/sums/SHA256SUMS
           if-no-files-found: error
-          retention-days: 1
-
-
-  flatpak:
-    # A .flatpak is the only package that installs on every distribution without
-    # root and without a distro package manager. It is deliberately the last job
-    # and never blocks the release: building it needs flatpak-builder plus a
-    # ~1.5 GB runtime download from Flathub, which may be unavailable or slow.
-    # scripts/pack-flatpak.mjs exits 0 with a clear warning when it cannot build,
-    # so a missing Flatpak costs a warning, never a red release.
-    name: Flatpak bundle (best effort)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: node scripts/make-icons.mjs
-      - name: Install flatpak + flatpak-builder
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
-          flatpak --version
-      - name: Install the SDK and the Electron base app from Flathub
-        # 23.08 is the *older* branch, and that is deliberate: the Electron base
-        # app is published per freedesktop branch, and 23.08 ships Electron 31
-        # while 24.08 moved on to 39. The app in this repository is pinned to
-        # Electron 38 in package.json, but inside Flatpak only main.cjs runs
-        # (the runtime is the base app's), and main.cjs uses nothing newer than
-        # Electron 31 APIs. 23.08 also survived longer as the "stable" branch, so
-        # its base app is the one that is really on Flathub.
-        # The 24.08 pair is tried first: whichever installs is what we build with,
-        # and the manifest picks the same branch through FLATPAK_BRANCH.
-        run: |
-          flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-          for branch in 23.08 24.08; do
-            echo "=== trying $branch"
-            if flatpak install -y --noninteractive flathub \
-                 "org.freedesktop.Sdk//$branch" "org.electronjs.Electron2.BaseApp//$branch"; then
-              echo "using $branch"
-              echo "FLATPAK_BRANCH=$branch" >> "$GITHUB_ENV"
-              break
-            fi
-            echo "::warning title=flatpak::$branch is not installable, trying the next branch"
-          done
-          test -n "${FLATPAK_BRANCH:-}" || { echo "::error title=flatpak::no freedesktop branch could be installed"; exit 1; }
-          flatpak list --runtime --columns=ref | tee /tmp/runtimes.txt
-          grep -q "org.electronjs.Electron2.BaseApp/x86_64/$FLATPAK_BRANCH" /tmp/runtimes.txt
-      - name: Make flatpak's own reports visible in the annotations
-        run: |
-          # flatpak and flatpak-builder log to files as well as stderr; the raw
-          # job log is not always downloadable, so surface the last lines here.
-          for f in /tmp/flatpak*.log ~/.local/share/flatpak/repo/*.log; do
-            [ -f "$f" ] || continue
-            echo "::group::$f"
-            tail -n 40 "$f"
-            echo "::endgroup::"
-          done
-      - name: Check the manifest against the tree (offline)
-        run: npm run test:flatpak
-      - name: Build the bundle
-        env:
-          # 23.08 or 24.08, whichever the install step managed to get
-          FLATPAK_BRANCH: ${{ env.FLATPAK_BRANCH }}
-        run: |
-          node scripts/pack-flatpak.mjs --check && node scripts/pack-flatpak.mjs 2>&1 | tee /tmp/flatpak-build.log
-          exit ${PIPESTATUS[0]}
-      - name: Report what came out
-        if: always()
-        run: |
-          if ls release/flatpak/*.flatpak >/dev/null 2>&1; then
-            ls -lh release/flatpak/*.flatpak
-          else
-            echo "::warning title=flatpak::no bundle this run — see reason= in the previous step's log"
-            ls -la release/flatpak 2>/dev/null || echo "(release/flatpak does not exist)"
-            tail -n 25 /tmp/flatpak-build.log 2>/dev/null || true
-          fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: cgc-download-manager-flatpak
-          path: release/flatpak/*.flatpak
-          if-no-files-found: warn
           retention-days: 1
 
 
@@ -377,7 +279,7 @@ jobs:
 
   publish:
     name: Attach everything to the release
-    needs: [web, linux, flatpak, arch]
+    needs: [web, linux, arch]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -405,9 +307,29 @@ jobs:
           # and must be there, otherwise this release is missing a promised format.
           set -- files/*.pkg.tar.gz
           [ -s "$1" ] || { echo "::error title=missing::no Arch .pkg.tar.gz in the artefacts"; missing=1; }
+          # .flatpak is built by the separate "Flatpak bundle" workflow (run it
+          # from the Actions tab); a release does not depend on it.
           set -- files/*.flatpak
-          [ -s "$1" ] || echo "::warning title=missing::no .flatpak bundle this run (the flatpak job is best-effort)"
+          [ -s "$1" ] || echo "::notice title=missing::no .flatpak in this release — run the Flatpak bundle workflow and upload it"
           [ "$missing" = 0 ]
+      - name: Write SHA256SUMS over every attached file
+        run: |
+          # One checksum file that covers *all* attached files. Previously it only
+          # listed the four fpm archives, so the .html, the extension zip and the
+          # Arch package could not be verified at all — a silent gap, since every
+          # release looked fine.
+          rm -f files/SHA256SUMS
+          node scripts/checksums.mjs files
+          echo "=== SHA256SUMS"; cat files/SHA256SUMS
+          # every file except the sums itself must appear in it
+          missing=0
+          for f in files/*; do
+            base=$(basename "$f")
+            [ "$base" = "SHA256SUMS" ] && continue
+            grep -q "  $base$" files/SHA256SUMS || { echo "::error title=sums::$base is not in SHA256SUMS"; missing=1; }
+          done
+          [ "$missing" = 0 ]
+          echo "::notice title=sums::SHA256SUMS covers $(ls files | wc -l) files"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
@@ -422,9 +344,9 @@ jobs:
             | Ubuntu · Debian · Kali · Mint · Pop!_OS | `cgc-download-manager_*_amd64.deb` | `sudo apt install ./cgc-download-manager_*_amd64.deb` |
             | Fedora · RHEL · openSUSE | `cgc-download-manager-*.x86_64.rpm` | `sudo dnf install ./cgc-download-manager-*.x86_64.rpm` |
             | Any Linux (no root) | `CGC.Download.Manager-*.AppImage` | `chmod +x CGC.Download.Manager-*.AppImage && ./CGC.Download.Manager-*.AppImage` |
+            | Any Linux (unpacked tree) | `cgc-download-manager-*.tar.gz` | `tar xf cgc-download-manager-*.tar.gz && ./cgc-download-manager-*/cgc-download-manager` |
             | Arch · Manjaro · EndeavourOS | `cgc-download-manager-*-x86_64.pkg.tar.gz` | `sudo pacman -U cgc-download-manager-*-x86_64.pkg.tar.gz` |
             | Arch · Manjaro (build from source) | `distro/arch/PKGBUILD` | `cd distro/arch && makepkg -si` |
-            | **Every distribution** | `edu.bd.chunarughat.cgc-*.flatpak` | `flatpak install ./edu.bd.chunarughat.cgc-*.flatpak` (needs Flatpak installed) |
             | Windows · macOS · any browser | `cgc-download-manager.html` | double-click it — no install needed |
             | …on a slow connection | `cgc-download-manager.html.gz` | `gunzip -k cgc-download-manager.html.gz` → then open the `.html` |
             | Chrome · Edge · Brave | `cgc-download-manager-*.zip` | `chrome://extensions` → Developer mode → Load unpacked (unzip first) |
@@ -437,7 +359,9 @@ jobs:
             sha256sum -c SHA256SUMS --ignore-missing
             ```
 
-            Every distributable format this project can build is above — pick the one your machine understands.
+            Every format this project builds on CI is above — pick the one your machine understands. A
+            `.flatpak` is built separately (Actions → "Flatpak bundle") because GitHub's runner cannot
+            install the Flathub runtime.
             The AppImage is the quickest way to try it on Linux; the single `.html` file is the whole
             desktop bundled into one offline page (the `.gz` is the same bytes, ~10× smaller).
             The playable web demo lives at https://chugc.github.io/demo-repository/
