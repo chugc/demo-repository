@@ -14,6 +14,10 @@ import {
   HardDrive,
   Cpu,
   Zap,
+  Square,
+  Minimize2,
+  Layers,
+  MousePointerClick,
 } from 'lucide-react';
 import { useOS, ACCENTS } from '../store.jsx';
 import { WALLPAPERS } from '../lib/apps.js';
@@ -21,6 +25,7 @@ import { useDownloads } from '../lib/useDownloads.js';
 import { Switch, Segmented, SpeedGraph } from '../components/ui.jsx';
 import { clsx, formatBytes, formatSpeed } from '../lib/utils.js';
 import { vfs } from '../lib/vfs.js';
+import { canAnimate, spawnClickRipple } from '../lib/effects.js';
 import { APP_VERSION, DEMO_URL, RELEASE_URL, REPO_URL } from '../lib/version.js';
 
 const SECTIONS = [
@@ -189,10 +194,14 @@ export default function Settings() {
               <div>
                 <div style={{ fontSize: 12.5 }}>Reduce animations</div>
                 <div className="muted" style={{ fontSize: 11 }}>
-                  Minimise window and menu transitions
+                  Turns every desktop effect off at once — the same switch your operating system's
+                  “reduce motion” setting uses.
                 </div>
               </div>
             </label>
+            <div className="muted" style={{ fontSize: 11.5, marginTop: 6 }}>
+              Individual effects live in <b>Desktop → Desktop effects</b>.
+            </div>
           </>
         )}
 
@@ -474,6 +483,129 @@ function NativeInfo() {
   );
 }
 
+/**
+ * Settings → Desktop → Effects. The same list Plasma's System Settings shows,
+ * with a one-line "what you will actually see" under each, because an effects
+ * switch that the user cannot picture is a switch nobody turns on.
+ *
+ * Each tile carries a live mini-preview: clicking it replays that effect on the
+ * tile itself, so the value of the switch is visible before the window closes.
+ */
+const EFFECTS = [
+  {
+    key: 'openClose',
+    name: 'Scale',
+    icon: Square,
+    desc: 'New windows grow out of their own frame; closing ones shrink away.',
+  },
+  {
+    key: 'minimize',
+    name: 'Genie',
+    icon: Minimize2,
+    desc: 'A window flies down into its dock icon and comes back from it.',
+  },
+  {
+    key: 'slide',
+    name: 'Slide',
+    icon: Layers,
+    desc: 'Switching workspace slides the desktop instead of cutting to it.',
+  },
+  {
+    key: 'dim',
+    name: 'Dim inactive',
+    icon: Moon,
+    desc: 'Windows in the background step back so the focused one reads first.',
+  },
+  {
+    key: 'clickRipple',
+    name: 'Mouse click',
+    icon: MousePointerClick,
+    desc: 'A ring spreads from the pointer on every click — handy in screen shares.',
+  },
+  {
+    key: 'dockBounce',
+    name: 'Launcher feedback',
+    icon: Zap,
+    desc: 'A dock icon bounces the moment you launch it.',
+  },
+];
+
+function EffectsPanel() {
+  const os = useOS();
+  const { prefs } = os;
+  const fx = prefs.fx || {};
+  const off = prefs.reduceMotion;
+  const set = (key, value) => os.setPref({ fx: { ...(prefs.fx || {}), [key]: value } });
+
+  const preview = (key, el) => {
+    if (!el || off || !canAnimate()) return;
+    try {
+      if (key === 'openClose' || key === 'dockBounce' || key === 'slide') {
+        el.animate(
+          [
+            { transform: 'translateY(0) scale(1)', opacity: 1 },
+            { transform: 'translateY(-6px) scale(1.03)', opacity: 0.95, offset: 0.4 },
+            { transform: 'translateY(0) scale(1)', opacity: 1 },
+          ],
+          { duration: 420, easing: 'cubic-bezier(0.3, 1.3, 0.4, 1)' },
+        );
+      } else if (key === 'dim') {
+        el.animate(
+          [{ filter: 'brightness(1)' }, { filter: 'brightness(0.72) saturate(0.8)' }, { filter: 'brightness(1)' }],
+          { duration: 700, easing: 'ease-in-out' },
+        );
+      } else {
+        const r = el.getBoundingClientRect();
+        spawnClickRipple(r.x + r.width / 2, r.y + r.height / 2);
+      }
+    } catch {
+      /* ignore */
+    }
+  };
+
+  return (
+    <>
+      <h2 style={{ ...h2, marginTop: 22 }}>Desktop effects</h2>
+      <div className="fx-grid">
+        {EFFECTS.map((e) => {
+          const Icon = e.icon;
+          const on = !!fx[e.key] && !off;
+          return (
+            <div
+              key={e.key}
+              data-fx={e.key}
+              className={clsx('fx-card', on && 'on', off && 'blocked')}
+              onClick={(ev) => preview(e.key, ev.currentTarget)}
+            >
+              <div className="fx-card-head">
+                <span className="fx-badge">
+                  <Icon size={14} />
+                </span>
+                <b>{e.name}</b>
+                <Switch
+                  checked={!!fx[e.key]}
+                  onChange={(v) => {
+                    set(e.key, v);
+                    if (v) preview(e.key, document.querySelector(`.fx-card[data-fx="${e.key}"]`));
+                  }}
+                  label={`${e.name} effect`}
+                />
+              </div>
+              <p>{e.desc}</p>
+              {off && <small className="fx-off">Off — “Reduce animations” is on.</small>}
+            </div>
+          );
+        })}
+      </div>
+      <div className="muted" style={{ fontSize: 11.5, marginTop: 8, lineHeight: 1.55 }}>
+        These are real KWin-style effects, not CSS hover states: windows are scaled and translated on
+        the compositor, so a smoke test in this repo asserts a window actually animates while it
+        opens. Click a tile to replay its effect.
+      </div>
+    </>
+  );
+}
+
 /** GNOME/COSMIC-style desktop preferences. */
 function DesktopSection() {
   const os = useOS();
@@ -567,6 +699,8 @@ function DesktopSection() {
           The dock sits on the bottom edge like a KDE Plasma panel. Maximised windows and desktop icons
           stop above it, and <b>Super + T</b> arranges every open window in a grid.
         </div>
+
+        <EffectsPanel />
         <label className="row" style={{ gap: 10 }}>
           <Switch checked={prefs.showSeconds} onChange={(v) => os.setPref({ showSeconds: v })} label="Clock seconds" />
           <span style={{ fontSize: 12.5 }}>Show seconds in the top bar clock</span>

@@ -121,8 +121,14 @@ npm run electron        # run the native window straight from source
 - **Keyboard** — `Super+←/→` tiling, `Super+↑` maximise, `Super+T` arrange every window in a
   grid, `Alt+Tab` switcher, `Super+L` lock, `Ctrl+Alt+Space` overview, `Ctrl+Shift+D` Download
   Manager.
+- **Desktop effects (KDE Plasma style)** — Scale (windows grow out of their frame), Genie
+  (minimise into the dock icon), Slide (workspace switches slide the desktop), Dim inactive,
+  Mouse click ripples and launcher feedback. Real compositor animations, not CSS hover states:
+  `document.getAnimations()` reports them, and the e2e suite asserts they run — and that they
+  stop when switched off. **Settings → Desktop → Desktop effects** toggles each one, and
+  “Reduce animations” (or the OS `prefers-reduced-motion` setting) wins over all of them.
 - **Settings → Desktop** — switch between the GNOME/COSMIC shell and the Windows 11 shell,
-  workspace count, dock position, lock screen, and native runtime info when installed.
+  workspace count, dock position, effects, lock screen, and native runtime info when installed.
 
 ## Make it public, then let GitHub do the building (cheaply)
 
@@ -149,7 +155,7 @@ The short version:
 
 | Workflow | Runs on | Produces |
 | --- | --- | --- |
-| `checks.yml` | pull request, and pushes to `main` | unit tests, headless desktop boot, single-file build, icons; the 100-check browser QA on pull requests |
+| `checks.yml` | pull request, and pushes to `main` | unit tests, headless desktop boot, single-file build, icons; the 112-check browser QA on pull requests |
 | `pages.yml` | push to `main` | the playable web demo on GitHub Pages |
 | `proof-html.yml` | pull request that touches docs | dead-link check |
 | `release.yml` | tag `v*` or manual | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, `cgc-download-manager.html`, extension zip, `SHA256SUMS` |
@@ -370,7 +376,8 @@ scripts/                build, dev server, static server, smoke/engine/extension
 
 | File | What it shows |
 | --- | --- |
-| `docs/gnome-desktop.png` | top panel, dock and a live transfer |
+| `docs/gnome-desktop.png` | top panel, bottom dock and a live transfer |
+| `docs/desktop-effects.png` | Settings → Desktop → Desktop effects (the Plasma effect switches) |
 | `docs/gnome-overview.png` | Activities with window thumbnails and workspace strip |
 | `docs/gnome-lock.png` | lock screen |
 | `docs/gnome-light.png` | light theme with a second window open |

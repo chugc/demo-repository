@@ -16,6 +16,7 @@ import AltTab from './components/shell/AltTab.jsx';
 import ShellHints from './components/shell/ShellHints.jsx';
 import { seedIfEmpty } from './lib/downloadEngine.js';
 import { clsx } from './lib/utils.js';
+import { useWorkspaceSlide, spawnClickRipple, canAnimate } from './lib/effects.js';
 
 import DownloadManager from './apps/DownloadManager.jsx';
 import Browser from './apps/Browser.jsx';
@@ -49,10 +50,10 @@ const REGISTRY = {
   cccd: SiteWindow,
 };
 
-function WindowsLayer() {
+function WindowsLayer({ layerRef }) {
   const { windows, activeWorkspace, overview } = useOS();
   return (
-    <>
+    <div ref={layerRef} className="win-layer">
       {windows.map((w) => {
         const Component = REGISTRY[w.appId];
         if (!Component) return null;
@@ -65,7 +66,7 @@ function WindowsLayer() {
           </WindowFrame>
         );
       })}
-    </>
+    </div>
   );
 }
 
@@ -87,7 +88,26 @@ function Shell() {
     setSwitcher,
     activeWorkspace,
     notify,
+    fx,
+    reduceMotion,
   } = useOS();
+  const layerRef = React.useRef(null);
+  useWorkspaceSlide(layerRef, activeWorkspace, reduceMotion || !fx.slide);
+
+  // Plasma's "Mouse Click" effect. Capture phase on the shell root, so it fires
+  // for every click the desktop sees (dock, panel, windows, desktop) without
+  // each component having to know about it. The overlay is pointer-events:none
+  // and the handler never prevents the event, so nothing can be swallowed.
+  useEffect(() => {
+    if (!fx.clickRipple) return undefined;
+    const onDown = (e) => {
+      if (e.button !== 0 || !canAnimate()) return;
+      spawnClickRipple(e.clientX, e.clientY);
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    return () => window.removeEventListener('pointerdown', onDown, true);
+  }, [fx.clickRipple]);
+
   const [startOpen, setStartOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [hints, setHints] = useState(false);
@@ -275,7 +295,8 @@ function Shell() {
       data-motion={prefs.reduceMotion ? 'reduced' : 'full'}
     >
       <Desktop />
-      <WindowsLayer />
+      <WindowsLayer layerRef={layerRef} />
+      <div id="cgc-effects-layer" className="fx-layer" />
 
       {gnome ? (
         <>
