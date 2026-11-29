@@ -1,0 +1,57 @@
+# electron-builder config for the **Windows** product only.
+#
+# This exists because the root package.json `build` block describes the Linux
+# desktop app: `main: electron/main.cjs`, and `files` that include index.html,
+# dist/** and public/**. Pointing `electron-builder --win` at it would package
+# the whole demo desktop into a Windows installer — the opposite of what the
+# Windows edition is. Everything Windows-specific lives here instead.
+appId: edu.bd.chunarughat.cgc.download-manager
+productName: CGC Download Manager
+copyright: Chunarughat Govt. College
+
+directories:
+  output: release
+  buildResources: build
+
+# Only the manager, its renderer, the bundled extension and the two Electron
+# entry files. Note there is no index.html and no dist/app.js here: the desktop
+# shell must not be able to leak into this package.
+files:
+  - dist/win/**/*
+  - electron/main-windows.cjs
+  - electron/preload.cjs
+  - package.json
+  - '!**/*.map'
+
+extraMetadata:
+  main: electron/main-windows.cjs
+  name: cgc-download-manager
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  icon: build/win/icon.ico
+  publisherName: Chunarughat Govt. College
+  legalTrademarks: CGC Download Manager
+  executableName: CGC Download Manager
+  artifactName: CGC-Download-Manager-Setup-${version}.${ext}
+  # Unsigned by design; signing needs a certificate we do not have.
+  signAndEditExecutable: true
+  requestedExecutionLevel: asInvoker
+
+portable:
+  artifactName: CGC-Download-Manager-Portable-${version}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: CGC Download Manager
+  installerIcon: build/win/icon.ico
+  uninstallerIcon: build/win/icon.ico
+  deleteAppDataOnUninstall: false

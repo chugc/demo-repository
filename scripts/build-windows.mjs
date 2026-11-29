@@ -136,10 +136,15 @@ function writeHtml() {
 // --------------------------------------------------------------- electron-builder
 
 function runInstaller() {
-  const args = ['electron-builder', '--win', '--x64', '--publish', 'never'];
-  execFileSync(process.execPath, [path.join(ROOT, 'node_modules', 'electron-builder', 'cli.js'), ...args.slice(1)], {
+  // --config electron-builder-win.yml is not optional: the root package.json
+  // `build` block describes the *Linux* app (main: electron/main.cjs, files
+  // including index.html and dist/**). Reusing it here would package the whole
+  // demo desktop into a Windows installer.
+  const args = ['--win', '--x64', '--publish', 'never', '--config', 'electron-builder-win.yml'];
+  execFileSync(process.execPath, [path.join(ROOT, 'node_modules', 'electron-builder', 'cli.js'), ...args], {
     cwd: ROOT,
     stdio: 'inherit',
+    // Unsigned build: do not go looking for a certificate on this machine.
     env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' },
   });
 }

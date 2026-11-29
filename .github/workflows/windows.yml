@@ -1,0 +1,74 @@
+name: Windows app
+
+# Builds the standalone Windows edition (CGC Download Manager only — no demo
+# desktop) on a real Windows machine, runs the smoke test there, and leaves the
+# installer + portable .exe as downloadable artifacts.
+#
+# Why a separate workflow and not a job in checks.yml: producing a *runnable*
+# .exe needs rcedit/NSIS, which need Windows (no wine on the Linux runner), and
+# it takes several minutes. checks.yml already boots the same build in Chromium
+# on every PR, which is enough to catch a broken renderer before merge.
+#
+# Run it from the Actions tab → "Windows app" → Run workflow.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build the renderer, the icon and the extension bundle
+        run: npm run build:win
+
+      - name: Boot it headless on Windows and check it
+        env:
+          PUPPETEER_EXECUTABLE_PATH: C:\Program Files\Google\Chrome\Application\chrome.exe
+          E2E_REQUIRED: '1'
+        shell: bash
+        run: |
+          npm i --no-save puppeteer-core@23
+          set +e
+          node scripts/windows-test.mjs 2>&1 | tee win.log
+          status=${PIPESTATUS[0]}
+          echo "=== failing checks:"
+          grep -E '^✗' win.log || echo "(none in the log)"
+          exit "$status"
+
+      - name: Build the installer and the portable exe
+        env:
+          # Unsigned build: no certificate to look for.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win --x64 --publish never --config electron-builder-win.yml
+
+      - name: List what was produced
+        shell: bash
+        run: |
+          ls -lh release/*.exe
+          # The package must contain the manager and the extension, and must NOT
+          # contain the demo desktop. scripts/check-package.mjs asserts both.
+          node scripts/check-package.mjs release/win-unpacked/resources/app.asar
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CGC-Download-Manager-Windows
+          path: |
+            release/*.exe
+            release/win-unpacked/resources/app.asar
+          if-no-files-found: error
+          retention-days: 30

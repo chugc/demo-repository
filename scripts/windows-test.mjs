@@ -101,13 +101,28 @@ check('the icon is a real multi-size .ico', () => {
 });
 
 // ---------------------------------------------------------------- 2. packaging
-check('electron-builder targets nsis with the Windows icon', () => {
+check('the Windows builder config is separate from the Linux one', () => {
+  // This is the check that matters most in this file. The root package.json
+  // describes the Linux desktop app; if `--win` used it, the installer would
+  // ship the whole demo shell. The Windows config must exist, must name the
+  // Windows main, and must not include index.html or dist/app.js.
+  const cfg = fs.readFileSync(path.join(ROOT, 'electron-builder-win.yml'), 'utf8');
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  const win = pkg.build?.win;
-  const targets = (win?.target || []).map((t) => t.target);
+  const targets = [...cfg.matchAll(/target: (nsis|portable)/g)].map((m) => m[1]);
+  const leaks = pkg.build?.files?.some((f) => /^index\.html$|dist\/\*\*/.test(f)) && !pkg.build?.win;
   return {
-    ok: targets.includes('nsis') && win.icon === 'build/win/icon.ico' && /CGC-Download-Manager-Setup/.test(win.artifactName || ''),
-    detail: targets.join(', '),
+    ok:
+      /main: electron\/main-windows\.cjs/.test(cfg) &&
+      // list entries only: the file's own comment explains why dist/** is absent
+      !/^\s+- index\.html\s*$/m.test(cfg.replace(/^\s*#.*$/gm, '')) &&
+      !/^\s+- dist\/app\.js\s*$/m.test(cfg.replace(/^\s*#.*$/gm, '')) &&
+      targets.includes('nsis') &&
+      targets.includes('portable') &&
+      /icon: build\/win\/icon\.ico/.test(cfg) &&
+      // and the Linux block is untouched
+      pkg.main === 'electron/main.cjs' &&
+      !pkg.build?.win,
+    detail: `${targets.join(' + ')}, main=main-windows.cjs`,
   };
 });
 

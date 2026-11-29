@@ -74,6 +74,8 @@ jobs:
         run: npm run build:win
       - name: Install the browser driver (not a project dependency)
         run: npm i --no-save puppeteer-core@23
+      - name: Prove the installer would not ship the desktop shell
+        run: node scripts/check-package.mjs --selftest
       - name: Boot the Windows build and check it
         env:
           # /usr/bin/google-chrome is pre-installed on ubuntu-latest.
