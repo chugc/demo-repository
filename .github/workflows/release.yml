@@ -174,7 +174,11 @@ jobs:
           rc=0
           pack deb      '*.deb'      release/deb      /tmp/builder.log          || rc=1
           pack rpm      '*.rpm'      release/rpm      /tmp/builder-rpm.log      || echo "::warning title=rpm::no rpm this run (see the annotations)"
-          pack pacman   '*.pacman'   release/pacman   /tmp/builder-pacman.log   || echo "::warning title=pacman::no pacman package this run (fpm unavailable?)"
+          # pacman uses the same fpm toolchain as deb/rpm. fpm is downloaded on
+          # demand from electron-builder's releases; if that download is blocked
+          # on the runner this target cannot be built, and the annotations say so
+          # instead of leaving a gap in the release page.
+          pack pacman   '*.pacman'   release/pacman   /tmp/builder-pacman.log   || echo "::warning title=pacman::no pacman package this run (fpm toolchain unavailable)"
           pack AppImage '*.AppImage' release/appimage /tmp/builder-appimage.log || rc=1
           pack tar.gz   '*.tar.gz'   release/targz    /tmp/builder-targz.log    || rc=1
           echo "=== what came out:"; find release -maxdepth 2 \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' -o -name '*.pacman' \) -printf '%p %s\n'
@@ -276,6 +280,8 @@ jobs:
         run: |
           flatpak remote-add --if-not-exists --user flathub https://flathub.org/repo/flathub.flatpakrepo
           flatpak install -y --user --noninteractive flathub org.freedesktop.Sdk//24.08 org.electronjs.Electron2.BaseApp//24.08
+      - name: Check the manifest against the tree (offline)
+        run: npm run test:flatpak
       - name: Build the bundle
         run: node scripts/pack-flatpak.mjs --check && node scripts/pack-flatpak.mjs
       - uses: actions/upload-artifact@v4

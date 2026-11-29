@@ -42,6 +42,8 @@ jobs:
       # engine 33 · extension 27 · links 33 · bridge 27 · headless boot 21
       - name: Unit tests + headless desktop boot
         run: npm test
+      - name: Flatpak manifest matches the working tree (offline)
+        run: npm run test:flatpak
       - name: Single-file build, extension zip, packaging icons
         run: |
           node scripts/package.mjs
