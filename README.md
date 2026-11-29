@@ -126,8 +126,9 @@ npm run dist:win       # Windows installer → dist/CGC-Download-Manager-Setup-<
 The `.exe` itself is built on a Windows runner, because Windows tooling is needed
 to stamp the icon and build the NSIS installer (there is no wine on the Linux CI):
 
-**Actions tab → “Windows app” → Run workflow** → download the
-`CGC-Download-Manager-Windows` artifact, which contains
+**[Actions → Windows app](https://github.com/chugc/demo-repository/actions/workflows/windows.yml)
+→ the latest green run → `CGC-Download-Manager-Windows`** (the artifact, at the
+bottom of the run page), which contains
 `CGC-Download-Manager-Setup-<version>.exe` (installer) and
 `CGC-Download-Manager-Portable-<version>.exe` (no install). It also runs on a
 `v*` tag. The job smoke-tests the build on Windows and then unpacks
