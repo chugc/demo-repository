@@ -132,12 +132,46 @@ function serve(root) {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
+/**
+ * Find a browser the way the QA suite does, but survive a missing one: on a
+ * developer machine without Chrome the static checks are still worth running,
+ * while CI sets the path explicitly and E2E_REQUIRED=1 to make a skip a failure.
+ * The previous version threw on a missing path and reported "skipped" as a
+ * pass — which is how a broken job went green-looking.
+ */
+function findBrowser() {
+  const candidates = [
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/tmp/chromium',
+  ].filter(Boolean);
+  return candidates.find((p) => fs.existsSync(p));
+}
+
 let browser = null;
 try {
   const { default: puppeteer } = await import('puppeteer-core');
-  const exe = process.env.PUPPETEER_EXECUTABLE_PATH;
-  if (!exe || !fs.existsSync(exe)) throw new Error(`no browser at PUPPETEER_EXECUTABLE_PATH=${exe || '(unset)'}`);
-  browser = await puppeteer.launch({ executablePath: exe, args: ['--no-sandbox', '--disable-dev-shm-usage'], headless: 'new' });
+  const exe = findBrowser();
+  if (!exe) throw new Error('no Chrome/Chromium found; set PUPPETEER_EXECUTABLE_PATH');
+  // Same headless mode as the QA suite: 'shell' is what the CI Chrome supports
+  // and what the screenshots in docs/ were captured with.
+  browser = await puppeteer.launch({
+    executablePath: exe,
+    headless: process.env.E2E_HEADFUL ? false : 'shell',
+    args: [
+      '--no-sandbox',
+      '--disable-dev-shm-usage',
+      '--force-color-profile=srgb',
+      // keep raster work on so a freshly mounted window is not a blank capture
+      '--disable-backgrounding-occluded-windows',
+      '--disable-renderer-backgrounding',
+      '--disable-features=CalculateNativeWinOcclusion',
+      '--run-all-compositor-stages-before-draw',
+    ],
+  });
   const server = await serve(OUT);
   const port = server.address().port;
   const page = await browser.newPage();
@@ -179,7 +213,13 @@ try {
 
   server.close();
 } catch (err) {
-  check('browser checks (skipped)', () => ({ ok: true, detail: `skipped — ${err.message}` }));
+  // A skipped browser stage is a *failure* when CI asks for it: a build that
+  // cannot boot is exactly what this job exists to catch.
+  const required = process.env.E2E_REQUIRED === '1';
+  check('the build boots in a browser', () => ({
+    ok: !required,
+    detail: required ? `required but could not run — ${err.message}` : `skipped — ${err.message}`,
+  }));
 } finally {
   await browser?.close();
 }
