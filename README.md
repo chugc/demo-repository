@@ -69,7 +69,7 @@ Grab them from **[the latest release](https://github.com/chugc/demo-repository/r
 | **Any distribution** (sandboxed) | `edu.bd.chunarughat.cgc-1.4.3.flatpak` | `flatpak install ./edu.bd.chunarughat.cgc-1.4.3.flatpak` |
 | Ubuntu · Debian · Kali · Mint · Pop!_OS | `cgc-download-manager_1.4.3_amd64.deb` | `sudo apt install ./cgc-download-manager_1.4.3_amd64.deb` |
 | Fedora · RHEL · openSUSE (rpm) | `cgc-download-manager-1.4.3.x86_64.rpm` | `sudo dnf install ./cgc-download-manager-1.4.3.x86_64.rpm` |
-| Arch · Manjaro · EndeavourOS (package) | `cgc-download-manager-1.4.3.pacman` | `sudo pacman -U cgc-download-manager-1.4.3.pacman` |
+| Arch · Manjaro · EndeavourOS (package) | `cgc-download-manager-1.4.3-1-x86_64.pkg.tar.gz` | `sudo pacman -U cgc-download-manager-1.4.3-1-x86_64.pkg.tar.gz` |
 | Arch · Manjaro (build it yourself) | `distro/arch/PKGBUILD` | `cd distro/arch && makepkg -si` |
 | Any distro (no root needed) | `CGC.Download.Manager-1.4.3.AppImage` | `chmod +x CGC.Download.Manager-1.4.3.AppImage && ./CGC.Download.Manager-1.4.3.AppImage` |
 | Any distro (unpacked tree) | `cgc-download-manager-1.4.3.tar.gz` | `tar xf … && ./cgc-download-manager-1.4.3/cgc-download-manager` |
@@ -213,8 +213,15 @@ Notes that save time:
 - The rpm step is still **best-effort** (`continue-on-error`), and the "Flatten artefacts" step
   refuses to publish a release that is missing a package — it names the missing pattern instead of
   silently shipping four files. That guard is what caught the bug above.
-- **Arch** users build from `distro/arch/PKGBUILD`; publishing to the AUR is a separate repo
-  (`cgc-download-manager` on aur.archlinux.org) and is not automated here.
+- **Arch** users get a real `.pkg.tar.gz` built by `scripts/pack-arch.mjs` (plain `tar` +
+  a `.PKGINFO` — no fpm on the runner, no `makepkg` for the user, and it does not bundle
+  Electron because Arch ships it). `distro/arch/PKGBUILD` is still there for an AUR upload, which
+  is a separate repository and not automated here.
+- **The Flatpak targets whichever freedesktop branch is installed** (24.08 or 23.08 — the base app
+  ships Electron 39 vs 31). The release job tries both, records the one that worked in
+  `FLATPAK_BRANCH`, and `scripts/pack-flatpak.mjs` regenerates the manifest's two branch lines for
+  it. `distro/flatpak/manifest.local.yml` is generated, git-ignored, and validated offline by
+  `npm run test:flatpak`.
 - On a private repo the Linux build may be skipped by your org's Actions policy; public is simpler.
 - **Every release carries `SHA256SUMS`**, and `npm run dist` writes one locally too
   (`npm run checksums`). Verify a download before installing:

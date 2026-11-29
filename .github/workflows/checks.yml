@@ -44,6 +44,8 @@ jobs:
         run: npm test
       - name: Flatpak manifest matches the working tree (offline)
         run: npm run test:flatpak
+      - name: Arch package builds and passes its own checks (no fpm needed)
+        run: npm run test:arch
       - name: Single-file build, extension zip, packaging icons
         run: |
           node scripts/package.mjs
