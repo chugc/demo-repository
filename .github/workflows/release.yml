@@ -299,7 +299,8 @@ jobs:
           # a bare `exit 2` says nothing.
           missing=0
           for f in cgc-download-manager.html; do [ -s "files/$f" ] || { echo "::error title=missing::$f"; missing=1; }; done
-          for pat in '*.deb' '*.rpm' '*.AppImage' '*.tar.gz' 'SHA256SUMS' 'cgc-download-manager-*.zip' 'cgc-download-manager.html.gz'; do
+          # SHA256SUMS is written further down, from these files — it is not an input
+          for pat in '*.deb' '*.rpm' '*.AppImage' '*.tar.gz' '*.pkg.tar.gz' 'cgc-download-manager-*.zip' 'cgc-download-manager.html.gz'; do
             set -- files/$pat
             [ -s "$1" ] || { echo "::error title=missing::$pat (linux $pat was not built)"; missing=1; }
           done
