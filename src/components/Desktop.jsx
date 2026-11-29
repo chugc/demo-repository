@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Download, Folder, Globe, Image, FileText, Settings as SettingsIcon, RefreshCw, Palette, Info, Plus } from 'lucide-react';
-import { useOS } from '../store.jsx';
+import { useOS, DOCK_H, DOCK_GAP } from '../store.jsx';
 import { APPS, APP_MAP, WALLPAPERS } from '../lib/apps.js';
 import { AppIcon } from './AppIcon.jsx';
 import { clsx, clockSeconds, dateLong } from '../lib/utils.js';
@@ -61,8 +61,10 @@ export default function Desktop() {
       const grid = gridRef.current;
       if (!desk || !grid) return;
       const top = grid.offsetTop;
-      const limit = desk.clientHeight - (prefs.dockPosition === 'left' ? 16 : 78);
-      const fit = Math.max(3, Math.floor((limit - top) / 92));
+      // 92px is one icon row (see `.desktop-icons` grid-template-rows in
+      // base.css); the bottom dock costs its height plus the gap it floats in.
+      const reserve = prefs.dockPosition === 'left' ? 16 : DOCK_H + DOCK_GAP + 6;
+      const fit = Math.max(3, Math.floor((desk.clientHeight - reserve - top) / 92));
       const usedCols = Math.ceil(DESKTOP_ITEMS.length / fit);
       // 84px icon + 6px gap between columns.
       setGridStyle({ gridTemplateRows: `repeat(${fit}, 92px)`, minWidth: usedCols * 90 + 2 });
