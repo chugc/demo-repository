@@ -1163,25 +1163,34 @@ try {
   // frame would give 0 here; the Web Animations API shows up in
   // document.getAnimations(), which is what makes this a real check.
   const fxOpen = await page.evaluate(async () => {
-    // Every app has been opened by now, so clicking a dock icon would only
-    // focus an existing window — and a focus change is not an opening. Close
-    // Notepad first, then launch it again: that mounts a fresh window.
-    const win = [...document.querySelectorAll('.window')].find(
-      (w) => (w.querySelector('.title')?.textContent || '') === 'Untitled.txt — Notepad',
-    );
-    win?.querySelector('.win-btn.close')?.click();
-    await new Promise((r) => setTimeout(r, 600));
+    const waitFor = async (fn, ms = 2500) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        if (fn()) return true;
+        await new Promise((r) => setTimeout(r, 40));
+      }
+      return false;
+    };
+    const notepad = () =>
+      [...document.querySelectorAll('.window')].find((w) => /Notepad/.test(w.querySelector('.title')?.textContent || ''));
+    // Every app is already up by now, so a dock click would only focus an
+    // existing window — a focus change is not an opening. Close Notepad (with
+    // the shatter effect, which takes ~700ms) and wait for it to really go.
+    notepad()?.querySelector('.win-btn.close')?.click();
+    const closed = await waitFor(() => !notepad());
     const item = document.querySelector('.dock-item[title="Notepad"]');
-    if (!item) return { scale: 0, dock: 0, windows: 0 };
+    if (!closed || !item) return { scale: 0, closed, dock: 0, windows: document.querySelectorAll('.window').length };
     item.click();
-    await new Promise((r) => setTimeout(r, 60));
+    await new Promise((r) => setTimeout(r, 70));
     const anims = document.getAnimations();
     return {
+      closed,
       scale: anims.filter((a) => a.id === 'fx-scale').length,
       dock: document.querySelectorAll('.dock-item.bounce').length,
       windows: document.querySelectorAll('.window').length,
     };
   });
+  check('closing a window finishes (shatter) before the window is gone', fxOpen.closed);
   check('a new window scales open (Scale)', fxOpen.scale === 1, `${fxOpen.scale} animation(s)`);
   check('a launching dock icon bounces (Launcher feedback)', await page.evaluate(() => {
     const item = document.querySelector('.dock-item.bounce');
@@ -1191,19 +1200,61 @@ try {
   }));
 
   const fxMinimize = await page.evaluate(async () => {
-    const wins = [...document.querySelectorAll('.window')];
-    const w = wins[wins.length - 1];
+    const waitFor = async (fn, ms = 2500) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        if (fn()) return true;
+        await new Promise((r) => setTimeout(r, 40));
+      }
+      return false;
+    };
+    const w = [...document.querySelectorAll('.window')].find((x) => /Notepad/.test(x.querySelector('.title')?.textContent || ''));
     const btn = w?.querySelector('.win-btn');
     if (!btn) return { skipped: 'no window' };
-    const before = wins.length;
+    const before = document.querySelectorAll('.window').length;
     btn.click();
-    await new Promise((r) => setTimeout(r, 80));
-    const during = document.getAnimations().filter((a) => a.id === 'fx-genie').length;
-    await new Promise((r) => setTimeout(r, 700));
-    return { before, during, after: document.querySelectorAll('.window').length, minimized: w.classList.contains('dimmed') || true };
+    await new Promise((r) => setTimeout(r, 90));
+    const anims = document.getAnimations();
+    const genie = anims.filter((a) => a.id === 'fx-genie');
+    const snap = document.querySelector('.fx-genie');
+    // The funnel lives on the snapshot element (the live window is hidden), so
+    // read the animated keyframes rather than the window's computed style.
+    const keys = genie[0]?.effect?.getKeyframes?.() || [];
+    const clip = keys.map((k) => k.clipPath || '').join(' ');
+    const settled = await waitFor(() => document.querySelectorAll('.window').length === before - 1);
+    return {
+      before,
+      during: genie.length,
+      clip,
+      snapshot: !!snap,
+      after: document.querySelectorAll('.window').length,
+      settled,
+    };
   });
-  check('a minimised window shrinks towards the dock (Genie)', fxMinimize.during > 0, `${fxMinimize.during} animation(s)`);
-  check('minimising finishes in the store, not just visually', fxMinimize.after === fxMinimize.before - 1, `${fxMinimize.before} → ${fxMinimize.after}`);
+  check(
+    'minimising uses the magic-lamp genie (clip-path funnel)',
+    fxMinimize.during === 1 && fxMinimize.snapshot && (fxMinimize.clip.match(/polygon/g) || []).length >= 3,
+    `${fxMinimize.during} animation(s), ${(fxMinimize.clip.match(/polygon/g) || []).length} funnel stop(s)`,
+  );
+  check('minimising finishes in the store, not just visually', fxMinimize.settled, `${fxMinimize.before} → ${fxMinimize.after}`);
+
+  // The shatter clones must not be mistaken for windows by anything.
+  const fxShatter = await page.evaluate(async () => {
+    const w = [...document.querySelectorAll('.window')].find((x) => x.querySelector('.window-titlebar'));
+    if (!w) return { shards: 0 };
+    const before = document.querySelectorAll('.window').length;
+    w.querySelector('.win-btn.close')?.click();
+    await new Promise((r) => setTimeout(r, 130));
+    return {
+      shards: document.querySelectorAll('.fx-shard').length,
+      anims: document.getAnimations().filter((a) => a.id === 'fx-shatter').length,
+      windowCount: document.querySelectorAll('.window').length,
+      before,
+    };
+  });
+  check('closing shatters the frame into shards', fxShatter.shards > 8, `${fxShatter.shards} shards`);
+  check('shards are not counted as windows', fxShatter.windowCount === fxShatter.before, `${fxShatter.windowCount} vs ${fxShatter.before}`);
+  await sleep(900);
 
   const fxDim = await page.evaluate(async () => {
     const wins = [...document.querySelectorAll('.window')];

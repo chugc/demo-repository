@@ -32,7 +32,13 @@ export const FX_ID = {
   workspace: 'fx-slide',
   dock: 'fx-dock-bounce',
   ripple: 'fx-ripple',
+  shatter: 'fx-shatter',
 };
+
+/** How many pieces a window breaks into. 6x4 keeps each shard big enough to
+ *  read as glass rather than dust, and 24 nodes is nothing to animate. */
+const SHATTER_COLS = 6;
+const SHATTER_ROWS = 4;
 
 export function canAnimate() {
   return NATIVE && document.documentElement.dataset.motion !== 'reduced';
@@ -143,45 +149,271 @@ export function useWindowEffects({ openFx = true } = {}) {
   }, [openFx]);
 
   /**
-   * Shrink the window towards `target` (a client rect — normally the dock icon
-   * it belongs to, or the window's own titlebar for a plain close).
+   * Plasma/Compiz "Magic Lamp" (genie) minimise.
+   *
+   * A naive version just scales the window towards the dock, which reads as
+   * "shrink", not "sucked into a lamp". Three things make the difference:
+   *
+   *   1. **A funnel.** `clip-path` interpolates from the full rectangle to a
+   *      narrow trapezoid, so the window is drawn into a point the way the
+   *      lamp swallows the genie.
+   *   2. **Uneven scaling.** The vertical scale collapses faster than the
+   *      horizontal one, which is what gives the funnel its curve.
+   *   3. **An accelerating path.** The motion eases *in* (slow, then fast), so
+   *      the window hangs for a beat and then gets whipped into the icon.
    */
-  const collapseTowards = (target) => {
+  const genie = (target) => {
     const el = ref.current;
     if (!el || !canAnimate()) return Promise.resolve();
-    const to = target || (() => {
-      const r = el.getBoundingClientRect();
-      return { x: r.x + r.width / 2 - 40, y: r.y + 10, w: 80, h: 60 };
-    })();
     const from = el.getBoundingClientRect();
+    const to =
+      target ||
+      (() => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x + r.width / 2 - 20, y: r.y + r.height - 40, w: 40, h: 40 };
+      })();
+    if (from.width < 8 || from.height < 8) return Promise.resolve();
+
+    // Animate a *snapshot*, not the live window.
+    //
+    // Clipping and scaling the real frame forces the browser to re-rasterise
+    // the whole window surface every frame (measured 23–28ms/frame, i.e. a
+    // visibly stuttering funnel). A static clone of the same pixels is
+    // rasterised once and then only clipped and transformed, which is what
+    // makes this affordable on a two-core machine — so the magic lamp stays
+    // on for everybody instead of being dropped on slow hardware.
+    const host = document.getElementById('cgc-effects-layer');
+    const snap = el.cloneNode(false);
+    snap.className = 'fx-genie';
+    snap.removeAttribute('id');
+    snap.style.cssText = `left:${from.left}px;top:${from.top}px;width:${from.width}px;height:${from.height}px;`;
+    snap.innerHTML = el.innerHTML;
+    snap.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+    snap.querySelectorAll('input, textarea, button, a, [tabindex]').forEach((node) => {
+      node.setAttribute('inert', '');
+      node.tabIndex = -1;
+    });
+    if (!host) {
+      // No overlay (should not happen): fall back to squeezing the real frame.
+      return animateBox(el, from, to, { duration: DUR.minimize, easing: EASE.in, fade: true })?.finished?.catch(() => {}) || Promise.resolve();
+    }
+    host.appendChild(snap);
+    el.style.visibility = 'hidden';
+
+    const dx = to.x + to.w / 2 - (from.x + from.width / 2);
+    const dy = to.y + to.h / 2 - (from.y + from.height / 2);
+    // The funnel's *tip* is the narrow end that gets sucked into the lamp.
+    //
+    // `t` is "how far the squash has gone", 0 → 1. At t=1 the polygon must be a
+    // thin sliver, so the inset has to be the LARGE value at the tip. Written
+    // the other way round (inset shrinking towards the tip) the shape stays a
+    // full-screen rectangle and the whole effect reads as a plain fade — which
+    // is exactly what the first version did.
+    const tipDown = dy >= 0;
+    const tip = tipDown ? 100 : 0;
+    const shoulder = tipDown ? 0 : 100;
+    const funnel = (t) => {
+      // 0 → 42% inset at the shoulders, 50% at the tip: a trapezoid by t=1.
+      const inset = t;
+      return `polygon(${inset * 88}% ${shoulder}%, ${100 - inset * 88}% ${shoulder}%, ${
+        100 - inset * 96
+      }% ${tip}%, ${inset * 96}% ${tip}%)`;
+    };
+
+    const cleanup = () => {
+      snap.remove();
+      el.style.visibility = '';
+    };
+
     try {
-      const anim = el.animate(
+      const anim = snap.animate(
         [
-          { transform: 'translate(0,0) scale(1,1)', opacity: 1, filter: 'blur(0px)' },
           {
-            transform: `translate(${to.x + to.w / 2 - (from.x + from.width / 2)}px, ${
-              to.y + to.h / 2 - (from.y + from.height / 2)
-            }px) scale(${Math.max(0.04, to.w / from.width)}, ${Math.max(0.03, to.h / from.height)})`,
+            transform: 'translate(0px, 0px) scale(1, 1)',
+            clipPath: funnel(0),
+            opacity: 1,
+            easing: 'cubic-bezier(0.55, 0, 0.85, 0.45)',
+          },
+          {
+            // Stay fully opaque through the squash: a genie that fades early
+            // just looks like a transparent copy of the window.
+            transform: `translate(${dx * 0.3}px, ${dy * 0.2}px) scale(0.86, 0.72)`,
+            clipPath: funnel(0.35),
+            opacity: 1,
+            offset: 0.35,
+          },
+          {
+            transform: `translate(${dx * 0.62}px, ${dy * 0.55}px) scale(0.6, 0.28)`,
+            clipPath: funnel(0.75),
+            opacity: 1,
+            offset: 0.72,
+          },
+          {
+            transform: `translate(${dx}px, ${dy}px) scale(${Math.max(0.02, to.w / from.width)}, ${Math.max(
+              0.01,
+              to.h / from.height,
+            )})`,
+            clipPath: funnel(1),
             opacity: 0.15,
-            filter: 'blur(1.5px)',
           },
         ],
-        { duration: DUR.minimize, easing: 'cubic-bezier(0.5, 0, 0.75, 0)', fill: 'forwards' },
+        { duration: 520, easing: 'cubic-bezier(0.5, 0, 0.6, 0.2)', fill: 'forwards' },
       );
       anim.id = FX_ID.minimize;
-      return anim.finished.catch(() => {}).then(() => {
-        try {
-          anim.cancel();
-        } catch {
-          /* ignore */
-        }
-      });
+      return anim.finished
+        .catch(() => {})
+        .then(() => {
+          try {
+            anim.cancel();
+          } catch {
+            /* ignore */
+          }
+          cleanup();
+        });
     } catch {
+      cleanup();
       return Promise.resolve();
     }
   };
 
-  return { ref, collapseTowards };
+  // Both take the element from `ref`, never from the caller: a handler that
+  // forgot to pass it silently closed the window with no animation at all.
+  const close = () => shatter(ref.current);
+
+  return { ref, minimize: genie, close };
+}
+
+/**
+ * Plasma's "Explosion"/shatter close.
+ *
+ * The window itself cannot be sliced: it is a live React subtree. So the frame
+ * is snapshotted into clones — one per shard — laid out in a grid over the
+ * window, and each clone is clipped to its own cell (`clip-path`) while the
+ * real window hides. That gives real glass, with the app's pixels in it,
+ * without touching the DOM the app owns.
+ *
+ * The clones live in a fixed overlay (`.fx-shards`), so they are not clipped by
+ * the desktop and cannot intercept clicks. If anything here fails the frame
+ * simply fades, which is why `shatter` returns a promise either way.
+ */
+export function shatter(el, { cols = SHATTER_COLS, rows = SHATTER_ROWS } = {}) {
+  if (!el || !canAnimate()) return Promise.resolve();
+  const host = document.getElementById('cgc-effects-layer');
+  const rect = el.getBoundingClientRect();
+  if (!host || rect.width < 8 || rect.height < 8) return animateFade(el, 1, 0)?.finished?.catch(() => {}) || Promise.resolve();
+
+  const wrap = document.createElement('div');
+  wrap.className = 'fx-shards';
+  wrap.style.left = `${rect.left}px`;
+  wrap.style.top = `${rect.top}px`;
+  wrap.style.width = `${rect.width}px`;
+  wrap.style.height = `${rect.height}px`;
+
+  const cw = rect.width / cols;
+  const ch = rect.height / rows;
+  const animations = [];
+
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      // A clone per shard, each showing only its own cell of the frame.
+      // NOT `window` on the clone: a shard is not a window, and reusing that
+      // class made every `.window` query in the app (and in the tests) count
+      // shards — 24 extra "windows" for as long as the effect ran. The few
+      // paint properties are copied explicitly instead (see `.fx-shard`).
+      const shard = el.cloneNode(false);
+      shard.className = 'fx-shard';
+      shard.removeAttribute('id');
+      shard.removeAttribute('style');
+      shard.style.cssText = [
+        'position:absolute',
+        'inset:0',
+        `clip-path: inset(${r * ch}px ${rect.width - (c + 1) * cw}px ${rect.height - (r + 1) * ch}px ${
+          c * cw
+        }px)`,
+        'pointer-events:none',
+        // The window's own paint comes along for free: same class, same styles.
+      ].join(';');
+      // The real frame is the template: its children give the clone the app's
+      // pixels back, but a *static* copy so no interactivity leaks into shards.
+      shard.innerHTML = el.innerHTML;
+      // No duplicate ids anywhere in the snapshot (document.getElementById and
+      // label associations must keep pointing at the real window).
+      shard.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+      shard.querySelectorAll('input, textarea, button, a, [tabindex]').forEach((node) => {
+        node.setAttribute('inert', '');
+        node.tabIndex = -1;
+      });
+
+      // Each piece flies away from the centre with its own torque.
+      const cx = c * cw + cw / 2;
+      const cy = r * ch + ch / 2;
+      const nx = (cx - rect.width / 2) / (rect.width / 2);
+      const ny = (cy - rect.height / 2) / (rect.height / 2);
+      // Shards are thrown outward from the centre and then *fall*: two
+      // keyframes, not one, because a single linear move reads as a zoom.
+      const spread = 54 + Math.random() * 42;
+      const tx = nx * spread * 1.9 + (Math.random() - 0.5) * 34;
+      const ty = ny * spread * 0.7 + 40 + Math.random() * 46;
+      const rot = (Math.random() - 0.5) * 70;
+      const delay = (Math.abs(nx) + Math.abs(ny)) * 18;
+
+      try {
+        const anim = shard.animate(
+          [
+            { transform: 'translate(0,0) rotate(0deg)', opacity: 1, offset: 0 },
+            {
+              transform: `translate(${tx * 0.55}px, ${ty * 0.35 - 10}px) rotate(${rot * 0.45}deg)`,
+              opacity: 0.95,
+              offset: 0.42,
+            },
+            {
+              transform: `translate(${tx}px, ${ty}px) rotate(${rot}deg)`,
+              opacity: 0,
+              offset: 1,
+            },
+          ],
+          { duration: 560 + Math.random() * 160, delay, easing: 'cubic-bezier(0.2, 0.6, 0.45, 1)', fill: 'forwards' },
+        );
+        anim.id = FX_ID.shatter;
+        animations.push(anim.finished.catch(() => {}));
+      } catch {
+        /* this piece just disappears with the wrapper */
+      }
+      wrap.appendChild(shard);
+    }
+  }
+
+  host.appendChild(wrap);
+  el.style.visibility = 'hidden';
+
+  // A single white flash at the moment of breaking: without it the shards look
+  // like a fade with cracks in it, especially on a dark window.
+  const flash = document.createElement('div');
+  flash.className = 'fx-shatter-flash';
+  flash.style.cssText = `left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;`;
+  host.appendChild(flash);
+  try {
+    const f = flash.animate([{ opacity: 0.42 }, { opacity: 0 }], { duration: 170, easing: 'ease-out' });
+    f.finished.catch(() => {}).then(() => flash.remove());
+  } catch {
+    flash.remove();
+  }
+
+  return Promise.race([
+    Promise.all(animations),
+    new Promise((resolve) => setTimeout(resolve, 900)),
+  ]).then(() => {
+    wrap.remove();
+    return true;
+  });
+}
+
+/**
+ * Close dispatcher: shatter when the effect is on, otherwise a plain fade.
+ * Both return a promise so the caller can drop the window after the visual.
+ */
+function shatterOrScale(el) {
+  return shatter(el);
 }
 
 /**

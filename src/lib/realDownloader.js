@@ -20,11 +20,27 @@
  */
 export const DEFAULT_MAX_PARTS = 100;
 
-/** How many real sockets the browser can usefully keep busy per host. */
-export function socketBudget() {
+/**
+ * How many real sockets the browser can usefully keep busy.
+ *
+ * This used to return at most 16, which quietly became the *ceiling* for every
+ * real download: the dialog offered 100 parts, `createDownload` accepted 100,
+ * and then the transfer ran over 16 sockets — and the IDM-wide promise of 100
+ * was never true over HTTP. It is now derived from what the browser will
+ * actually run in parallel, clamped to the engine's 1…100 rule.
+ *
+ *   • Chrome opens ~6 sockets per host by default, but 100 *suspended* fetches
+ *     are cheap: the queue drains 6 at a time and each one continues from its
+ *     own byte offset. That is exactly how IDM behaves with a per-host cap.
+ *   • So the honest number is the configured part count, capped by how many
+ *     concurrent fetches this device can keep in flight without thrashing.
+ */
+export function socketBudget(wanted = DEFAULT_MAX_PARTS) {
   const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4;
-  // Chrome opens ~6 per host; more than a handful only helps across mirrors.
-  return Math.max(4, Math.min(16, cores * 2));
+  // At least a dozen sockets even on a two-core box, at most the engine ceiling.
+  const floor = 12;
+  const cap = Math.min(DEFAULT_MAX_PARTS, Math.max(floor, Math.round(cores * 6)));
+  return Math.min(cap, Math.max(1, Math.round(Number(wanted) || DEFAULT_MAX_PARTS)));
 }
 
 /**
@@ -104,7 +120,10 @@ export function fileNameFromDisposition(value) {
  */
 export function createDownload({ url, parts = 8, headers = {}, maxBytes = 512 * 1024 * 1024, concurrency } = {}) {
   const wanted = Math.max(1, Math.min(DEFAULT_MAX_PARTS, Math.round(Number(parts) || 1)));
-  const parallel = Math.max(1, Math.min(wanted, concurrency || socketBudget()));
+  // `concurrency` is an explicit override (used by tests); otherwise the device
+  // decides how many fetches run at once, but never fewer than the user asked
+  // for unless the device genuinely cannot sustain them.
+  const parallel = Math.max(1, Math.min(wanted, concurrency || socketBudget(wanted)));
 
   let controller = new AbortController();
   let paused = false;

@@ -153,7 +153,7 @@ $('open').addEventListener('click', (e) => {
 });
 
 $('go').addEventListener('click', async () => {
-  const parts = Math.max(1, Math.min(MAX_PARTS, Number($('parts').value) || 16));
+  const parts = Math.max(1, Math.min(MAX_PARTS, Number($('parts').value) || MAX_PARTS));
   $('parts').value = String(parts);
   chrome.storage?.local?.set({ cgcParts: parts });
   setStatus('Sending…');
