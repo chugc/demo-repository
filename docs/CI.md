@@ -15,9 +15,10 @@ Facts, taken from this repository's own history rather than memory:
 | 2026-11-28 | 85 runs (~108 min) |
 | 2026-11-29 | the account was reconnected as `numb-netizen`; 16 runs |
 
-Over three days this repository alone created **263 runs**: 104 `Checks`, 87 `Proof HTML`,
-26 `Auto Assign`, 25 `Deploy to GitHub Pages`, 18 `Release packages`, 3 probes — about **5.4 hours
-of runner time**, plus **5.2 GB of artefacts** sitting in storage (a Free org gets 500 MB).
+Over three days this repository alone created **263 runs**: 104 `Checks`, 87 `Docs` (then
+`Proof HTML`), 26 `Auto Assign`, 25 `Deploy to GitHub Pages`, 18 `Release packages`, 3 probes —
+about **5.4 hours of runner time**, plus **5.2 GB of artefacts** sitting in storage (a Free org gets
+500 MB).
 
 What we can verify about the *cause*: nothing. GitHub does not say which rule was hit, and
 [does not tell you in the suspension mail either](https://github.com/orgs/community/discussions/201254).
@@ -76,8 +77,8 @@ buys something*.
 | | Before | After |
 | --- | --- | --- |
 | Runs per push to a branch | 2 (`Checks` + `Proof HTML`) | 0 |
-| Runs per push to `main` | 4 (`Checks` ×2 jobs, `Pages`, `Proof HTML`) | 2 jobs (`Checks/test`, `Pages`) |
-| Runs per pull request | 4 | 3 (`Checks` ×2, `Proof HTML` when docs change) |
+| Runs per push to `main` | 4 (`Checks` ×2 jobs, `Pages`, `Proof HTML`) | 2 jobs (`Checks/test`, `Pages`); `Docs` only when docs changed |
+| Runs per pull request | 4 | 3 (`Checks` ×2, `Docs` when docs change) |
 | Runner-minutes per typical merge | ~2.5 min | ~1.5 min |
 | Artefact storage per release | ~760 MB (HTML + 380 MB packages, kept 90 days) | ~0 (deleted after publishing) |
 | Runs in the first three days | 263 | target: under ~40 |
@@ -90,7 +91,7 @@ buys something*.
    packages and its CI is throttled (this page is that statement).
 3. **Check the mail** (including spam) for the automated "how do you plan to use GitHub?" reply —
    answering that is what usually ends the review.
-4. **Keep working locally.** Nothing here needs CI: `npm test`, `npm run e2e`, `npm run dist`
+4. **Keep working locally.** Nothing here needs CI: `npm test`, `npm run test:docs`, `npm run e2e`, `npm run dist`
    produce the same evidence on a laptop. Push once, not twenty times.
 5. If the organisation was flagged too, an **organisation owner** has to be the one to appeal, and
    *Organisation settings → People / Third-party access* should be trimmed to people you recognise.
@@ -101,7 +102,7 @@ buys something*.
 | --- | --- | --- | --- |
 | `checks.yml` → `test` | PR, push to `main` | engine, extension, links, bridge, headless boot, single-file build, packaging icons | `npm test && node scripts/package.mjs` |
 | `checks.yml` → `browser-qa` | PR (or manual) | 96 real-Chromium checks: windows, tiling, overview, Alt+Tab, downloads, lock screen, mobile, the three site apps | `npm run e2e` |
-| `proof-html.yml` | PR touching docs | no obviously dead links | manual click-through, or `npx proof-html ./` |
+| `docs.yml` | PR touching docs, push to `main` | every relative link resolves and no download name is stale — offline, no third-party action | `npm run test:docs` |
 | `pages.yml` | push to `main` | the playable demo is deployed | `npm run build && npm start` |
 | `release.yml` | tag `v*` or manual | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, single HTML, extension zip, `SHA256SUMS` | `npm run dist` |
 | `auto-assign.yml` | new issue/PR | the issue lands on the maintainer | — |

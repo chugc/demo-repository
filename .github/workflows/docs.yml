@@ -1,0 +1,43 @@
+# Dead-link / wrong-version check for the documentation.
+#
+# This used to be `anishathalye/proof-html`, which crawls every link over HTTP
+# from the runner. It needs the network to be healthy, it costs dozens of
+# requests per run, and when it fails it tells you nothing reproducible. The
+# replacement is `scripts/link-check.mjs`: no network, no third-party action,
+# same output locally (`npm run test:docs`) as in CI.
+name: Docs
+
+on:
+  pull_request:
+    paths:
+      - '**.md'
+      - '**.html'
+      - 'scripts/link-check.mjs'
+  push:
+    branches: [main]
+    paths:
+      - '**.md'
+      - 'scripts/link-check.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      # No `npm ci`: the checker is dependency-free by design (that is the point).
+      - name: Relative links + version strings
+        run: node scripts/link-check.mjs
+      - name: List the external hosts the docs point at (informational)
+        run: node scripts/link-check.mjs --external | tail -20

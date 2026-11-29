@@ -136,7 +136,8 @@ The short version:
 | --- | --- | --- |
 | `checks.yml` | pull request, and pushes to `main` | unit tests, headless desktop boot, single-file build, icons; the 96-check browser QA on pull requests |
 | `pages.yml` | push to `main` | the playable web demo on GitHub Pages |
-| `proof-html.yml` | pull request that touches docs | dead-link check |
+| `docs.yml` | pull request or `main` push that touches docs | offline relative-link + stale-version check (`npm run test:docs`) |
+
 | `release.yml` | tag `v*` or manual | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, `cgc-download-manager.html`, extension zip, `SHA256SUMS` |
 
 ### Keeping Actions — and the account — safe
@@ -156,6 +157,9 @@ The short version of what changed:
 - the release stages the Electron runtime once and packs four packages from it (~3.5 min instead
   of ~6.5), and its artefacts expire in a day and are deleted after publishing — the Release page
   is the download location, not the artefact bucket;
+- the hosted link checker is gone — `proof-html` crawled every URL over HTTP on every push; it is
+  replaced by `scripts/link-check.mjs`, which needs no network, no third-party action, and gives the
+  same answer locally as in CI;
 - no scheduled workflows, no chaining, no "run this for me" jobs.
 
 Practically: **one PR at a time, batch your pushes, and run `npm test` / `npm run e2e` locally
