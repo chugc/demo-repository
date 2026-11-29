@@ -109,7 +109,7 @@ npm run electron        # run the native window straight from source
 - **Settings → Desktop** — switch between the GNOME/COSMIC shell and the Windows 11 shell,
   workspace count, dock position, lock screen, and native runtime info when installed.
 
-## Make it public, then let GitHub do the building
+## Make it public, then let GitHub do the building (cheaply)
 
 You do **not** need to publish anything from a laptop — every workflow is already in the repo.
 The short version:
@@ -134,9 +134,32 @@ The short version:
 
 | Workflow | Runs on | Produces |
 | --- | --- | --- |
-| `checks.yml` | every push / PR | engine unit tests, headless desktop boot test, single-file build, icon generation, 79-check browser QA |
+| `checks.yml` | pull request, and pushes to `main` | unit tests, headless desktop boot, single-file build, icons; the 96-check browser QA on pull requests |
 | `pages.yml` | push to `main` | the playable web demo on GitHub Pages |
-| `release.yml` | tag `v*` or manual | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, `cgc-download-manager.html` on a Release |
+| `proof-html.yml` | pull request that touches docs | dead-link check |
+| `release.yml` | tag `v*` or manual | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, `cgc-download-manager.html`, extension zip, `SHA256SUMS` |
+
+### Keeping Actions — and the account — safe
+
+This repository used to run **two workflows on every push to every branch**, plus the whole suite
+again on `main`, plus a 380 MB artefact per release. Over three days that came to **263 runs,
+~5.4 hours of runner time and 5.2 GB of stored artefacts** — and the account was suspended, with
+the org flagged alongside it. GitHub does not say which rule was hit; the traffic on its own is the
+best explanation available. The full post-mortem, with timestamps and the rules that now apply, is
+in **[`docs/CI.md`](docs/CI.md)**.
+
+The short version of what changed:
+
+- nothing runs on a branch push any more — **pull requests** get the full pass (including the
+  browser QA), **`main`** gets the cheap half, and `release.yml` only runs on a `v*` tag;
+- every workflow has `concurrency: … cancel-in-progress: true`, so five pushes cost one run;
+- the release stages the Electron runtime once and packs four packages from it (~3.5 min instead
+  of ~6.5), and its artefacts expire in a day and are deleted after publishing — the Release page
+  is the download location, not the artefact bucket;
+- no scheduled workflows, no chaining, no "run this for me" jobs.
+
+Practically: **one PR at a time, batch your pushes, and run `npm test` / `npm run e2e` locally
+before pushing.** Everything CI does has a one-line local equivalent (table in `docs/CI.md`).
 
 ### About the "Workflow permissions" radio buttons
 
@@ -168,6 +191,10 @@ Notes that save time:
 
 - The **AppImage** (`CGC.Download.Manager-1.3.0.AppImage`) needs no root and works on every distro, so it is
   the one to share in an issue or a README download button.
+- **The release job builds the app once.** It stages the unpacked Electron tree with
+  `--linux dir`, then packs `.deb`, `.rpm`, `.AppImage` and `.tar.gz` from that same tree with
+  `--prepackaged`. If a pack ever produces no file, the step rebuilds that one target the plain way
+  and leaves a `::warning:`, so a packaging regression costs a warning rather than a failed release.
 - The **Linux job is pinned to `ubuntu-24.04` on purpose.** `ubuntu-latest` is Ubuntu 26.04 since
   late 2026 and ships **rpm 6**; electron-builder's bundled fpm 1.9.3 tells `rpmbuild` where the
   files are staged only via `--define buildroot`, which rpm ≥ 4.20 ignores, so the rpm target dies
@@ -267,7 +294,7 @@ npm run test:engine      # 33 scheduler checks, incl. real HTTP with a stubbed f
 npm run test:links       # 33 link-detector checks (no network)
 npm run test:bridge      # 27 resolver-bridge checks (fake yt-dlp, no network)
 npm run test:extension   # 27 checks for the browser extension's media scraping (jsdom)
-npm run e2e              # optional: 79 real-browser checks (needs Chrome + puppeteer-core)
+npm run e2e              # optional: 96 real-browser checks (needs Chrome + puppeteer-core)
 ```
 
 `npm run e2e` drives an actual Chromium against the built app: it boots the desktop, drags,

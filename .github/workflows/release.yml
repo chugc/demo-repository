@@ -9,6 +9,16 @@
 # <version> is package.json's "version", not the tag — bump it before tagging.
 #
 # Triggers: pushing a tag like v1.0.0, or "Run workflow" in the Actions tab.
+#
+# Cost design (README → "Keeping Actions — and the account — safe"):
+#   • This is the only expensive workflow here (~9 min of runner time), so it
+#     runs on tags and by hand — never on a branch push.
+#   • The four packages are built "dir" first, then packed from that one
+#     staging directory: the Electron runtime is unpacked once instead of once
+#     per target (~3.5 min instead of ~6.5).
+#   • Uploaded artefacts expire in 3 days; the packages themselves live on the
+#     Release page, which has no size limit. That keeps the 500 MB artefact
+#     quota of a Free org from filling up with 380 MB copies.
 name: Release packages
 
 on:
@@ -23,6 +33,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
@@ -54,6 +68,7 @@ jobs:
           path: |
             cgc-download-manager.html
             extension/cgc-download-manager-*.zip
+          retention-days: 1
 
   linux:
     name: Linux packages (deb · rpm · AppImage · tar.gz)
@@ -96,72 +111,72 @@ jobs:
           fi
           rpmbuild --version
 
-      # Each target gets its own output folder. Building all four into one
-      # folder makes electron-builder reuse release/linux-unpacked and blow up
-      # with "cannot copy using hard link ... file exists".
-      - name: Build .deb
+      # One unpacked Electron tree, then four cheap packs from it.
+      # (Building each target separately re-downloads/re-unpacks the runtime
+      # and re-runs the whole build; electron-builder also then trips over
+      # "cannot copy using hard link … file exists" when folders are merged.)
+      - name: Stage the app (unpacked Electron runtime, built once)
         run: |
           set -o pipefail
-          npx electron-builder --linux deb --publish never \
-            --config.directories.output=release/deb 2>&1 | tee /tmp/builder.log
+          npx electron-builder --linux dir --publish never \
+            --config.directories.output=release/stage 2>&1 | tee /tmp/builder-stage.log
+          # Not simply "release/stage/linux-unpacked": electron-builder puts the
+          # unpacked dir inside the *target's* output dir, so it is
+          # release/stage/linux-unpacked only when that is the output root.
+          echo "STAGE_DIR=$(ls -d release/stage/*-unpacked)" >> "$GITHUB_ENV"
+          test -x "$(ls -d release/stage/*-unpacked)/$(node -p "require('./package.json').build.executableName || 'cgc-download-manager'")"
         env: &builder_env
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
-      - name: Build .rpm
-        id: rpm
-        continue-on-error: true
+      # Each target packs the staged tree; if that ever fails, the step falls
+      # back to the plain one-shot build (slower, but exactly the path that was
+      # proven on 1.3.0) and leaves a ::warning: so the fallback is visible.
+      - name: Pack .deb · .rpm · AppImage · tar.gz from the staged tree
+        env: &builder_env
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: false
         run: |
-          set -o pipefail
-          npx electron-builder --linux rpm --publish never \
-            --config.directories.output=release/rpm 2>&1 | tee /tmp/builder-rpm.log
-          echo "=== rpm output:"; find release/rpm -name '*.rpm' -printf '%p %s\n' || true
-          test -n "$(find release/rpm -name '*.rpm' -print -quit)" || echo "::warning title=rpm::the rpm step finished but produced no .rpm file"
-        env: *builder_env
-
-      - name: Build AppImage
-        run: |
-          set -o pipefail
-          npx electron-builder --linux AppImage --publish never \
-            --config.directories.output=release/appimage 2>&1 | tee /tmp/builder-appimage.log
-        env: *builder_env
-
-      - name: Build tar.gz
-        run: |
-          set -o pipefail
-          npx electron-builder --linux tar.gz --publish never \
-            --config.directories.output=release/targz 2>&1 | tee /tmp/builder-targz.log
-        env: *builder_env
+          set -uo pipefail
+          # pack <target> <glob> <outdir> <log>
+          # Packs the staged tree; if that yields no file (or fails), rebuilds
+          # the target the plain one-shot way — the path proven on 1.3.0 — and
+          # says so with a ::warning: instead of failing the whole release.
+          pack() {
+            target=$1; pattern=$2; out=$3; log=$4
+            npx electron-builder --linux "$target" --prepackaged "$STAGE_DIR" \
+              --publish never --config.directories.output="$out" 2>&1 | tee "$log"
+            if compgen -G "$out/$pattern" > /dev/null; then return 0; fi
+            echo "::warning title=$target::no $pattern from the staged tree — rebuilding that target the plain way"
+            rm -rf "$out"
+            npx electron-builder --linux "$target" --publish never \
+              --config.directories.output="$out" 2>&1 | tee -a "$log"
+            compgen -G "$out/$pattern" > /dev/null \
+              || { echo "::error title=$target::the plain build produced no $pattern either"; return 1; }
+          }
+          rc=0
+          pack deb      '*.deb'      release/deb      /tmp/builder.log          || rc=1
+          pack rpm      '*.rpm'      release/rpm      /tmp/builder-rpm.log      || echo "::warning title=rpm::no rpm this run (see the annotations)"
+          pack AppImage '*.AppImage' release/appimage /tmp/builder-appimage.log || rc=1
+          pack tar.gz   '*.tar.gz'   release/targz    /tmp/builder-targz.log    || rc=1
+          echo "=== what came out:"; find release -maxdepth 2 \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' \) -printf '%p %s\n'
+          exit "$rc"
 
       - name: Explain any failed target
-        if: failure() || steps.rpm.outcome == 'failure'
+        if: failure()
         run: |
           shopt -s nullglob
           for f in /tmp/builder*.log; do
             echo "::group::$f (tail)"
-            tail -n 40 "$f" || true
+            tail -n 25 "$f" || true
             echo "::endgroup::"
           done
           # rpmbuild writes its reason to a log file, not to stdout
           for lf in /tmp/package-rpm-build-*/rpmbuild.log ~/.cache/electron-builder/*/rpmbuild.log; do
             [ -f "$lf" ] || continue
             echo "::group::$lf"
-            tail -n 60 "$lf" || true
+            tail -n 40 "$lf" || true
             echo "::endgroup::"
-            while IFS= read -r line; do
-              echo "::error title=rpmbuild.log::$line"
-            done < <(grep -E "error|Error|not found|No such" "$lf" | tr -d '\r' | head -n 6 | cut -c1-280)
-          done
-
-          # turn the interesting lines into annotations: the run log zip cannot
-          # always be downloaded, annotations always can
-          n=0
-          for f in /tmp/builder*.log; do
-            while IFS= read -r line; do
-              n=$((n+1))
-              [ "$n" -gt 12 ] && break
-              echo "::error title=$(basename "$f")::$line"
-            done < <(grep -E "⨯|rpmbuild|Error:|error|Error|not found|No such|%files|spec|Bad exit|exit code" "$f" | tr -d '\r' | cut -c1-280)
           done
 
       - name: Verify what came out
@@ -196,6 +211,10 @@ jobs:
           done
           echo "=== SHA256SUMS:"; cat release/sums/SHA256SUMS
           test -s release/sums/SHA256SUMS
+      # The artefacts are only a handover to the `publish` job below, so they
+      # expire in a day and — on a tag run — are not kept at all once published:
+      # the files on the Release page are the real deliverable, and a Free org
+      # only has 500 MB of artefact storage shared with everything else.
       - uses: actions/upload-artifact@v4
         with:
           name: cgc-download-manager-linux-x64
@@ -206,13 +225,16 @@ jobs:
             release/targz/*.tar.gz
             release/sums/SHA256SUMS
           if-no-files-found: error
+          retention-days: 1
 
   publish:
     name: Attach everything to the release
     needs: [web, linux]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -263,3 +285,15 @@ jobs:
             https://chugc.github.io/demo-repository/
           files: |
             files/*
+      # …and delete the 380 MB hand-over copies immediately. The Release page
+      # keeps its own copy, and this is what keeps artefact storage near zero.
+      - name: Delete this run's artefacts (the Release has them now)
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+            --jq '.artifacts[] | "\(.id) \(.name)"' | while read -r id name; do
+              echo "deleting artefact $name ($id)"
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" || true
+            done

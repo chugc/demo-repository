@@ -1,5 +1,12 @@
 # Publishes the playable demo to GitHub Pages.
 #
+# This is the one workflow that still runs on every merge to main, because the
+# demo is the thing people click. It is deliberately tiny: build the bundle,
+# upload it, deploy it. No tests here — `Checks` already owns those.
+#
+# Manual run: Actions → "Deploy to GitHub Pages" → Run workflow (use this after
+# changing a repository/Pages setting instead of pushing an empty commit).
+#
 # One-time setup in the repo: Settings → Pages → Build and deployment → Source:
 # "GitHub Actions". Without that, the deploy job fails with
 # "Failed to create deployment (status: 404) … Ensure GitHub Pages has been enabled".
@@ -12,6 +19,8 @@ on:
       - 'docs/**'
       - '**.md'
       - 'LICENSE'
+      - 'extension/**'
+      - 'distro/**'
   workflow_dispatch:
 
 permissions:
@@ -26,6 +35,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -50,6 +60,7 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

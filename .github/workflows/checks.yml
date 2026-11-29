@@ -1,21 +1,33 @@
-# Fast feedback on every push/PR: engine unit tests, a headless boot test of the
-# whole desktop, and a packaging smoke check.
+# Fast feedback: unit tests + a headless boot test on every pull request, plus
+# one cheap confirmation run on `main` after the merge.
+#
+# Cost design (README → "Keeping Actions — and the account — safe"):
+#   • A PR gets the full pass, including the browser QA — that is where UI bugs
+#     are caught, before they land on main.
+#   • `main` gets the cheap half only. The browser QA already ran on the exact
+#     tree that was merged, so repeating it doubles the bill for no new signal.
+#   • Pushing five times in a row costs one run, not five: the concurrency
+#     group cancels the superseded run.
 name: Checks
 
 on:
-  push:
-    branches: ['**']
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
   pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  # One run per PR / per main, newest wins.
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -23,30 +35,27 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Download engine unit tests (100-part scheduler)
-        run: npm run test:engine
-      - name: Browser-extension scraping tests
-        run: npm run test:extension
-      - name: Resolver bridge tests (YouTube/Facebook path, fake yt-dlp)
-        run: npm run test:bridge
-      - name: Pack the extension
-        run: npm run pack:extension
-      - name: Build the web bundle
-        run: npm run build
-      - name: Boot the desktop headlessly (jsdom)
-        run: npm run smoke
-      - name: Single-file build
+      # engine 33 · extension 27 · links 33 · bridge 27 · headless boot 21
+      - name: Unit tests + headless desktop boot
+        run: npm test
+      - name: Single-file build, extension zip, packaging icons
         run: |
           node scripts/package.mjs
+          node scripts/pack-extension.mjs
+          node scripts/make-icons.mjs
           test -s cgc-download-manager.html
-      - name: Icons generate for packaging
-        run: node scripts/make-icons.mjs && test -s build/icons/512x512.png
+          test -s build/icons/512x512.png
+          grep -q 'data:image/jpeg;base64' cgc-download-manager.html   # wallpaper inlined
+          ! grep -q 'dist/app.js' cgc-download-manager.html            # nothing external
 
   browser-qa:
     # Real Chromium pass over the shell: windows, tiling, overview, Alt+Tab,
-    # downloads, lock screen, mobile layout. Skips itself when no browser is
-    # present, so it never blocks a release on runner image changes.
+    # downloads, lock screen, mobile layout, the three college-site apps.
+    # PRs only — see the header note. Run it on demand from the Actions tab
+    # ("Run workflow") if you ever need it against main.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -56,7 +65,7 @@ jobs:
       - run: npm ci
       - name: Install the browser driver (not a project dependency)
         run: npm i --no-save puppeteer-core@23
-      - name: Run the 79-check UI suite
+      - name: Run the 96-check UI suite
         env:
           # a missing browser must fail this job, never silently skip it
           E2E_REQUIRED: '1'
@@ -77,3 +86,4 @@ jobs:
           name: e2e-screenshots
           path: docs/e2e
           if-no-files-found: ignore
+          retention-days: 3
