@@ -1,0 +1,134 @@
+#!/usr/bin/env node
+/**
+ * Builds the Flatpak bundle that ships with a release.
+ *
+ *   node scripts/pack-flatpak.mjs            # -> release/flatpak/edu.bd.chunarughat.cgc-<version>.flatpak
+ *   node scripts/pack-flatpak.mjs --check    # only report whether the tools exist
+ *
+ * A `.flatpak` is a single-file bundle: on any distribution (Fedora, Ubuntu,
+ * Debian, Arch, Kali…) the user runs `flatpak install ./file.flatpak` and the
+ * sandboxed runtime is fetched by Flatpak itself. That makes it the one package
+ * that works everywhere without root and without a distro package manager.
+ *
+ * What it needs, and why this script does not just call `flatpak-builder`:
+ *
+ *   • `flatpak-builder` and `flatpak` (on Debian/Ubuntu:
+ *     `sudo apt install flatpak flatpak-builder`).
+ *   • the SDK/runtime `org.freedesktop.Sdk//24.08` and the Electron base app
+ *     `org.electronjs.Electron2.BaseApp//24.08`, from Flathub
+ *     (`flatpak remote-add --if-not-exists --user flathub https://flathub.org/repo/flathub.flatpakrepo`).
+ *   • **network access to dl.flathub.org, ~1.5 GB** for those two.
+ *
+ * If any of that is missing the script exits **0 with a clear warning** and
+ * writes nothing: a missing Flatpak must never fail a release, and pretending
+ * to have built one would be worse than saying so.
+ *
+ * The manifest lives at distro/flatpak/edu.bd.chunarughat.cgc.yml and points at
+ * this repository (`type: dir`), so the bundle is built from the working tree —
+ * run `npm run build && node scripts/make-icons.mjs` first (the wrapper does).
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+const version = pkg.version;
+const OUT_DIR = path.join(ROOT, 'release', 'flatpak');
+const MANIFEST = path.join(ROOT, 'distro', 'flatpak', 'edu.bd.chunarughat.cgc.yml');
+const APP_ID = 'edu.bd.chunarughat.cgc';
+const checkOnly = process.argv.includes('--check');
+
+const have = (bin) => {
+  try {
+    execFileSync('sh', ['-c', `command -v ${bin}`], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const warn = (msg) => console.log(`  ! ${msg}`);
+
+if (!have('flatpak') || !have('flatpak-builder')) {
+  warn('flatpak / flatpak-builder not installed — skipping the Flatpak bundle.');
+  warn('Ubuntu/Debian: sudo apt install flatpak flatpak-builder');
+  warn('Fedora:        sudo dnf install flatpak flatpak-builder');
+  console.log('  (nothing was written; the rest of the release is unaffected)');
+  process.exit(0);
+}
+
+const runtimes = () => {
+  try {
+    return execFileSync('flatpak', ['list', '--runtime', '--columns=ref'], { encoding: 'utf8' });
+  } catch {
+    return '';
+  }
+};
+
+const installed = runtimes();
+const needed = ['org.freedesktop.Sdk/x86_64/24.08', 'org.electronjs.Electron2.BaseApp/x86_64/24.08'];
+const missing = needed.filter((ref) => !installed.includes(ref));
+
+if (missing.length) {
+  warn(`missing runtime(s): ${missing.join(', ')}`);
+  warn('add Flathub and install them (≈1.5 GB, needs network):');
+  warn('  flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo');
+  for (const ref of missing) {
+    const [name, , branch] = ref.split('/');
+    warn(`  flatpak install -y flathub ${name}//${branch}`);
+  }
+  console.log('  (nothing was written; the rest of the release is unaffected)');
+  process.exit(0);
+}
+
+if (checkOnly) {
+  console.log('  flatpak + flatpak-builder + the 24.08 runtime/base are present — a bundle can be built');
+  process.exit(0);
+}
+
+for (const required of ['dist/app.js', 'index.html', 'electron/main.cjs', 'build/icons/512x512.png']) {
+  if (!fs.existsSync(path.join(ROOT, required))) {
+    console.error(`  ✗ ${required} is missing — run: npm run build && node scripts/make-icons.mjs`);
+    process.exit(1);
+  }
+}
+
+fs.mkdirSync(OUT_DIR, { recursive: true });
+const repoDir = path.join(OUT_DIR, 'repo');
+fs.rmSync(repoDir, { recursive: true, force: true });
+const bundle = path.join(OUT_DIR, `${APP_ID}-${version}.flatpak`);
+
+console.log(`  building ${path.relative(ROOT, bundle)}`);
+try {
+  execFileSync(
+    'flatpak-builder',
+    [
+      '--user',
+      '--force-clean',
+      '--repo', repoDir,
+      '--default-branch', 'stable',
+      path.join(OUT_DIR, 'build-dir'),
+      MANIFEST,
+    ],
+    { cwd: ROOT, stdio: 'inherit' },
+  );
+  execFileSync(
+    'flatpak',
+    ['build-bundle', repoDir, bundle, APP_ID, 'stable', `--runtime-repo=https://flathub.org/repo/flathub.flatpakrepo`],
+    { cwd: ROOT, stdio: 'inherit' },
+  );
+} catch (err) {
+  warn(`flatpak-builder failed (${err.status ?? err.message}) — no bundle this run.`);
+  process.exit(0);
+}
+
+if (!fs.existsSync(bundle)) {
+  warn('flatpak-builder reported success but produced no bundle — nothing written.');
+  process.exit(0);
+}
+
+const mb = (fs.statSync(bundle).size / 1_048_576).toFixed(1);
+console.log(`  ✓ ${path.relative(ROOT, bundle)} — ${mb} MB`);
+console.log('  install with: flatpak install ./' + path.basename(bundle));

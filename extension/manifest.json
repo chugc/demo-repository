@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Chunarughat Govt. College Download Manager",
   "short_name": "CGC Downloader",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Catches every video, audio and image on a page and hands it to the CGC download engine — pick a quality, choose up to 100 parts, download.",
   "permissions": [
     "activeTab",
