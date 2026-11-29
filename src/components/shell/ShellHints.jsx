@@ -6,6 +6,7 @@ const HINTS = [
   ['Super + 1…4', 'Switch workspace'],
   ['Super + ← / →', 'Tile window left / right'],
   ['Super + ↑', 'Maximise'],
+  ['Super + T', 'Arrange all windows'],
   ['Alt + Tab', 'Cycle windows'],
   ['Super + L', 'Lock screen'],
   ['Ctrl + Shift + D', 'Download Manager'],

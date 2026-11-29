@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Download, Folder, Globe, Image, FileText, Settings as SettingsIcon, RefreshCw, Palette, Info, Plus } from 'lucide-react';
 import { useOS } from '../store.jsx';
 import { APPS, APP_MAP, WALLPAPERS } from '../lib/apps.js';
@@ -16,6 +16,7 @@ export default function Desktop() {
   const [selected, setSelected] = useState(null);
   const [now, setNow] = useState(new Date());
   const desktopRef = useRef(null);
+  const gridRef = useRef(null);
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
@@ -47,9 +48,37 @@ export default function Desktop() {
 
   const wallpaper = WALLPAPERS.find((w) => w.id === prefs.wallpaper) || WALLPAPERS[0];
 
+  // Desktop icons fill top-to-bottom, then wrap into the next column. Measured
+  // rather than hard-coded: the number of rows that fit depends on the UI
+  // scale, the viewport and whether the dock is on the bottom (which sets
+  // --dock-h) or on the left. `desktopRef` is the positioned ancestor, so the
+  // offset maths below is relative to the desktop, not the page.
+  const [gridStyle, setGridStyle] = useState(null);
+  useLayoutEffect(() => {
+    if (!gnome) return setGridStyle(null);
+    const measure = () => {
+      const desk = desktopRef.current;
+      const grid = gridRef.current;
+      if (!desk || !grid) return;
+      const top = grid.offsetTop;
+      const limit = desk.clientHeight - (prefs.dockPosition === 'left' ? 16 : 78);
+      const fit = Math.max(3, Math.floor((limit - top) / 92));
+      const usedCols = Math.ceil(DESKTOP_ITEMS.length / fit);
+      // 84px icon + 6px gap between columns.
+      setGridStyle({ gridTemplateRows: `repeat(${fit}, 92px)`, minWidth: usedCols * 90 + 2 });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [gnome, prefs.dockPosition, prefs.textScale]);
+
   return (
     <div
-      className={`desktop ${gnome ? 'gnome' : ''} ${prefs.dockPosition === 'left' ? 'shell-dock-left' : ''}`}
+      className={clsx(
+        'desktop',
+        gnome && 'gnome',
+        gnome && (prefs.dockPosition === 'left' ? 'shell-dock-left' : 'shell-dock-bottom'),
+      )}
       ref={desktopRef}
       onContextMenu={onContextMenu}
       onClick={() => setSelected(null)}
@@ -67,7 +96,15 @@ export default function Desktop() {
         />
       )}
 
-      <div className={clsx('desktop-icons', gnome && prefs.dockPosition === 'left' && 'beside-dock')}>
+      <div
+        ref={gridRef}
+        className={clsx(
+          'desktop-icons',
+          gnome && prefs.dockPosition === 'left' && 'beside-dock',
+          gnome && prefs.dockPosition !== 'left' && 'above-dock',
+        )}
+        style={gridStyle}
+      >
         {DESKTOP_ITEMS.map((id) => {
           const app = APP_MAP[id];
           if (!app) return null;

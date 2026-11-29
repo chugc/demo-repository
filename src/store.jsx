@@ -4,6 +4,14 @@ import { uid } from './lib/utils.js';
 
 const OS_KEY = 'cgc.prefs.v2';
 const TASKBAR_H = 48;
+// Height of the shell dock when it sits on the bottom edge: 44px icon buttons
+// + 8px padding on each side + 1px border. The desktop icon grid, maximised
+// windows, toasts and the overview all clear this, so keep the CSS in step
+// (`.dock.horizontal` padding/height in base.css).
+export const DOCK_H = 62;
+// Distance the dock floats above the bottom edge (`.dock.horizontal { bottom }`).
+export const DOCK_GAP = 10;
+const PANEL_H = 32;
 
 const DEFAULT_PREFS = {
   // 'gnome' gives the Linux desktop shell (top panel, overview, workspaces, dock).
@@ -16,7 +24,8 @@ const DEFAULT_PREFS = {
   reduceMotion: false,
   sound: true,
   textScale: 13,
-  dockPosition: 'left',
+  dockPosition: 'bottom',
+  dockMoved: false,
   dockAutoHide: false,
   workspaces: 4,
   showSeconds: false,
@@ -32,7 +41,16 @@ export const ACCENTS = {
 
 function loadPrefs() {
   try {
-    return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(OS_KEY) || '{}') };
+    const saved = JSON.parse(localStorage.getItem(OS_KEY) || '{}');
+    // The dock moved from the left edge to the bottom in this version. Saved
+    // preferences from before that would pin every returning visitor to the
+    // old side dock, so apply the move once and remember that it happened.
+    // Anyone who then picks "Left" in Settings > Dock keeps it.
+    if (saved && !saved.dockMoved) {
+      saved.dockPosition = 'bottom';
+      saved.dockMoved = true;
+    }
+    return { ...DEFAULT_PREFS, ...saved };
   } catch {
     return { ...DEFAULT_PREFS };
   }
@@ -72,6 +90,18 @@ export function OSProvider({ children }) {
     return () => window.removeEventListener('resize', onResize);
   }, [uiScale]);
 
+  // Where windows may live. With the dock on the bottom edge the usable area
+  // stops above it; with the old side dock only the top panel eats space.
+  // Only the GNOME shell has a dock; the Windows-style shell keeps its 48px
+  // taskbar, so its work area must not shrink just because dockPosition says
+  // "bottom".
+  const dockBottom = prefs.shell === 'gnome' && prefs.dockPosition !== 'left';
+  const workArea = useMemo(() => {
+    const top = PANEL_H;
+    const bottom = dockBottom ? DOCK_H + DOCK_GAP + 6 : TASKBAR_H;
+    return { top, bottom, w: viewport.w, h: Math.max(240, viewport.h - top - bottom) };
+  }, [viewport.w, viewport.h, dockBottom]);
+
   // Keep every window reachable when the browser is resized or the page is
   // opened on a smaller screen.
   useEffect(() => {
@@ -80,18 +110,21 @@ export function OSProvider({ children }) {
       const next = ws.map((w) => {
         if (w.maximized) return w;
         const maxW = Math.max(280, viewport.w - 8);
-        const maxH = Math.max(240, viewport.h - TASKBAR_H - 8);
+        const maxH = Math.max(240, viewport.h - workArea.top - workArea.bottom - 8);
         const nw = Math.min(w.w, maxW);
         const nh = Math.min(w.h, maxH);
         const nx = Math.min(Math.max(w.x, 0), Math.max(0, viewport.w - nw));
-        const ny = Math.min(Math.max(w.y, 0), Math.max(0, viewport.h - TASKBAR_H - 40));
+        const ny = Math.min(
+          Math.max(w.y, workArea.top),
+          Math.max(workArea.top, viewport.h - workArea.bottom - 40),
+        );
         if (nw === w.w && nh === w.h && nx === w.x && ny === w.y) return w;
         touched = true;
         return { ...w, w: nw, h: nh, x: nx, y: ny };
       });
       return touched ? next : ws;
     });
-  }, [viewport.w, viewport.h]);
+  }, [viewport.w, viewport.h, workArea.top, workArea.bottom]);
 
   useEffect(() => {
     localStorage.setItem(OS_KEY, JSON.stringify(prefs));
@@ -141,10 +174,22 @@ export function OSProvider({ children }) {
       const dw = app.defaultSize?.w || 900;
       const dh = app.defaultSize?.h || 600;
       const w = isMobile ? viewport.w : Math.min(dw, viewport.w - 40);
-      const h = isMobile ? viewport.h - 48 : Math.min(dh, viewport.h - 100);
+      // Leave the top panel and the bottom dock uncovered even for a tall app.
+      const h = isMobile
+        ? viewport.h - Math.max(48, workArea.bottom + 2)
+        : Math.min(dh, viewport.h - workArea.top - workArea.bottom - 24);
+      // A resized-down browser can make the minimum window bigger than the
+      // work area; never open a window that cannot be dragged.
+      const maxLeft = Math.max(0, viewport.w - Math.min(320, w));
+      const maxTop = Math.max(workArea.top, viewport.h - workArea.bottom - 40);
       const offset = windowsRef.current.length % 5;
-      const x = isMobile ? 0 : Math.max(12, Math.round((viewport.w - w) / 2) + offset * 26 - 52);
-      const y = isMobile ? 0 : Math.max(32, Math.round((viewport.h - 48 - h) / 2) + offset * 20 - 40);
+      const x = isMobile ? 0 : Math.min(maxLeft, Math.max(12, Math.round((viewport.w - w) / 2) + offset * 26 - 52));
+      const y = isMobile
+        ? workArea.top
+        : Math.min(
+            maxTop,
+            Math.max(workArea.top, Math.round((viewport.h - workArea.bottom - h) / 2) + offset * 20 - 40),
+          );
       const win = {
         id,
         appId,
@@ -166,7 +211,7 @@ export function OSProvider({ children }) {
       setOverview(false);
       return id;
     },
-    [isMobile, viewport, activeWorkspace],
+    [isMobile, viewport, activeWorkspace, workArea],
   );
 
   /**
@@ -247,15 +292,15 @@ export function OSProvider({ children }) {
             maximized: false,
             restore: w.restore || { x: w.x, y: w.y, w: w.w, h: w.h },
             x: side === 'left' ? 0 : width,
-            y: 0,
+            y: workArea.top,
             w: width,
-            h: viewport.h - TASKBAR_H,
+            h: viewport.h - workArea.top - workArea.bottom,
           };
         }),
       );
       focusWindow(id);
     },
-    [focusWindow, viewport],
+    [focusWindow, viewport, workArea],
   );
 
   const updateWindow = useCallback((id, patch) => {
@@ -296,6 +341,43 @@ export function OSProvider({ children }) {
     },
     [prefs.workspaces],
   );
+
+  /**
+   * KDE Plasma's "Windows" pager action: show every window on the current
+   * workspace at once instead of stacking them. Returns the number of windows
+   * it laid out, so the caller can say something useful when there is nothing
+   * to arrange.
+   */
+  const tileAll = useCallback(() => {
+    const cols = viewport.w >= 1100 ? 2 : 1;
+    const area = { x: 8, y: workArea.top + 2, w: viewport.w - 16, h: viewport.h - workArea.top - workArea.bottom };
+    let count = 0;
+    setWindows((ws) => {
+      const here = ws.filter((w) => w.workspace === activeWorkspace);
+      if (!here.length) return ws;
+      count = here.length;
+      const rows = Math.ceil(here.length / cols);
+      const gap = 8;
+      const cw = Math.floor((area.w - gap * (cols - 1)) / cols);
+      const ch = Math.floor((area.h - gap * (rows - 1)) / rows);
+      return ws.map((w) => {
+        if (w.workspace !== activeWorkspace) return w;
+        const i = here.indexOf(w);
+        return {
+          ...w,
+          minimized: false,
+          maximized: false,
+          tiled: 'grid',
+          restore: w.restore || { x: w.x, y: w.y, w: w.w, h: w.h },
+          x: area.x + (i % cols) * (cw + gap),
+          y: area.y + Math.floor(i / cols) * (ch + gap),
+          w: cw,
+          h: ch,
+        };
+      });
+    });
+    return count;
+  }, [viewport, workArea, activeWorkspace]);
 
   const moveWindowToWorkspace = useCallback((id, index) => {
     setWindows((ws) => ws.map((w) => (w.id === id ? { ...w, workspace: index } : w)));
@@ -339,6 +421,8 @@ export function OSProvider({ children }) {
       prefs,
       toasts,
       viewport,
+      workArea,
+      dockBottom,
       isMobile,
       activeWorkspace,
       overview,
@@ -347,6 +431,7 @@ export function OSProvider({ children }) {
       setOverview,
       switchWorkspace,
       moveWindowToWorkspace,
+      tileAll,
       openApp,
       closeWindow,
       minimizeWindow,
@@ -371,6 +456,8 @@ export function OSProvider({ children }) {
       prefs,
       toasts,
       viewport,
+      workArea,
+      dockBottom,
       isMobile,
       activeWorkspace,
       overview,
@@ -378,6 +465,7 @@ export function OSProvider({ children }) {
       switcher,
       switchWorkspace,
       moveWindowToWorkspace,
+      tileAll,
       openApp,
       closeWindow,
       minimizeWindow,
@@ -393,6 +481,7 @@ export function OSProvider({ children }) {
       lock,
       unlock,
       cycleWindows,
+      setSwitcher,
     ],
   );
 

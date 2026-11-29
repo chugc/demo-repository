@@ -15,6 +15,7 @@ import LockScreen from './components/shell/LockScreen.jsx';
 import AltTab from './components/shell/AltTab.jsx';
 import ShellHints from './components/shell/ShellHints.jsx';
 import { seedIfEmpty } from './lib/downloadEngine.js';
+import { clsx } from './lib/utils.js';
 
 import DownloadManager from './apps/DownloadManager.jsx';
 import Browser from './apps/Browser.jsx';
@@ -80,6 +81,7 @@ function Shell() {
     cycleWindows,
     lock,
     tileWindow,
+    tileAll,
     focused,
     toggleMaximize,
     setSwitcher,
@@ -189,6 +191,14 @@ function Shell() {
         if (focused) tileWindow(focused, e.key === 'ArrowLeft' ? 'left' : 'right');
         return;
       }
+      // KDE Plasma's "Present Windows" equivalent for a single workspace: lay
+      // every window out in a grid instead of leaving them stacked.
+      if (e.metaKey && !e.ctrlKey && key === 't') {
+        e.preventDefault();
+        const n = tileAll();
+        if (n < 2) notify({ title: 'Nothing to arrange', body: 'Open two or more windows first.' });
+        return;
+      }
       if (e.metaKey && e.key === 'ArrowUp') {
         e.preventDefault();
         if (focused) {
@@ -234,12 +244,14 @@ function Shell() {
     setOverview,
     switchWorkspace,
     tileWindow,
+    tileAll,
     toggleMaximize,
     cycleWindows,
     lock,
     focused,
     windows,
     setSwitcher,
+    notify,
   ]);
 
   // The OS-level cheatsheet card lives on the first workspace only.
@@ -247,7 +259,11 @@ function Shell() {
 
   return (
     <div
-      className={`${gnome ? 'shell-root gnome' : 'shell-root'}`}
+      className={clsx(
+        'shell-root',
+        gnome && 'gnome',
+        gnome && (prefs.dockPosition === 'left' ? 'shell-dock-left' : 'shell-dock-bottom'),
+      )}
       style={{
         position: 'fixed',
         inset: 0,

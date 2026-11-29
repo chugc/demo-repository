@@ -114,10 +114,13 @@ npm run electron        # run the native window straight from source
 - **Activities overview** — window thumbnails, search across apps and files, and a workspace strip
   you can drag windows onto.
 - **Workspaces** — 1–6 configurable desktops (`Super + 1…6`).
-- **Dock** — pinned apps, running indicators, left or bottom, optional auto-hide.
+- **Dock** — on the bottom edge like a KDE Plasma panel: pinned apps, running indicators,
+  optional auto-hide. Maximised windows, the icon grid, toasts and the cheat-sheet all stop
+  above it. Settings → Dock can put it back on the left.
 - **Lock screen** — large clock, user panel, log in / restart / power off.
-- **Keyboard** — `Super+←/→` tiling, `Super+↑` maximise, `Alt+Tab` switcher, `Super+L` lock,
-  `Ctrl+Alt+Space` overview, `Ctrl+Shift+D` Download Manager.
+- **Keyboard** — `Super+←/→` tiling, `Super+↑` maximise, `Super+T` arrange every window in a
+  grid, `Alt+Tab` switcher, `Super+L` lock, `Ctrl+Alt+Space` overview, `Ctrl+Shift+D` Download
+  Manager.
 - **Settings → Desktop** — switch between the GNOME/COSMIC shell and the Windows 11 shell,
   workspace count, dock position, lock screen, and native runtime info when installed.
 
@@ -146,7 +149,7 @@ The short version:
 
 | Workflow | Runs on | Produces |
 | --- | --- | --- |
-| `checks.yml` | pull request, and pushes to `main` | unit tests, headless desktop boot, single-file build, icons; the 96-check browser QA on pull requests |
+| `checks.yml` | pull request, and pushes to `main` | unit tests, headless desktop boot, single-file build, icons; the 100-check browser QA on pull requests |
 | `pages.yml` | push to `main` | the playable web demo on GitHub Pages |
 | `proof-html.yml` | pull request that touches docs | dead-link check |
 | `release.yml` | tag `v*` or manual | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, `cgc-download-manager.html`, extension zip, `SHA256SUMS` |
