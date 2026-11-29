@@ -40,9 +40,12 @@ const MANIFEST = path.join(ROOT, 'distro', 'flatpak', 'edu.bd.chunarughat.cgc.ym
 const APP_ID = 'edu.bd.chunarughat.cgc';
 const checkOnly = process.argv.includes('--check');
 
-const have = (bin) => {
+// `command -v` is not enough: a runner image can have the binary on PATH and
+// still refuse to execute it (a sandboxed runner is exactly that case). Ask the
+// tool for its version instead.
+const have = (bin, args = ['--version']) => {
   try {
-    execFileSync('sh', ['-c', `command -v ${bin}`], { stdio: 'ignore' });
+    execFileSync(bin, args, { stdio: 'ignore', timeout: 60_000 });
     return true;
   } catch {
     return false;
@@ -101,12 +104,31 @@ fs.rmSync(repoDir, { recursive: true, force: true });
 const bundle = path.join(OUT_DIR, `${APP_ID}-${version}.flatpak`);
 
 console.log(`  building ${path.relative(ROOT, bundle)}`);
-try {
+
+const step = (label, fn) => {
+  try {
+    fn();
+    console.log(`  ✓ ${label}`);
+    return true;
+  } catch (err) {
+    const detail = String(err.stderr || err.stdout || err.message || '').trim().split('\n').slice(-6).join('\n      ');
+    console.error(`  ✗ ${label} (exit ${err.status ?? '?'})`);
+    if (detail) console.error(`      ${detail}`);
+    // Say what the release is actually getting, instead of dying silently.
+    console.log('  ! no .flatpak this run — it is optional, the six other packages are unaffected.');
+    console.log('    To build it locally: sudo apt install flatpak flatpak-builder, then');
+    console.log('    node scripts/pack-flatpak.mjs  (needs the 24.08 SDK + Electron base app)');
+    process.exit(0);
+  }
+};
+
+step('flatpak-builder --user --force-clean (repo at release/flatpak/repo)', () => {
   execFileSync(
     'flatpak-builder',
     [
       '--user',
       '--force-clean',
+      '--disable-rofiles-fuse',
       '--repo', repoDir,
       '--default-branch', 'stable',
       path.join(OUT_DIR, 'build-dir'),
@@ -114,18 +136,19 @@ try {
     ],
     { cwd: ROOT, stdio: 'inherit' },
   );
+});
+
+step('flatpak build-bundle', () => {
   execFileSync(
     'flatpak',
-    ['build-bundle', repoDir, bundle, APP_ID, 'stable', `--runtime-repo=https://flathub.org/repo/flathub.flatpakrepo`],
+    ['build-bundle', repoDir, bundle, APP_ID, 'stable', '--runtime-repo=https://flathub.org/repo/flathub.flatpakrepo'],
     { cwd: ROOT, stdio: 'inherit' },
   );
-} catch (err) {
-  warn(`flatpak-builder failed (${err.status ?? err.message}) — no bundle this run.`);
-  process.exit(0);
-}
+});
 
-if (!fs.existsSync(bundle)) {
-  warn('flatpak-builder reported success but produced no bundle — nothing written.');
+if (!fs.existsSync(bundle) || fs.statSync(bundle).size === 0) {
+  console.error('  ✗ flatpak reported success but wrote no usable bundle');
+  console.log('  ! no .flatpak this run — it is optional, the six other packages are unaffected.');
   process.exit(0);
 }
 
