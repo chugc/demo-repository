@@ -142,8 +142,11 @@ jobs:
       # Each target packs the staged tree; if that ever fails, the step falls
       # back to the plain one-shot build (slower, but exactly the path that was
       # proven on 1.3.0) and leaves a ::warning: so the fallback is visible.
-      - name: Pack .deb · .rpm · AppImage · tar.gz from the staged tree
+      - name: Pack .deb · .rpm · AppImage · tar.gz · .pacman from the staged tree
         env: &builder_env
+          # electron-builder downloads fpm/app-builder binaries from GitHub
+          # Releases with this token; the job's default token is read-only and
+          # `release-assets.githubusercontent.com` 404s for anonymous requests.
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: false
         run: |
@@ -151,18 +154,22 @@ jobs:
           # pack <target> <glob> <outdir> <log>
           # Packs the staged tree; if that yields no file (or fails), rebuilds
           # the target the plain one-shot way — the path proven on 1.3.0 — and
-          # says so with a ::warning: instead of failing the whole release.
+          # says so with a ::warning. The first real error line is echoed as an
+          # annotation: the raw job log is not always downloadable.
           pack() {
             target=$1; pattern=$2; out=$3; log=$4
             npx electron-builder --linux "$target" --prepackaged "$STAGE_DIR" \
               --publish never --config.directories.output="$out" 2>&1 | tee "$log"
             if compgen -G "$out/$pattern" > /dev/null; then return 0; fi
             echo "::warning title=$target::no $pattern from the staged tree — rebuilding that target the plain way"
-            rm -rf "$out"
+            find "$out" -maxdepth 1 -type f -delete 2>/dev/null || true   # keep arm/ cache dirs
             npx electron-builder --linux "$target" --publish never \
               --config.directories.output="$out" 2>&1 | tee -a "$log"
-            compgen -G "$out/$pattern" > /dev/null \
-              || { echo "::error title=$target::the plain build produced no $pattern either"; return 1; }
+            if compgen -G "$out/$pattern" > /dev/null; then return 0; fi
+            echo "::error title=$target::the plain build produced no $pattern either"
+            grep -aE '⨯|Error:|error |fpm|not found|Cannot|EACCES|ENOTFOUND|EOF' "$log" \
+              | grep -av 'at ' | tail -5 | sed 's/^/    /' || true
+            return 1
           }
           rc=0
           pack deb      '*.deb'      release/deb      /tmp/builder.log          || rc=1
@@ -270,7 +277,7 @@ jobs:
           flatpak remote-add --if-not-exists --user flathub https://flathub.org/repo/flathub.flatpakrepo
           flatpak install -y --user --noninteractive flathub org.freedesktop.Sdk//24.08 org.electronjs.Electron2.BaseApp//24.08
       - name: Build the bundle
-        run: node scripts/pack-flatpak.mjs
+        run: node scripts/pack-flatpak.mjs --check && node scripts/pack-flatpak.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: cgc-download-manager-flatpak
