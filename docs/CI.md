@@ -80,10 +80,11 @@ buys something*.
 
 ### Before / after
 
-Measured on the first PR after the change (three commits + one merge, #27): **10 runs, 6 runner-minutes**
-— of which the merge itself was one 35 s `test` job and one 36 s `Pages` deploy. The same shape of
-work measured **~10 minutes** before (the browser QA ran again on `main`, and `Proof HTML` ran on every
-one of those commits).
+Measured, not estimated: three PRs (#27, #28, #29 — four commits, one docs-only) and their three
+merges came to **19 runs / 10 runner-minutes** in total, the largest item being a 9-minute release
+build started by hand from the old tag. A docs-only PR now costs **one 6-second `Docs` run**; a
+merge to `main` costs `Checks/test` (~35 s) + `Pages` (~40 s), and the separate `Docs` push run
+(~10 s) only when documentation changed.
 
 | | Before | After |
 | --- | --- | --- |
