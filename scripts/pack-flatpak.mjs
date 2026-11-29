@@ -16,7 +16,7 @@
  *     `sudo apt install flatpak flatpak-builder`).
  *   • the SDK/runtime `org.freedesktop.Sdk//24.08` and the Electron base app
  *     `org.electronjs.Electron2.BaseApp//24.08`, from Flathub
- *     (`flatpak remote-add --if-not-exists --user flathub https://flathub.org/repo/flathub.flatpakrepo`).
+ *     (`flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo`).
  *   • **network access to dl.flathub.org, ~1.5 GB** for those two.
  *
  * If any of that is missing the script exits **0 with a clear warning** and
@@ -55,6 +55,7 @@ const have = (bin, args = ['--version']) => {
 const warn = (msg) => console.log(`  ! ${msg}`);
 
 if (!have('flatpak') || !have('flatpak-builder')) {
+  warn(`reason=no-flatpak-builder (flatpak=${have('flatpak')}, flatpak-builder=${have('flatpak-builder')})`);
   warn('flatpak / flatpak-builder not installed — skipping the Flatpak bundle.');
   warn('Ubuntu/Debian: sudo apt install flatpak flatpak-builder');
   warn('Fedora:        sudo dnf install flatpak flatpak-builder');
@@ -75,6 +76,7 @@ const needed = ['org.freedesktop.Sdk/x86_64/24.08', 'org.electronjs.Electron2.Ba
 const missing = needed.filter((ref) => !installed.includes(ref));
 
 if (missing.length) {
+  warn(`reason=missing-runtime`);
   warn(`missing runtime(s): ${missing.join(', ')}`);
   warn('add Flathub and install them (≈1.5 GB, needs network):');
   warn('  flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo');
@@ -105,6 +107,8 @@ const bundle = path.join(OUT_DIR, `${APP_ID}-${version}.flatpak`);
 
 console.log(`  building ${path.relative(ROOT, bundle)}`);
 
+// stdout is unbuffered here on purpose: if the runner kills the step we still
+// want the last reason= line to have reached the log.
 const step = (label, fn) => {
   try {
     fn();
@@ -112,6 +116,7 @@ const step = (label, fn) => {
     return true;
   } catch (err) {
     const detail = String(err.stderr || err.stdout || err.message || '').trim().split('\n').slice(-6).join('\n      ');
+    console.error(`  reason=builder-failed`);
     console.error(`  ✗ ${label} (exit ${err.status ?? '?'})`);
     if (detail) console.error(`      ${detail}`);
     // Say what the release is actually getting, instead of dying silently.
@@ -122,11 +127,14 @@ const step = (label, fn) => {
   }
 };
 
-step('flatpak-builder --user --force-clean (repo at release/flatpak/repo)', () => {
+step('flatpak-builder --force-clean (repo at release/flatpak/repo)', () => {
   execFileSync(
     'flatpak-builder',
     [
-      '--user',
+      // No --user: flatpak-builder *disables the sandbox* when it runs as root,
+      // which is what happens on a runner. --user + sudo is the combination that
+      // fails; as root the system installation (where the SDK was just
+      // installed) is used instead.
       '--force-clean',
       '--disable-rofiles-fuse',
       '--repo', repoDir,
@@ -147,6 +155,7 @@ step('flatpak build-bundle', () => {
 });
 
 if (!fs.existsSync(bundle) || fs.statSync(bundle).size === 0) {
+  console.error('  reason=no-output');
   console.error('  ✗ flatpak reported success but wrote no usable bundle');
   console.log('  ! no .flatpak this run — it is optional, the six other packages are unaffected.');
   process.exit(0);
