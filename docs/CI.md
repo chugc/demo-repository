@@ -74,13 +74,19 @@ buys something*.
 
 ### Before / after
 
+Measured on the first PR after the change (three commits + one merge, #27): **10 runs, 6 runner-minutes**
+— of which the merge itself was one 35 s `test` job and one 36 s `Pages` deploy. The same shape of
+work measured **~10 minutes** before (the browser QA ran again on `main`, and `Proof HTML` ran on every
+one of those commits).
+
 | | Before | After |
 | --- | --- | --- |
 | Runs per push to a branch | 2 (`Checks` + `Proof HTML`) | 0 |
-| Runs per push to `main` | 4 (`Checks` ×2 jobs, `Pages`, `Proof HTML`) | 2 jobs (`Checks/test`, `Pages`); `Docs` only when docs changed |
-| Runs per pull request | 4 | 3 (`Checks` ×2, `Docs` when docs change) |
-| Runner-minutes per typical merge | ~2.5 min | ~1.5 min |
-| Artefact storage per release | ~760 MB (HTML + 380 MB packages, kept 90 days) | ~0 (deleted after publishing) |
+| Runs per push to `main` | 4 (`Checks` ×2 jobs, `Pages`, `Proof HTML`) | 2 (`Checks/test` ~35 s, `Pages` ~36 s) |
+| Runs per pull request | 4 | 2–3 (`Checks` ×2; `Docs` only when docs changed) |
+| Runs for a docs-only PR | 3 | 1 (`Docs`, ~10 s) |
+| Runner-minutes per typical merge | ~2.5 | ~1.2 |
+| Artefact storage | 5.2 GB of leftovers | 0 — one 1.3 MB Pages artefact, 1 day, auto-replaced |
 | Runs in the first three days | 263 | target: under ~40 |
 
 ## If it happens again
