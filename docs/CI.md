@@ -35,6 +35,12 @@ pattern behind most suspensions reported by other people with new accounts:
 - **380 MB artefacts** piling up in storage, i.e. Actions used as a file host;
 - and — the part that makes it worse — a **diagnostic workflow pushed three times in two minutes**.
 
+There is one more thing in the history worth naming, and it is not ours: the repository's first
+commit was made by a third party (`hsc2027`) before any of this work existed, and that account no
+longer resolves. A brand-new org whose first commits come from an account GitHub has since removed
+is another signal a classifier weighs — it cannot tell "a collaborator who deleted their account"
+from "a throwaway account".
+
 None of that is a Terms-of-Service violation on its own. All of it together is what an abuse
 classifier is built to notice. The honest conclusion is: *the account was flagged for looking like
 a build farm, and this repository was the farm.*
@@ -100,7 +106,8 @@ one of those commits).
 4. **Keep working locally.** Nothing here needs CI: `npm test`, `npm run test:docs`, `npm run e2e`, `npm run dist`
    produce the same evidence on a laptop. Push once, not twenty times.
 5. If the organisation was flagged too, an **organisation owner** has to be the one to appeal, and
-   *Organisation settings → People / Third-party access* should be trimmed to people you recognise.
+   *Organisation settings → People / Third-party access* should be trimmed to people you recognise —
+   an org whose members include accounts that have since been removed looks suspicious by default.
 
 ## Every workflow, and its local equivalent
 
