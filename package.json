@@ -1,6 +1,6 @@
 {
   "name": "cgc-download-manager",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "private": true,
   "type": "module",
   "description": "CGC Download Manager — an IDM-style download manager with a GNOME-flavoured desktop (web + native shell) for Chunarughat Govt. College",
@@ -27,7 +27,8 @@
     "pack:extension": "node scripts/make-icons.mjs && node scripts/pack-extension.mjs",
     "bridge": "node scripts/bridge.mjs",
     "dist:pacman": "npm run build && node scripts/make-icons.mjs && electron-builder --linux pacman",
-    "dist:arch": "npm run build && node scripts/make-icons.mjs && electron-builder --linux tar.gz pacman"
+    "dist:arch": "npm run build && node scripts/make-icons.mjs && electron-builder --linux tar.gz pacman",
+    "test:flatpak": "node scripts/check-flatpak-manifest.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.82.0",

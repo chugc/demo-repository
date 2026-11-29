@@ -118,5 +118,7 @@ merge to `main` costs `Checks/test` (~35 s) + `Pages` (~40 s), and the separate 
 | `checks.yml` → `browser-qa` | PR (or manual) | 96 real-Chromium checks: windows, tiling, overview, Alt+Tab, downloads, lock screen, mobile, the three site apps | `npm run e2e` |
 | `docs.yml` | PR touching docs, push to `main` | every relative link resolves and no download name is stale — offline, no third-party action | `npm run test:docs` |
 | `pages.yml` | push to `main` | the playable demo is deployed | `npm run build && npm start` |
-| `release.yml` | tag `v*` or manual | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, single HTML, extension zip, `SHA256SUMS` | `npm run dist` |
+| `release.yml` → `web` | tag `v*` or manual | single HTML + `.html.gz`, extension zip | `npm run package && npm run pack:extension` |
+| `release.yml` → `linux` | tag `v*` or manual | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, `.pacman`, `SHA256SUMS` | `npm run dist` |
+| `release.yml` → `flatpak` | tag `v*` or manual (best effort) | `.flatpak`, the one package every distro can install | `npm run test:flatpak && node scripts/pack-flatpak.mjs` |
 | `auto-assign.yml` | new issue/PR | the issue lands on the maintainer | — |
