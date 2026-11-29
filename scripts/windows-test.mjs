@@ -53,6 +53,16 @@ check('index.html links its own stylesheet', () => {
   return { ok: /<link[^>]+href="\.\/app\.css"/.test(html) && /<script[^>]+src="\.\/app\.js"/.test(html) };
 });
 
+check('every local file index.html references exists', () => {
+  // The favicon pointed at ../public/favicon.svg, which is fine in a full
+  // `npm run build` tree and a 404 in a clean CI checkout — the build must be
+  // self-contained, so check each reference resolves inside dist/win.
+  const html = fs.readFileSync(path.join(OUT, 'index.html'), 'utf8');
+  const refs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]).filter((u) => !u.startsWith('http'));
+  const missing = refs.filter((rel) => !fs.existsSync(path.join(OUT, rel.replace(/^\.\//, ''))));
+  return { ok: missing.length === 0, detail: missing.length ? `missing ${missing.join(', ')}` : refs.join(', ') };
+});
+
 check('the page loads nothing from the network', () => {
   const html = fs.readFileSync(path.join(OUT, 'index.html'), 'utf8');
   const js = fs.readFileSync(path.join(OUT, 'app.js'), 'utf8');

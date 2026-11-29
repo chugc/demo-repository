@@ -110,7 +110,7 @@ function writeHtml() {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>CGC Download Manager</title>
-    <link rel="icon" href="../public/favicon.svg" />
+    <link rel="icon" href="./favicon.svg" />
     <link rel="stylesheet" href="./app.css" />
     <style>
       html, body { margin: 0; height: 100%; background: #0b1020; color: #e8eefc; overflow: hidden; }
@@ -127,6 +127,10 @@ function writeHtml() {
   </body>
 </html>`;
   fs.writeFileSync(path.join(OUT, 'index.html'), html);
+  // The icon must sit beside index.html: the page is loaded as file:// inside
+  // Electron and served from dist/win by the test, so `../public/...` is a 404
+  // in both. That 404 was the first real CI failure of this build.
+  fs.copyFileSync(path.join(ROOT, 'public', 'favicon.svg'), path.join(OUT, 'favicon.svg'));
 }
 
 // --------------------------------------------------------------- electron-builder
