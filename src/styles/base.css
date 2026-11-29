@@ -3081,3 +3081,154 @@ select.input {
   padding: 1px 4px;
   border-radius: 4px;
 }
+
+/* ---------------------------------------------------------------------------
+   KDE Plasma desktop effects  (src/lib/effects.js drives these)
+   ---------------------------------------------------------------------------
+   The animations themselves are Web Animations, not CSS: they have to take two
+   runtime boxes (this window, that dock icon) as keyframes. What lives here is
+   only the static chrome they need — the window layer, the click-ripple
+   overlay, and the "Dim Inactive" fade.
+   ------------------------------------------------------------------------ */
+
+/* One positioned layer for every window, so Plasma's "Slide" workspace effect
+   can translate the desktop as a unit. `pointer-events: none` because the
+   windows inside it must keep receiving their own events. */
+.win-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 100;
+}
+
+.win-layer > * {
+  pointer-events: auto;
+}
+
+/* Dim Inactive: unfocused windows step back instead of competing for
+   attention. Deliberately subtle — Plasma's default is a slight darkening of
+   the whole frame, never a change big enough to make content unreadable. */
+.shell-root.gnome .window.dimmed {
+  filter: saturate(0.9) brightness(0.965);
+  transition: filter 0.18s ease;
+}
+
+.shell-root.gnome .window:not(.dimmed) {
+  transition: filter 0.18s ease;
+}
+
+/* Mouse Click effect: rings are appended here at the pointer position. */
+.fx-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 99999;
+  overflow: hidden;
+}
+
+.fx-ripple {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  margin: 0;
+  border-radius: 50%;
+  border: 2px solid var(--fx-tone, var(--accent-2));
+  box-shadow: 0 0 12px -2px var(--fx-tone, var(--accent-2));
+  transform: translate(-50%, -50%) scale(0.2);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+/* Motion is an accessibility setting here, not a preference: when it is off,
+   nothing in the shell animates, including the CSS keyframes above. */
+html[data-motion='reduced'] *,
+html[data-motion='reduced'] *::before,
+html[data-motion='reduced'] *::after {
+  animation-duration: 0.001s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001s !important;
+  scroll-behavior: auto !important;
+}
+
+/* Desktop Effects panel (Settings → Desktop → Effects) */
+.fx-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(212px, 1fr));
+  gap: 8px;
+  max-width: 640px;
+  margin-top: 4px;
+}
+
+.fx-card {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 9px 10px 10px;
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: border-color 0.13s ease, background 0.13s ease;
+  will-change: transform;
+}
+
+.fx-card:hover {
+  border-color: var(--stroke-strong);
+}
+
+.fx-card.on {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface-2));
+}
+
+.fx-card.blocked {
+  opacity: 0.55;
+}
+
+.fx-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.fx-card-head b {
+  flex: 1;
+  font-weight: 600;
+}
+
+.fx-badge {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--accent-2);
+}
+
+.fx-card p {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted-fg, var(--fg-dim));
+}
+
+.fx-off {
+  display: block;
+  margin-top: 5px;
+  font-size: 10px;
+  color: #f0a33a;
+}
+
+/* Launcher feedback (dock icon acknowledges a launch / a minimised window
+   landing in it). A CSS animation, not a Web Animation: the element survives
+   the re-render this is triggered by, so the keyframes can finish. */
+@keyframes dock-bounce {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-7px) scale(1.08); }
+  70% { transform: translateY(0) scale(1.02); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+.dock-item.bounce {
+  animation: dock-bounce 0.44s cubic-bezier(0.3, 1.35, 0.4, 1);
+}

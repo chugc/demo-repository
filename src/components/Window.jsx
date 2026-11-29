@@ -1,16 +1,31 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Minus, Square, X, Copy } from 'lucide-react';
 import { useOS } from '../store.jsx';
 import { APP_MAP } from '../lib/apps.js';
 import { AppIcon } from './AppIcon.jsx';
 import { clsx } from '../lib/utils.js';
+import { useWindowEffects, animateBox } from '../lib/effects.js';
 
 const TASKBAR = 48;
 const PANEL = 32;
 
 export default function WindowFrame({ win, children, hidden = false }) {
-  const { focused, focusWindow, closeWindow, minimizeWindow, toggleMaximize, updateWindow, viewport, prefs, workArea } =
-    useOS();
+  const {
+    focused,
+    focusWindow,
+    closeWindow,
+    minimizeWindow,
+    toggleMaximize,
+    updateWindow,
+    viewport,
+    prefs,
+    workArea,
+    fx,
+    launchFeedback,
+  } = useOS();
+  // Plasma-style window effects (Scale / Genie / Dim Inactive).
+  const winFx = useWindowEffects({ openFx: fx.openClose });
+  const [closing, setClosing] = useState(false);
   const gnome = prefs.shell === 'gnome';
   const topOffset = gnome ? PANEL : 0;
   // Bottom edge of the usable desktop: above the dock when it sits at the
@@ -37,6 +52,71 @@ export default function WindowFrame({ win, children, hidden = false }) {
     setSnap(zone);
   };
   const app = APP_MAP[win.appId];
+
+  /**
+   * Plasma animates maximise/restore instead of snapping. The window's box is
+   * known before the change (`prevBox`) and after it (the committed layout), so
+   * the frame can be transformed from one to the other for 220ms while the
+   * final layout stays crisp. Dragging is excluded: the pointer owns the
+   * geometry then, and an animation on top of it would lag behind the cursor.
+   */
+  const prevBox = useRef({ x: win.x, y: win.y, w: win.w, h: win.h, maximized: win.maximized, tiled: win.tiled });
+  useLayoutEffect(() => {
+    const before = prevBox.current;
+    prevBox.current = { x: win.x, y: win.y, w: win.w, h: win.h, maximized: win.maximized, tiled: win.tiled };
+    const relayouted = before.maximized !== win.maximized || before.tiled !== win.tiled;
+    if (!relayouted || !fx.openClose || drag || hidden || win.minimized) return;
+    const el = winFx.ref.current;
+    if (!el) return;
+    const to = el.getBoundingClientRect();
+    animateBox(
+      el,
+      { x: before.x, y: before.y, w: before.w, h: before.h },
+      { x: to.x, y: to.y, w: to.width, h: to.height },
+      { duration: 220 },
+    );
+  }, [win.maximized, win.tiled]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * The dock icon this window belongs to. Plasma's genie effect flies the
+   * window into its launcher, so the effect needs that icon's box. Falls back
+   * to the window's own titlebar when the dock is hidden (autohide, mobile).
+   */
+  const dockTarget = () => {
+    const item = document.querySelector(`.dock-item[title="${APP_MAP[win.appId]?.name || ''}"]`);
+    if (!item) return null;
+    const r = item.getBoundingClientRect();
+    return { x: r.x + 6, y: r.y + 6, w: r.width - 12, h: r.height - 12 };
+  };
+
+  // Animating a minimize keeps the window mounted for another ~300ms. A user
+  // who clicks twice must not open two windows or minimize twice, so the
+  // second click is swallowed by `busy`.
+  const busy = useRef(false);
+
+  const handleMinimize = (e) => {
+    e?.stopPropagation();
+    if (busy.current) return;
+    if (!fx.minimize) return minimizeWindow(win.id);
+    busy.current = true;
+    focusWindow(win.id);
+    winFx.collapseTowards(dockTarget()).then(() => {
+      busy.current = false;
+      minimizeWindow(win.id);
+      // Same acknowledgement as a launch: the window has arrived in the icon.
+      if (fx.dockBounce) launchFeedback(win.appId);
+    });
+  };
+
+  const handleClose = (e) => {
+    e?.stopPropagation();
+    if (busy.current) return;
+    if (!fx.openClose) return closeWindow(win.id);
+    busy.current = true;
+    // Keep the element mounted while it shrinks, then let the store drop it.
+    setClosing(true);
+    winFx.collapseTowards(dockTarget()).then(() => closeWindow(win.id));
+  };
 
   const clampToDesktop = useCallback(
     (x, y, w) => {
@@ -204,9 +284,17 @@ export default function WindowFrame({ win, children, hidden = false }) {
         />
       )}
       <div
-        className={clsx('window', win.maximized && 'maximized', !active && 'inactive', drag && 'no-anim')}
+        ref={winFx.ref}
+        className={clsx(
+          'window',
+          win.maximized && 'maximized',
+          !active && 'inactive',
+          !active && fx.dim && 'dimmed',
+          drag && 'no-anim',
+        )}
         style={style}
         onMouseDown={() => focusWindow(win.id)}
+        aria-hidden={closing ? 'true' : undefined}
       >
         <div
           className="window-titlebar"
@@ -216,7 +304,7 @@ export default function WindowFrame({ win, children, hidden = false }) {
           {app && <AppIcon app={app} size={16} />}
           <div className="title">{win.title || app?.name}</div>
           <div className="win-controls">
-            <button className="win-btn" title="Minimize" onClick={() => minimizeWindow(win.id)}>
+            <button className="win-btn" title="Minimize" onClick={handleMinimize}>
               <Minus size={14} />
             </button>
             <button
@@ -226,7 +314,7 @@ export default function WindowFrame({ win, children, hidden = false }) {
             >
               {win.maximized ? <Copy size={12} style={{ transform: 'scaleX(-1)' }} /> : <Square size={11} />}
             </button>
-            <button className="win-btn close" title="Close" onClick={() => closeWindow(win.id)}>
+            <button className="win-btn close" title="Close" onClick={handleClose}>
               <X size={15} />
             </button>
           </div>

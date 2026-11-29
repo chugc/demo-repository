@@ -11,7 +11,8 @@ const PINNED = ['cyou', 'home', 'browser', 'files', 'dm', 'notepad', 'terminal',
  * shows running dots and doubles as a launcher.
  */
 export default function Dock() {
-  const { windows, focused, openApp, restoreWindow, minimizeWindow, prefs, isMobile } = useOS();
+  const { windows, focused, openApp, restoreWindow, minimizeWindow, prefs, isMobile, fx, bouncingApp, launchFeedback } =
+    useOS();
 
   const runningIds = Array.from(new Set(windows.map((w) => w.appId)));
   const extra = runningIds.filter((id) => !PINNED.includes(id));
@@ -20,6 +21,11 @@ export default function Dock() {
 
   const click = (e, appId) => {
     e.stopPropagation();
+    // Plasma's launcher feedback: the icon acknowledges the press before the
+    // window appears, so a 250ms open feels instant. The bounce is a CSS class
+    // owned by the store, so the re-render that follows the launch cannot cut
+    // it short.
+    if (fx.dockBounce) launchFeedback(appId);
     const list = windows.filter((w) => w.appId === appId);
     if (!list.length) return openApp(appId);
     const top = list.reduce((a, b) => (a.z > b.z ? a : b));
@@ -41,7 +47,7 @@ export default function Dock() {
         return (
           <button
             key={id}
-            className={clsx('dock-item', active && 'active', list.length > 0 && 'running')}
+            className={clsx('dock-item', active && 'active', list.length > 0 && 'running', bouncingApp === id && 'bounce')}
             onClick={(e) => click(e, id)}
             title={app.name}
           >

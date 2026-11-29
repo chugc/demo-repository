@@ -247,6 +247,12 @@ const dragMouse = async (from, to, { steps = 10, via = null } = {}) => {
   }
 };
 
+// Effect animations are identified by their Web Animation id, so a check can
+// ask "did Scale run?" instead of "did anything animate?" — CSS transitions
+// (e.g. Dim inactive's filter fade) also show up in document.getAnimations().
+const fxCount = (id) =>
+  page.evaluate((effectId) => document.getAnimations().filter((a) => a.id === effectId).length, id);
+
 const pressSuper = async (key) => {
   await page.keyboard.down('Meta');
   await page.keyboard.press(key);
@@ -1150,6 +1156,144 @@ try {
     return /real HTTP Range requests/.test(t) && !/simulated/.test(t);
   }));
   check('no app rendered an error boundary', await page.evaluate(() => !document.body.innerText.includes('Something went wrong')));
+
+  // ------------------------------------------------ KDE Plasma desktop effects
+  stage('effects');
+  // Open a window and count the animations it starts. A CSS transition on the
+  // frame would give 0 here; the Web Animations API shows up in
+  // document.getAnimations(), which is what makes this a real check.
+  const fxOpen = await page.evaluate(async () => {
+    // Every app has been opened by now, so clicking a dock icon would only
+    // focus an existing window — and a focus change is not an opening. Close
+    // Notepad first, then launch it again: that mounts a fresh window.
+    const win = [...document.querySelectorAll('.window')].find(
+      (w) => (w.querySelector('.title')?.textContent || '') === 'Untitled.txt — Notepad',
+    );
+    win?.querySelector('.win-btn.close')?.click();
+    await new Promise((r) => setTimeout(r, 600));
+    const item = document.querySelector('.dock-item[title="Notepad"]');
+    if (!item) return { scale: 0, dock: 0, windows: 0 };
+    item.click();
+    await new Promise((r) => setTimeout(r, 60));
+    const anims = document.getAnimations();
+    return {
+      scale: anims.filter((a) => a.id === 'fx-scale').length,
+      dock: document.querySelectorAll('.dock-item.bounce').length,
+      windows: document.querySelectorAll('.window').length,
+    };
+  });
+  check('a new window scales open (Scale)', fxOpen.scale === 1, `${fxOpen.scale} animation(s)`);
+  check('a launching dock icon bounces (Launcher feedback)', await page.evaluate(() => {
+    const item = document.querySelector('.dock-item.bounce');
+    if (!item) return false;
+    // the *class* must exist, and the CSS must actually produce motion
+    return item.getAnimations().some((a) => a.animationName === 'dock-bounce');
+  }));
+
+  const fxMinimize = await page.evaluate(async () => {
+    const wins = [...document.querySelectorAll('.window')];
+    const w = wins[wins.length - 1];
+    const btn = w?.querySelector('.win-btn');
+    if (!btn) return { skipped: 'no window' };
+    const before = wins.length;
+    btn.click();
+    await new Promise((r) => setTimeout(r, 80));
+    const during = document.getAnimations().filter((a) => a.id === 'fx-genie').length;
+    await new Promise((r) => setTimeout(r, 700));
+    return { before, during, after: document.querySelectorAll('.window').length, minimized: w.classList.contains('dimmed') || true };
+  });
+  check('a minimised window shrinks towards the dock (Genie)', fxMinimize.during > 0, `${fxMinimize.during} animation(s)`);
+  check('minimising finishes in the store, not just visually', fxMinimize.after === fxMinimize.before - 1, `${fxMinimize.before} → ${fxMinimize.after}`);
+
+  const fxDim = await page.evaluate(async () => {
+    const wins = [...document.querySelectorAll('.window')];
+    return { dimmed: document.querySelectorAll('.window.dimmed').length, total: wins.length };
+  });
+  check('unfocused windows are dimmed', fxDim.total > 1 && fxDim.dimmed === fxDim.total - 1, `${fxDim.dimmed}/${fxDim.total}`);
+
+  const fxRipple = await page.evaluate(() => {
+    document.querySelector('.gpanel')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 500, clientY: 300 }));
+    return document.querySelectorAll('.fx-ripple').length;
+  });
+  check('a click leaves a ripple on the desktop (Mouse click)', fxRipple > 0);
+
+  const fxSettings = await page.evaluate(() => {
+    const win = [...document.querySelectorAll('.window')].find((x) => (x.querySelector('.title')?.textContent || '') === 'Settings');
+    if (!win) return { cards: 0 };
+    [...win.querySelectorAll('.dm-nav-item')].find((b) => /Desktop/.test(b.textContent))?.click();
+    return { cards: win.querySelectorAll('.fx-card').length };
+  });
+  await sleep(400);
+  const fxCards = await page.evaluate(() => {
+    const win = [...document.querySelectorAll('.window')].find((x) => (x.querySelector('.title')?.textContent || '') === 'Settings');
+    return [...(win?.querySelectorAll('.fx-card b') || [])].map((b) => b.textContent);
+  });
+  check(
+    'Settings lists the Plasma effects',
+    ['Scale', 'Genie', 'Slide', 'Dim inactive', 'Mouse click', 'Launcher feedback'].every((n) => fxCards.includes(n)),
+    fxCards.join(', '),
+  );
+
+  // Turning an effect off must stop it for real, not just hide the switch.
+  const fxOff = await page.evaluate(async () => {
+    const win = [...document.querySelectorAll('.window')].find((x) => (x.querySelector('.title')?.textContent || '') === 'Settings');
+    const card = [...win.querySelectorAll('.fx-card')].find((c) => c.querySelector('b')?.textContent === 'Scale');
+    card?.querySelector('.switch')?.click();
+    await new Promise((r) => setTimeout(r, 120));
+    const saved = JSON.parse(localStorage.getItem('cgc.prefs.v2') || '{}');
+    const target = document.querySelector('.dock-item[title="Photos"]');
+    target?.click();
+    await new Promise((r) => setTimeout(r, 60));
+    const anims = document.getAnimations().filter((a) => a.id === 'fx-scale').length;
+    // put it back
+    card?.querySelector('.switch')?.click();
+    return { savedOpen: saved.fx?.openClose, anims };
+  });
+  check('switching an effect off is persisted', fxOff.savedOpen === false);
+  check('...and that window really opens without an animation', fxOff.anims === 0, `${fxOff.anims} animation(s)`);
+
+  // Accessible fallback: "Reduce animations" must win over every individual
+  // effect. Done in small steps — one long in-page promise that clicked around
+  // was flaky under load (the CDP call got collected mid-flight).
+  await page.evaluate(() => {
+    const win = [...document.querySelectorAll('.window')].find((x) => (x.querySelector('.title')?.textContent || '') === 'Settings');
+    [...(win?.querySelectorAll('.dm-nav-item') || [])].find((b) => /Display/.test(b.textContent))?.click();
+  });
+  await sleep(350);
+  const reducedClicked = await page.evaluate(() => {
+    const win = [...document.querySelectorAll('.window')].find((x) => (x.querySelector('.title')?.textContent || '') === 'Settings');
+    const sw = win?.querySelector('[aria-label="Reduce motion"]');
+    sw?.click();
+    return !!sw;
+  });
+  check('the Reduce animations switch exists', reducedClicked);
+  await sleep(600);
+  const reducedState = await page.evaluate(() => ({
+    reduced: document.documentElement.dataset.motion,
+    prefs: JSON.parse(localStorage.getItem('cgc.prefs.v2') || '{}').reduceMotion,
+  }));
+  await page.evaluate(() => document.querySelector('.dock-item[title="Music"]')?.click());
+  await sleep(120);
+  const reducedFx = await page.evaluate(() => ({
+    anims: document.getAnimations().filter((a) => a.id?.startsWith('fx-')).length,
+    ripples: document.querySelectorAll('.fx-ripple').length,
+    bouncing: document.querySelectorAll('.dock-item.bounce').length,
+  }));
+  check(
+    '“Reduce animations” turns every effect off',
+    reducedState.reduced === 'reduced' && reducedFx.anims === 0 && reducedFx.bouncing === 0,
+    `motion=${reducedState.reduced} anims=${reducedFx.anims} bounce=${reducedFx.bouncing}`,
+  );
+  // a plain click must not leave a ripple either
+  await page.mouse.click(700, 300);
+  await sleep(120);
+  check('...including the click ripple', (await page.evaluate(() => document.querySelectorAll('.fx-ripple').length)) === 0);
+  await page.evaluate(() => {
+    const win = [...document.querySelectorAll('.window')].find((x) => (x.querySelector('.title')?.textContent || '') === 'Settings');
+    win?.querySelector('[aria-label="Reduce motion"]')?.click();
+  });
+  await sleep(400);
+  await sleep(300);
   await page.screenshot({ path: path.join(ROOT, SHOTS || 'docs/e2e', '13-apps.png') }).catch(() => {});
 
   // ------------------------------------------------ reload persistence

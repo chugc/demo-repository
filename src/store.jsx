@@ -29,6 +29,16 @@ const DEFAULT_PREFS = {
   dockAutoHide: false,
   workspaces: 4,
   showSeconds: false,
+  // KDE Plasma desktop effects (Settings → Desktop → Effects). Every one of
+  // these is a real animation, not a CSS hover: see src/lib/effects.js.
+  fx: {
+    openClose: true, // Scale — windows grow out of and shrink back into nothing
+    minimize: true, // Genie — a window flies into its dock icon
+    slide: true, // Slide — workspace switches slide the desktop
+    dim: true, // Dim Inactive — unfocused windows fade back
+    clickRipple: true, // Mouse Click — rings around the pointer
+    dockBounce: true, // launcher feedback on the dock
+  },
 };
 
 export const ACCENTS = {
@@ -42,6 +52,9 @@ export const ACCENTS = {
 function loadPrefs() {
   try {
     const saved = JSON.parse(localStorage.getItem(OS_KEY) || '{}');
+    // Effects were added later; a saved profile from before them must still get
+    // the defaults rather than `undefined` for every flag.
+    saved.fx = { ...DEFAULT_PREFS.fx, ...(saved.fx || {}) };
     // The dock moved from the left edge to the bottom in this version. Saved
     // preferences from before that would pin every returning visitor to the
     // old side dock, so apply the move once and remember that it happened.
@@ -73,6 +86,16 @@ export function OSProvider({ children }) {
   const [overview, setOverview] = useState(false);
   const [locked, setLocked] = useState(false);
   const [switcher, setSwitcher] = useState(null); // Alt+Tab overlay
+  // Which dock icon is mid-bounce. It is a *class*, not a Web Animation, so the
+  // bounce survives the re-render a launch causes — an animation on a node that
+  // React replaces half-way through just stops.
+  const [bouncingApp, setBouncingApp] = useState(null);
+  const bounceTimer = useRef(null);
+  const launchFeedback = useCallback((appId) => {
+    setBouncingApp(appId);
+    clearTimeout(bounceTimer.current);
+    bounceTimer.current = setTimeout(() => setBouncingApp(null), 460);
+  }, []);
   const zRef = useRef(10);
   // The shell is rendered inside a zoomed container when the user picks a
   // bigger UI scale, so every layout number below must be in CSS px, not
@@ -137,6 +160,26 @@ export function OSProvider({ children }) {
   }, [prefs]);
 
   const isMobile = viewport.w < 720;
+
+  /**
+   * Which Plasma effects are live right now. `reduceMotion` (and the OS-level
+   * `prefers-reduced-motion`) wins over every individual switch: an accessible
+   * setting must never leave something jittering on screen.
+   */
+  const fx = useMemo(() => {
+    const osReduced =
+      typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const off = prefs.reduceMotion || osReduced;
+    const on = (key) => !off && (prefs.fx?.[key] ?? true);
+    return {
+      openClose: on('openClose'),
+      minimize: on('minimize'),
+      slide: on('slide'),
+      dim: on('dim'),
+      clickRipple: on('clickRipple'),
+      dockBounce: on('dockBounce'),
+    };
+  }, [prefs.reduceMotion, prefs.fx]);
 
   const focusWindow = useCallback((id) => {
     zRef.current += 1;
@@ -424,6 +467,9 @@ export function OSProvider({ children }) {
       workArea,
       dockBottom,
       isMobile,
+      fx,
+      bouncingApp,
+      launchFeedback,
       activeWorkspace,
       overview,
       locked,
@@ -459,6 +505,9 @@ export function OSProvider({ children }) {
       workArea,
       dockBottom,
       isMobile,
+      fx,
+      bouncingApp,
+      launchFeedback,
       activeWorkspace,
       overview,
       locked,
