@@ -181,9 +181,11 @@ try {
     if (m.type() === 'error') errors.push(m.text());
   });
   await page.setViewport({ width: 1200, height: 760 });
+  console.log(`::group::stage: boot (${exe})`);
   await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'networkidle2' });
   await new Promise((r) => setTimeout(r, 900));
 
+  console.log('::group::stage: mount');
   const state = await page.evaluate(() => ({
     toolbar: !!document.querySelector('.dm-toolbar'),
     nav: document.querySelectorAll('.dm-nav-item').length,
@@ -197,6 +199,7 @@ try {
   check('the native title bar renders', () => state.titlebar);
 
   // The 100-part rule has to hold in this build too — it is the same engine.
+  console.log('::group::stage: parts');
   const parts = await page.evaluate(async () => {
     document.querySelector('.dm-toolbar .btn.primary')?.click();
     await new Promise((r) => setTimeout(r, 250));
@@ -224,6 +227,14 @@ try {
   await browser?.close();
 }
 
+// The run log zip from a failed job is not always downloadable and the failure
+// annotation only carries an exit code, so the checks are *also* emitted as
+// error annotations — that is the one channel that reliably survives.
+if (process.env.GITHUB_ACTIONS) {
+  for (const r of results.filter((x) => !x.ok)) {
+    console.log(`::error title=Windows build: ${r.name}::${r.detail || 'failed'}`);
+  }
+}
 for (const r of results) console.log(`${r.ok ? '✓' : '✗'} ${r.name}${r.detail ? ` — ${r.detail}` : ''}`);
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
