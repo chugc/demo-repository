@@ -105,49 +105,6 @@ jobs:
             exit "$status"
           fi
 
-      - name: Post the failure on the pull request
-        if: failure() && github.event.pull_request.number
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-        # The runner's own log is not always retrievable (the storage API can
-        # return EOF), and then all a red build says is "exit code 1". A PR
-        # comment is readable through the API, so the actual error goes there.
-        run: |
-          {
-            echo "### build failed"
-            for f in compile.log test.log; do
-              if [ -s "$f" ]; then
-                # `Compiling ...` lines are noise; the errors are what matters.
-                # The whole log for a test run: it is short, and a failing
-                # assertion is only readable with its panic message, which does
-                # not start with any pattern worth grepping for.
-                # A test log is short: post all of it. The panic message is the
-                # only line that explains a failure, and it is not greppable.
-                body=$(tail -80 "$f" | cat -n | sed 's/\x1b\[[0-9;]*m//g')
-                if [ -n "$body" ]; then
-                  echo
-                  echo "<details><summary>$f</summary>"
-                  echo
-                  echo '```'
-                  printf '%s\n' "$body"
-                  echo '```'
-                  echo "</details>"
-                else
-                  echo
-                  echo "<details><summary>$f (no error line found — tail)</summary>"
-                  echo
-                  echo '```'
-                  tail -40 "$f" | sed 's/\x1b\[[0-9;]*m//g'
-                  echo '```'
-                  echo "</details>"
-                fi
-              fi
-            done
-          } > body.md
-          gh pr comment "$PR" --body-file body.md --edit-last --create-if-none
-
       - name: Keep the logs when something fails
         # The job log is not reliably downloadable (the API returns EOF), and a
         # Rust error or a panic message is the only thing worth reading. A
@@ -159,6 +116,7 @@ jobs:
           path: |
             dm/compile.log
             dm/test.log
+            dm/tauri.log
           if-no-files-found: ignore
 
       - name: Lint
@@ -179,7 +137,20 @@ jobs:
           exit "$status"
 
       - name: Build the app and the installer
-        run: cargo install tauri-cli --version "^2" --locked && cargo tauri build
+        # The npm package ships a prebuilt native CLI. `cargo install
+        # tauri-cli` compiles the whole tool on every run: four minutes of the
+        # job, and one more thing that can fail for a reason unrelated to the
+        # app.
+        shell: bash
+        run: |
+          set +e
+          npm i -g @tauri-apps/cli@^2
+          tauri build 2>&1 | tee tauri.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "::error title=tauri build failed::$(tail -30 tauri.log | sed ':a;N;$!ba;s/\n/%0A/g' | sed 's/\r//g')"
+          fi
+          exit "$status"
 
       - name: Report the size, and the files that were produced
         id: size
@@ -241,6 +212,49 @@ jobs:
             echo "::error::download-manager.exe exited within 12 s of starting"
             exit 1
           fi
+
+      - name: Post the failure on the pull request
+        if: failure() && github.event.pull_request.number
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        # The runner's own log is not always retrievable (the storage API can
+        # return EOF), and then all a red build says is "exit code 1". A PR
+        # comment is readable through the API, so the actual error goes there.
+        run: |
+          {
+            echo "### build failed"
+            for f in compile.log test.log tauri.log; do
+              if [ -s "$f" ]; then
+                # `Compiling ...` lines are noise; the errors are what matters.
+                # The whole log for a test run: it is short, and a failing
+                # assertion is only readable with its panic message, which does
+                # not start with any pattern worth grepping for.
+                # A test log is short: post all of it. The panic message is the
+                # only line that explains a failure, and it is not greppable.
+                body=$(tail -80 "$f" | cat -n | sed 's/\x1b\[[0-9;]*m//g')
+                if [ -n "$body" ]; then
+                  echo
+                  echo "<details><summary>$f</summary>"
+                  echo
+                  echo '```'
+                  printf '%s\n' "$body"
+                  echo '```'
+                  echo "</details>"
+                else
+                  echo
+                  echo "<details><summary>$f (no error line found — tail)</summary>"
+                  echo
+                  echo '```'
+                  tail -40 "$f" | sed 's/\x1b\[[0-9;]*m//g'
+                  echo '```'
+                  echo "</details>"
+                fi
+              fi
+            done
+          } > body.md
+          gh pr comment "$PR" --body-file body.md --edit-last --create-if-none
 
       - uses: actions/upload-artifact@v4
         with:
