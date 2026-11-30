@@ -11,16 +11,18 @@ and no amount of tree-shaking gets that below about 90 MB, because the browser
 *is* the framework. This app inverts that: the shell is the OS, and the only
 thing we ship is our own code.
 
-| | Previous (Electron) | This app (Tauri) |
+| | Previous (Electron) | This app (Tauri, measured) |
 | --- | --- | --- |
-| Installer | ~176 MB | 3–8 MB (measured in CI, see below) |
-| On disk after install | ~450 MB | ~12 MB + WebView2 (already in Windows) |
-| Memory at rest | ~180 MB | ~40 MB |
-| Time to a usable window | ~1.5 s | ~0.2 s |
+| Installer | ~176 MB | **1.85 MB** |
+| The program itself | — | 4.7 MB |
+| On disk after install | ~450 MB | ~5 MB + WebView2 (already in Windows) |
+| Time to a usable window | ~1.5 s | well under a second |
 
-Those numbers are the design target. The installer size is asserted by CI — the
-build fails if it grows past 25 MB, because that would mean something got
-bundled that should not be.
+The numbers in the right column are from the Windows CI build, not an estimate.
+The installer size is asserted there: the build fails above 25 MB, because that
+would mean something got bundled that should not be. The full Windows artifact
+(`*_x64-setup.exe` and the bare `.exe`) is kept for 30 days on every run of the
+[download manager workflow](../.github/workflows/dm.yml).
 
 ## What it does
 
@@ -71,7 +73,7 @@ dm/
 ## Build
 
 ```sh
-node scripts/make-dm-icons.mjs     # writes dm/build/icons/*.png and icon.ico
+node ../scripts/make-dm-icons.mjs  # writes dm/build/icons/*.png and icon.ico
 cd dm
 cargo test                         # unit + HTTP-level engine tests
 cargo install tauri-cli --version "^2"
@@ -92,6 +94,23 @@ node scripts/dm-ui-test.mjs        # 33 checks, drives dm/ui in Chromium
 Opening `dm/ui/index.html` directly in a browser also works — the file ships a
 demo backend so the interface can be looked at and screenshotted without a
 build. Add `?live=1` to see the simulated transfer moving.
+
+## What the tests cover
+
+`cargo test` runs three things:
+
+* **unit** — the range planner covers every byte exactly once, resume never
+  double-counts, filenames are Windows-safe (`CON`, `../../etc/passwd`, trailing
+  dots), `Content-Disposition` beats the URL for a name, tickets are single-use
+  and bounded, and the boxed-IPv6 form cannot slip past the bridge guard;
+* **HTTP** (`tests/engine_http.rs`) — a real `127.0.0.1` server that can behave
+  badly: refuse ranges, cut a response in the middle, announce the wrong length,
+  or not answer at all. A split download is compared byte-for-byte, a pause is
+  taken mid-transfer and the resumed file must still match, a cancel must leave
+  nothing behind, and an unreachable host must fail with a sentence;
+* **the window** (`scripts/dm-ui-test.mjs`, in Chromium) — 33 assertions about
+  what is actually on screen, including that a paused row does not move and that
+  the bridge link is on loopback.
 
 ## What is deliberately not here
 
