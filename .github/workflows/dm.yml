@@ -124,11 +124,7 @@ jobs:
                 # not start with any pattern worth grepping for.
                 # A test log is short: post all of it. The panic message is the
                 # only line that explains a failure, and it is not greppable.
-                body=$(head -200 "$f" | sed 's/\x1b\[[0-9;]*m//g')
-                if [ "$(wc -l < "$f")" -gt 200 ]; then
-                  body="$body
-...(truncated; $f has $(wc -l < "$f") lines)"
-                fi
+                body=$(tail -80 "$f" | cat -n | sed 's/\x1b\[[0-9;]*m//g')
                 if [ -n "$body" ]; then
                   echo
                   echo "<details><summary>$f</summary>"
