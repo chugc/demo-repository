@@ -201,6 +201,30 @@ jobs:
             exit 1
           fi
 
+      - name: Post the sizes on the pull request
+        if: github.event.pull_request.number
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        # The size is the reason this app exists, so it belongs somewhere a
+        # person can read it without digging through a 45-minute job log.
+        run: |
+          {
+            echo "### download manager™ — build sizes"
+            echo
+            echo "| file | size |"
+            echo "| --- | --- |"
+            for f in target/release/bundle/nsis/*setup.exe target/release/download-manager.exe; do
+              [ -f "$f" ] || continue
+              kb=$(( $(stat -c%s "$f") / 1024 ))
+              echo "| \`$(basename "$f")\` | ${kb} KiB |"
+            done
+            echo
+            echo "The 176 MB Electron installer is the thing this replaces."
+          } > sizes.md
+          gh pr comment "$PR" --body-file sizes.md --edit-last --create-if-none
+
       - name: Start it and check it stays up
         shell: bash
         # A build that installs but dies on launch (missing WebView2 loader, a
