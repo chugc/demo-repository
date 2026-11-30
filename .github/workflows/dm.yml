@@ -30,7 +30,7 @@ concurrency:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: dm
@@ -92,6 +92,7 @@ jobs:
       - name: Test the engine, the bridge and the state store
         # Unit tests plus the HTTP-level ones. No network: everything the engine
         # touches is a 127.0.0.1 server started inside the test.
+        timeout-minutes: 8
         shell: bash
         run: |
           set +e

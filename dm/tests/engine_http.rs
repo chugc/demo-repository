@@ -80,6 +80,26 @@ async fn start_cdn(payload: Vec<u8>, behaviour: Behaviour) -> Cdn {
     Cdn { port, hits, stop }
 }
 
+/// Read up to and including the blank line that ends an HTTP request head.
+/// A `read` on a socket returns whatever has arrived, so a request can end in
+/// the middle of a chunk; accumulating until the terminator is the only correct
+/// way to read it (a single read of 1024 bytes is not).
+async fn read_head(socket: &mut TcpStream) -> std::io::Result<String> {
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 512];
+    while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+        let n = socket.read(&mut chunk).await?;
+        if n == 0 {
+            break;
+        }
+        buf.extend_from_slice(&chunk[..n]);
+        if buf.len() > 64 * 1024 {
+            break;
+        }
+    }
+    Ok(String::from_utf8_lossy(&buf).to_string())
+}
+
 async fn serve_one(
     mut socket: TcpStream,
     payload: Arc<Vec<u8>>,
@@ -87,19 +107,10 @@ async fn serve_one(
     hits: Arc<Mutex<usize>>,
     stop: Arc<AtomicBool>,
 ) -> std::io::Result<()> {
-    let mut buf = Vec::new();
-    let mut chunk = [0u8; 1024];
-    loop {
-        let n = socket.read(&mut chunk).await?;
-        if n == 0 {
-            return Ok(());
-        }
-        buf.extend_from_slice(&chunk[..n]);
-        if buf.windows(4).any(|w| w == b"\r\n\r\n") {
-            break;
-        }
+    let head = read_head(&mut socket).await?;
+    if head.is_empty() {
+        return Ok(());
     }
-    let head = String::from_utf8_lossy(&buf).to_string();
     let mut lines = head.split("\r\n");
     let request_line = lines.next().unwrap_or("");
     let mut parts = request_line.split_whitespace();
@@ -146,7 +157,11 @@ async fn serve_one(
             let spec = spec.trim_start_matches("bytes=");
             let (from, to) = spec.split_once('-').unwrap_or(("0", ""));
             let from: usize = from.trim().parse().unwrap_or(0);
-            let to: usize = if to.is_empty() { total.saturating_sub(1) } else { to.trim().parse().unwrap_or(total - 1) };
+            let to: usize = if to.is_empty() {
+                total.saturating_sub(1)
+            } else {
+                to.trim().parse().unwrap_or(total.saturating_sub(1))
+            };
             if from >= total {
                 return write_all(
                     &mut socket,
@@ -157,36 +172,33 @@ async fn serve_one(
             status = 206;
             body_start = from;
             body_end = (to + 1).min(total);
-            extra.push_str(&format!("Content-Range: bytes {}-{}/{}\r\n", body_start, body_end - 1, announced));
+            extra.push_str(&format!(
+                "Content-Range: bytes {}-{}/{}\r\n",
+                body_start,
+                body_end - 1,
+                announced
+            ));
         }
     }
 
     let body = &payload[body_start..body_end];
-    let slice = if behaviour.cut_after > 0 && behaviour.cut_after < body.len() {
-        &body[..behaviour.cut_after]
-    } else {
-        body
-    };
+    let cut = behaviour.cut_after > 0 && behaviour.cut_after < body.len();
+    let slice = if cut { &body[..behaviour.cut_after] } else { body };
 
-    let head_out = format!(
-        "HTTP/1.1 {status} X\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\n{extra}Connection: close\r\n\r\n",
-        if behaviour.cut_after > 0 && behaviour.cut_after < body.len() {
-            // A cut response keeps the real length in the header: that is the
-            // interesting case (the client must notice, not believe it).
-            body.len()
-        } else if status == 206 {
-            slice.len()
-        } else {
-            announced as usize
-        }
-    );
-    let head_out = if behaviour.no_ranges {
-        // A body that announces the full size even for a ranged request is a
-        // real misconfiguration; keep the header honest here.
-        head_out.replacen("HTTP/1.1 200 X", "HTTP/1.1 200 OK", 1)
+    // The length in the header is what the client believes. For a cut response
+    // that stays the *real* length, which is the interesting case: the client
+    // must notice the short body instead of accepting it.
+    let declared = if cut {
+        body.len()
+    } else if status == 206 {
+        slice.len()
     } else {
-        head_out.replacen("HTTP/1.1 200 X", "HTTP/1.1 200 OK", 1).replacen("HTTP/1.1 206 X", "HTTP/1.1 206 Partial Content", 1)
+        announced as usize
     };
+    let reason = if status == 206 { "Partial Content" } else { "OK" };
+    let head_out = format!(
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/octet-stream\r\nContent-Length: {declared}\r\n{extra}Connection: close\r\n\r\n"
+    );
     write_all(&mut socket, head_out.as_bytes()).await?;
     if method == "HEAD" {
         return Ok(());
@@ -200,7 +212,10 @@ async fn serve_one(
     } else {
         write_all(&mut socket, slice).await?;
     }
+    // Half-close: the client sees the end of the body. Closing the whole socket
+    // immediately can discard unsent data on Windows (RST).
     let _ = socket.shutdown().await;
+    tokio::time::sleep(Duration::from_millis(5)).await;
     Ok(())
 }
 
