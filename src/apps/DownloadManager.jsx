@@ -28,6 +28,7 @@ import {
   Radar,
   Save,
   ExternalLink,
+  Puzzle,
 } from 'lucide-react';
 import { useOS } from '../store.jsx';
 import { useDownloads } from '../lib/useDownloads.js';
@@ -80,6 +81,16 @@ export default function DownloadManager({ win }) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState([]);
   const [dialog, setDialog] = useState(null);
+
+  // View → Browser extension (Ctrl+Shift+E) in the installed app. The menu item
+  // exists because without it the panel can only be found by scrolling the
+  // sidebar, which is the same "invisible extension" problem again.
+  useEffect(() => {
+    const off = globalThis.window?.cgc?.onMenuCommand?.((action) => {
+      if (action === 'extension') setDialog({ mode: 'extension' });
+    });
+    return () => off?.();
+  }, []);
   const [expanded, setExpanded] = useState(null);
   const prefilled = useRef(false);
 
@@ -340,6 +351,15 @@ export default function DownloadManager({ win }) {
           <button className="dm-nav-item" onClick={() => setDialog({ mode: 'batch' })}>
             <ListFilter size={14} /> <span className="label">Batch import</span>
           </button>
+          {/* Only the installed app ships a browser extension, so the entry
+              does not exist in the web build — a dead menu item is worse than
+              none. Electron has no toolbar, so this panel is where the
+              extension becomes visible at all. */}
+          {!!globalThis.window?.cgc?.extensionInfo && (
+            <button className="dm-nav-item" onClick={() => setDialog({ mode: 'extension' })}>
+              <Puzzle size={14} /> <span className="label">Browser extension</span>
+            </button>
+          )}
           <button className="dm-nav-item" onClick={() => setDialog({ mode: 'options' })}>
             <Settings2 size={14} /> <span className="label">Options</span>
           </button>
@@ -558,6 +578,8 @@ export default function DownloadManager({ win }) {
           }}
         />
       )}
+
+      {dialog?.mode === 'extension' && <ExtensionDialog onClose={() => setDialog(null)} os={os} />}
 
       {dialog?.mode === 'options' && (
         <OptionsDialog
@@ -1364,6 +1386,198 @@ function LinkDetectorDialog({ onClose, onQueue, seed = '' }) {
               <DownloadIcon size={14} /> {result.kind === 'media' ? 'Download video' : 'Download file'}
             </button>
           )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+/**
+ * The browser extension, made visible.
+ *
+ * Electron loads the extension into its session but has no toolbar, so in the
+ * installed app there was no icon, nothing to click, and no way to tell whether
+ * it had loaded — it looked like the extension simply was not there.
+ *
+ * This panel answers the three questions that case raises, with buttons:
+ * is it loaded, where is it, and how do I use it in Chrome. The folder is
+ * copied into Downloads first, because "load unpacked" needs a path the user
+ * can actually navigate to (the one inside Program Files is awkward and may
+ * need admin rights to read).
+ */
+function ExtensionDialog({ onClose, os }) {
+  const [info, setInfo] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [exportPath, setExportPath] = useState('');
+  const [note, setNote] = useState('');
+  const cgc = globalThis.window?.cgc;
+
+  useEffect(() => {
+    if (cgc?.extensionInfo) cgc.extensionInfo().then(setInfo).catch(() => setInfo({ error: 'could not read the extension state' }));
+  }, [cgc]);
+
+  const ext = info?.extension || null;
+  const loaded = !!ext?.ok;
+
+  const copy = async () => {
+    setBusy('copy');
+    try {
+      const res = await cgc.extensionExport();
+      if (res.ok) {
+        setExportPath(res.path);
+        setNote('Copied. Chrome → chrome://extensions → Developer mode → Load unpacked → pick this folder.');
+        os?.notify?.({ title: 'Extension folder copied', body: res.path });
+      } else setNote(res.error || 'could not copy the folder');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const openFolder = async () => {
+    setBusy('folder');
+    try {
+      const res = await cgc.extensionOpenFolder();
+      setNote(res.ok ? `Opened ${res.path}` : res.error || 'could not open the folder');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const openChrome = async (which) => {
+    setBusy(which);
+    try {
+      const res = await cgc.extensionOpenChrome(which);
+      setNote(
+        res.ok
+          ? `Opened ${which}’s extensions page. Turn on Developer mode, choose “Load unpacked”, then select the copied folder.`
+          : `Open ${which} yourself and go to ${res.url} — Windows does not let an app open that page directly.`,
+      );
+    } finally {
+      setBusy('');
+    }
+  };
+
+  return (
+    <div className="dm-dialog-backdrop" onMouseDown={onClose}>
+      <div className="dm-dialog" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="dm-dialog-head">
+          <div style={{ width: 30, height: 30, borderRadius: 8, background: 'linear-gradient(150deg,#f59e0b,#ef4444)', display: 'grid', placeItems: 'center', color: '#fff' }}>
+            <Puzzle size={16} />
+          </div>
+          <div>
+            <strong>Browser extension</strong>
+            <div className="muted" style={{ fontSize: 11.5 }}>
+              Catches videos and files on any page and sends them here
+            </div>
+          </div>
+          <button className="btn ghost icon sm" style={{ marginLeft: 'auto' }} onClick={onClose}>
+            <X size={15} />
+          </button>
+        </div>
+
+        <div className="dm-dialog-body">
+          <div className={`dm-ext-state ${loaded ? 'on' : 'off'}`}>
+            <span className={`dm-dot ${loaded ? 'on' : 'off'}`} />
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 600 }}>
+                {!info
+                  ? 'Checking…'
+                  : loaded
+                    ? `${ext.name || 'CGC Downloader'} ${ext.version || ''} is loaded`
+                    : 'Not loaded in this app'}
+              </div>
+              <div className="muted" style={{ fontSize: 11 }}>
+                {loaded
+                  ? 'Downloads started from the extension arrive in this list. It has no toolbar icon — Electron has no toolbar — so this panel is where it lives.'
+                  : ext?.reason || 'The app could not load it; the folder can still be used in Chrome below.'}
+              </div>
+            </div>
+          </div>
+
+          {!loaded && info && (
+            <div className="dm-ext-steps" style={{ marginTop: -2 }}>
+              <div className="dm-ext-step">
+                <b>!</b>
+                <div>
+                  <div>Why it may be missing</div>
+                  <div className="muted" style={{ fontSize: 10.5 }}>
+                    Some Electron builds refuse unpacked extensions. The app logs the exact reason to
+                    {' '}<span className="mono">extension.log</span> in its data folder; the Chrome copy below always works.
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {loaded && ext?.id && (
+            <div className="field">
+              <label>Extension id</label>
+              <div className="row" style={{ gap: 6 }}>
+                <input className="input mono" readOnly value={ext.id} onFocus={(e) => e.target.select()} />
+                <button className="btn ghost sm" onClick={() => navigator.clipboard?.writeText(ext.id)} title="Copy">
+                  <Copy size={13} />
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="dm-ext-steps">
+            <div className="dm-ext-step">
+              <b>1</b>
+              <div>
+                <div>Use it inside Chrome or Edge where its icon appears</div>
+                <div className="muted" style={{ fontSize: 10.5 }}>
+                  The same files, the same 100 parts — the extension hands them to this app when it is running.
+                </div>
+                <div className="row" style={{ gap: 6, marginTop: 6 }}>
+                  <button className="btn sm" disabled={busy === 'copy'} onClick={copy}>
+                    {busy === 'copy' ? <Loader2 size={12} className="spin" /> : <FolderOpen size={12} />} Copy folder to Downloads
+                  </button>
+                  <button className="btn ghost sm" disabled={busy === 'folder'} onClick={openFolder}>
+                    Open the app’s copy
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div className="dm-ext-step">
+              <b>2</b>
+              <div>
+                <div>Load it once</div>
+                <div className="muted" style={{ fontSize: 10.5 }}>
+                  chrome://extensions → Developer mode → Load unpacked → the copied folder.
+                </div>
+                <div className="row" style={{ gap: 6, marginTop: 6 }}>
+                  <button className="btn sm" disabled={busy === 'chrome'} onClick={() => openChrome('chrome')}>
+                    <Globe size={12} /> Open Chrome extensions
+                  </button>
+                  <button className="btn ghost sm" disabled={busy === 'edge'} onClick={() => openChrome('edge')}>
+                    Edge
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {exportPath && (
+            <div className="dm-note" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+              <span style={{ fontSize: 11 }}>Copied to</span>
+              <span className="mono" style={{ fontSize: 10.5, wordBreak: 'break-all' }}>{exportPath}</span>
+            </div>
+          )}
+          {note && <div className="dm-note" style={{ fontSize: 11 }}>{note}</div>}
+
+          <div className="muted" style={{ fontSize: 10.5 }}>
+            YouTube and Facebook pages are the one thing the extension cannot fetch itself — it hands them to
+            this app, which runs the extractor. See Link detector.
+          </div>
+        </div>
+
+        <div className="dm-dialog-foot">
+          <span className="muted" style={{ fontSize: 11, marginRight: 'auto' }}>
+            {loaded ? 'Ready — nothing else to install here.' : 'The Chrome copy is a one-minute, one-time install.'}
+          </span>
+          <button className="btn" onClick={onClose}>Close</button>
         </div>
       </div>
     </div>

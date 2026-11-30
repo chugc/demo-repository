@@ -151,6 +151,36 @@ check('YouTube/Facebook support is wired into the Windows app', () => {
   };
 });
 
+check('the extension is visible and usable from inside the app', () => {
+  // The user's complaint: the extension was bundled but *invisible* — Electron
+  // has no toolbar, so a loaded extension had no icon, no window, nothing to
+  // click, and no way to tell whether it had loaded at all. Three things make it
+  // visible: a sidebar panel, a menu item, and an export of the folder for Chrome.
+  const main = fs.readFileSync(path.join(ROOT, 'electron', 'main-windows.cjs'), 'utf8');
+  const preload = fs.readFileSync(path.join(ROOT, 'electron', 'preload.cjs'), 'utf8');
+  const app = fs.readFileSync(path.join(ROOT, 'src', 'apps', 'DownloadManager.jsx'), 'utf8');
+  return {
+    ok:
+      /Browser extension…/.test(main) &&           // View menu entry
+      /cgc:extension-export/.test(main) &&          // copy the folder somewhere findable
+      /extensionExport/.test(preload) &&
+      /extensionInfo/.test(preload) &&
+      /Browser extension/.test(app) &&              // sidebar entry
+      /ExtensionDialog/.test(app) &&
+      /Load unpacked/.test(app),
+    detail: 'sidebar entry + View menu + copy-to-Downloads',
+  };
+});
+
+check('a failed extension load is explained, not silent', () => {
+  const main = fs.readFileSync(path.join(ROOT, 'electron', 'main-windows.cjs'), 'utf8');
+  const app = fs.readFileSync(path.join(ROOT, 'src', 'apps', 'DownloadManager.jsx'), 'utf8');
+  return {
+    ok: /extension\.log/.test(main) && /getAllExtensions/.test(main) && /Not loaded in this app/.test(app),
+    detail: 'logged to extension.log, verified against the session',
+  };
+});
+
 check('the extractor can install itself without admin rights', () => {
   const media = fs.readFileSync(path.join(ROOT, 'electron', 'media.cjs'), 'utf8');
   // It must download into the *user* folder, never Program Files.

@@ -45,6 +45,24 @@ Each asset gets **one card** and every quality it offers is a button — a page 
 loads 360p, 720p and 1080p separately shows a single card with three buttons.
 "Parts" (1–100) sets how many connections the engine uses for that file.
 
+## In the Windows app
+
+The installer ships the extension and loads it into the app's session, so
+downloads started from the extension land in the app's list. There is **no
+toolbar icon** for it — Electron has no browser toolbar — so the app gives it a
+panel instead:
+
+**Download Manager → Tools → Browser extension** (or **View → Browser extension**,
+`Ctrl+Shift+E`).
+
+![the extension panel](extension-panel.png)
+
+From there you can see whether it loaded and its id, **copy the folder to
+Downloads**, open it, and jump to `chrome://extensions` / `edge://extensions` to
+load it in a real browser. If the load failed, the panel says so and points at
+`extension.log` in the app's data folder — silence was the old behaviour, and it
+is why "extension nai" was a fair complaint.
+
 ## Where the downloads go
 
 1. **Desktop app installed and running** — the extension POSTs the queue to its
