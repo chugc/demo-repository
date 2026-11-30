@@ -435,7 +435,9 @@ fn the_parts_are_downloaded_in_parallel_and_reported() {
         .await
         .unwrap();
 
-        let (received, total, segments) = sink.last_progress().expect("progress events");
+        let (received, total, segments) = sink
+            .last_progress()
+            .expect("progress events (a download that reports nothing leaves the window's bar empty)");
         assert_eq!(segments.len(), 4, "one segment per part: {segments:?}");
         assert!(segments.iter().all(|s| (0.0..=1.0).contains(s)), "segments out of range: {segments:?}");
         assert_eq!(received, total.min(received));

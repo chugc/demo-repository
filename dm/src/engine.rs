@@ -542,7 +542,15 @@ pub async fn run(
             let mut last_total = 0u64;
             let mut last_at = Instant::now();
             loop {
-                tokio::time::sleep(Duration::from_millis(350)).await;
+                // The first tick happens immediately: a small file can finish
+                // inside one interval, and a download with no progress event at
+                // all would leave the window's bar empty until it jumps to done.
+                tokio::time::sleep(Duration::from_millis(if last_at.elapsed() < Duration::from_millis(5) {
+                    20
+                } else {
+                    350
+                }))
+                .await;
                 if control.stop_requested() || tick_stop.load(Ordering::Relaxed) {
                     break;
                 }
