@@ -112,6 +112,17 @@ build. Add `?live=1` to see the simulated transfer moving.
   what is actually on screen, including that a paused row does not move and that
   the bridge link is on loopback.
 
+## Trying it without building anything
+
+`dm/ui/index.html` is a complete, working interface with a demo backend: open it
+in any browser and it runs (add `?live=1` to see a transfer moving). That is how
+the screenshot above was taken, and it is the fastest way to judge the design
+before a Rust build.
+
+To run the real app without building it yourself, take the artifact from a green
+run of the [download manager workflow](../.github/workflows/dm.yml):
+`download manager™_1.0.0_x64-setup.exe` installs for the current user only.
+
 ## What is deliberately not here
 
 * **No media site scraping.** YouTube/Facebook resolution stays in the other
