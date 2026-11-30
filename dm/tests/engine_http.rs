@@ -367,7 +367,8 @@ fn the_fake_cdn_answers_a_request() {
 
         assert!(text.starts_with("HTTP/1.1 200"), "odd status line: {}", &text[..text.len().min(120)]);
         assert!(text.contains("Content-Length: 1024"), "wrong length header");
-        assert!(text.ends_with(&String::from_utf8_lossy(&body(1024))), "wrong body");
+        let expected = String::from_utf8_lossy(&body(1024)).to_string();
+        assert!(text.ends_with(&expected), "wrong body");
         cdn.stop.store(true, Ordering::Relaxed);
     });
 }
