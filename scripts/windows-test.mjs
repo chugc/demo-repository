@@ -133,6 +133,33 @@ check('the Windows entry point is a separate Electron main', () => {
   };
 });
 
+check('YouTube/Facebook support is wired into the Windows app', () => {
+  // The user's complaint was that this build could not download a YouTube
+  // video. The extractor has to be in the package, registered over IPC, and
+  // exposed on the preload bridge — all three, or the feature is not there.
+  const main = fs.readFileSync(path.join(ROOT, 'electron', 'main-windows.cjs'), 'utf8');
+  const preload = fs.readFileSync(path.join(ROOT, 'electron', 'preload.cjs'), 'utf8');
+  const mediaPath = path.join(ROOT, 'electron', 'media.cjs');
+  return {
+    ok:
+      fs.existsSync(mediaPath) &&
+      /require\('\.\/media\.cjs'\)/.test(main) &&
+      /cgc:media-resolve/.test(main) &&
+      /cgc:media-start/.test(main) &&
+      /mediaStart:/.test(preload) &&
+      /mediaResolve:/.test(preload),
+  };
+});
+
+check('the extractor can install itself without admin rights', () => {
+  const media = fs.readFileSync(path.join(ROOT, 'electron', 'media.cjs'), 'utf8');
+  // It must download into the *user* folder, never Program Files.
+  return {
+    ok: /installDir\(\)/.test(media) && /userData/.test(media) && /yt-dlp\.exe/.test(media) && /\.part/.test(media),
+    detail: 'per-user folder, .part then rename',
+  };
+});
+
 check('the renderer mounts only the Download Manager', () => {
   const src = fs.readFileSync(path.join(ROOT, 'src', 'renderer-windows.jsx'), 'utf8');
   return {

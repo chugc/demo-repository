@@ -8,6 +8,7 @@
  * loading the extension into Chrome.
  */
 import { JSDOM } from 'jsdom';
+import fs from 'node:fs';
 
 const results = [];
 const check = (name, value, detail = '') => {
@@ -102,6 +103,31 @@ check('the lecture becomes one card with all qualities', () => ({
   detail: lecture ? lecture.variants.map((v) => v.quality).join('+') : 'missing',
 }));
 check('poster is attached to the card', () => lecture?.poster?.includes('poster.jpg'));
+
+// ------------------------------------------------- desktop hand-off agreement
+/**
+ * The extension posts its hand-off to the app's local agent. That port used to
+ * be 8787 in the extension and 8790 in the bridge, so the "desktop app" path
+ * could never succeed: the request timed out and the extension silently opened
+ * a web page instead. That is exactly what "extension ta kichu kore na" was.
+ *
+ * Both sides are read from source here, because the failure is invisible at
+ * runtime — it looks like a working fallback.
+ */
+const bgSource = fs.readFileSync(new URL('../extension/background.js', import.meta.url), 'utf8');
+const bridgeSource = fs.readFileSync(new URL('./bridge.mjs', import.meta.url), 'utf8');
+const appSource = fs.readFileSync(new URL('../src/lib/mediaJobs.js', import.meta.url), 'utf8');
+const portOf = (src, re) => (src.match(re) || [])[1];
+const extPort = portOf(bgSource, /LOCAL_AGENT\s*=\s*'http:\/\/127\.0\.0\.1:(\d+)'/);
+const bridgePort = portOf(bridgeSource, /process\.env\.BRIDGE_PORT\)\s*\|\|\s*(\d+)/);
+const appPort = portOf(appSource, /AGENT_PORT\s*=\s*(\d+)/);
+check('the extension talks to the same port the bridge listens on', () => extPort === bridgePort && extPort === appPort, `${extPort} / ${bridgePort} / ${appPort}`);
+check('the bridge keeps the old port alive for saved configs', () => /LEGACY_PORT\s*=\s*8790/.test(bridgeSource));
+check('the extension can actually download a platform page', () => /cgc:download-page/.test(bgSource) && /\/media`/.test(bgSource));
+check('the platform button no longer just opens a web page', () =>
+  /download-page/.test(fs.readFileSync(new URL('../extension/content.js', import.meta.url), 'utf8')) &&
+  !/'Download this video'[\s\S]{0,200}resolve-page/.test(fs.readFileSync(new URL('../extension/content.js', import.meta.url), 'utf8')),
+);
 
 for (const r of results) console.log(`${r.ok ? '✓' : '✗'} ${r.name}${r.detail ? ` — ${r.detail}` : ''}`);
 const failed = results.filter((r) => !r.ok);

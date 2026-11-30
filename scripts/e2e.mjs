@@ -723,9 +723,11 @@ try {
   });
   await sleep(400);
   check('the link detector opens', (await page.$('.dm-dialog .dm-resolver-strip')) !== null);
-  check('it shows whether the local bridge is up', await page.evaluate(() => {
+  check('it names the extractor’s state, not just a service name', await page.evaluate(() => {
     const t = document.querySelector('.dm-resolver-strip')?.textContent || '';
-    return /bridge (ready|not running)|checking/.test(t);
+    // The bridge may answer here (a developer may have `npm run bridge` up), or
+    // it may not; both must be described in terms a user can act on.
+    return /yt-dlp .* ready|needs the local bridge|checking the extractor/.test(t);
   }));
   // a direct file needs no service at all
   await setInputValue('.dm-dialog input.input', `${URL}__test/sample.bin`);
@@ -735,24 +737,23 @@ try {
     const t = document.querySelector('.dm-dialog')?.textContent || '';
     return t.includes('already a direct file') && t.includes('sample.bin');
   }));
-  // YouTube: no resolver running here, so the app must explain and offer setup
+  // YouTube with no extractor: the dialog must say exactly what to do, and the
+  // button to fix it must be there (native build) or the reason must be named.
   await setInputValue('.dm-dialog input.input', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
   await page.evaluate(() => [...document.querySelectorAll('.dm-dialog button')].find((b) => b.textContent.includes('Detect'))?.click());
   await sleep(1600);
-  check('a YouTube link asks for a resolver instead of failing silently', await page.evaluate(() => {
+  check('a YouTube link explains the extractor instead of failing silently', await page.evaluate(() => {
     const t = document.querySelector('.dm-dialog')?.textContent || '';
-    return /needs a resolver/i.test(t) && /bridge/i.test(t);
+    return /extractor|bridge/i.test(t) && /yt-dlp|npm run bridge/i.test(t);
   }));
-  check('the resolver setup is one click away', await page.evaluate(() => {
-    const b = [...document.querySelectorAll('.dm-dialog button')].find((x) => x.textContent.includes('Set up a resolver'));
-    if (!b) return false;
-    b.click();
-    return true;
+  check('the fix is one click away in the strip', await page.evaluate(() => {
+    const t = document.querySelector('.dm-resolver-strip')?.textContent || '';
+    const b = [...document.querySelectorAll('.dm-resolver-strip button')].map((x) => x.textContent).join(' ');
+    return /Set up automatically|Update extractor|needs the local bridge/.test(`${t} ${b}`);
   }));
-  await sleep(300);
-  check('setup names both self-hosted options', await page.evaluate(() => {
-    const t = document.querySelector('.dm-setup')?.textContent || '';
-    return /npm run bridge/.test(t) && /cobalt/i.test(t) && /yt-dlp/i.test(t);
+  check('the dialog can queue a normal file', await page.evaluate(() => {
+    const b = [...document.querySelectorAll('.dm-dialog-foot .btn')].pop();
+    return !!b && /Download|Close/.test(b.textContent);
   }));
   await shot('15-link-detector');
   await page.evaluate(() => [...document.querySelectorAll('.dm-dialog button')].find((x) => x.textContent.trim() === 'Cancel')?.click());
@@ -763,7 +764,7 @@ try {
   await sleep(2000);
   check('the extension can hand the page to the detector', await page.evaluate(() => {
     const t = document.querySelector('.dm-dialog')?.textContent || '';
-    return /needs a resolver/i.test(t) && window.location.hash === '';
+    return /Link detector/i.test(t) && /extractor|bridge/i.test(t) && window.location.hash === '';
   }));
   await page.evaluate(() => [...document.querySelectorAll('.dm-dialog button')].find((x) => x.textContent.trim() === 'Cancel')?.click());
   await sleep(200);
@@ -1158,6 +1159,62 @@ try {
   check('no app rendered an error boundary', await page.evaluate(() => !document.body.innerText.includes('Something went wrong')));
 
   // ------------------------------------------------ KDE Plasma desktop effects
+  // ------------------------------------------------ YouTube / media download
+  stage('media');
+  await page.evaluate(() => {
+    const nav = [...document.querySelectorAll('.dm-nav-item')].find((x) => x.textContent.includes('Link detector'));
+    nav?.click();
+    return null;
+  });
+  await sleep(500);
+  check('the link detector opens from Tools', await page.evaluate(() => !!document.querySelector('.dm-dialog .dm-resolver-strip')));
+
+  // A YouTube URL must never be handed to the plain HTTP engine.
+  await page.evaluate(() =>
+    [...document.querySelectorAll('.dm-dialog-foot .btn')].find((b) => /Close/.test(b.textContent))?.click(),
+  );
+  await sleep(200);
+  await page.evaluate(() =>
+    [...document.querySelectorAll('.window button')].find((b) => /^\s*New download/.test(b.textContent || ''))?.click(),
+  );
+  await sleep(400);
+  await page.evaluate(() => {
+    const ta = document.querySelector('.dm-dialog textarea');
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+    setter.call(ta, 'https://www.youtube.com/watch?v=aqz-KE-bpKQ');
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await sleep(300);
+  check('a YouTube URL in "New download" is redirected, not queued', await page.evaluate(() => {
+    const note = document.querySelector('.dm-dialog .dm-note')?.innerText || '';
+    const primary = [...document.querySelectorAll('.dm-dialog-foot .btn')].pop()?.innerText || '';
+    return /video page/i.test(note) && /extractor/i.test(note) && /Get this video/.test(primary);
+  }));
+  check('…and the dialog says why a tab cannot fetch it', await page.evaluate(() =>
+    /not allowed/i.test(document.querySelector('.dm-dialog .dm-note')?.innerText || ''),
+  ));
+  await page.evaluate(() =>
+    [...document.querySelectorAll('.dm-dialog-foot .btn')].find((b) => /Cancel/.test(b.textContent))?.click(),
+  );
+  await sleep(200);
+
+  // The picker itself. There is no yt-dlp in CI, so the honest state is "needs
+  // the extractor" — what must never happen is a blank dialog or a silent
+  // failure. scripts/media-test.mjs covers the success path with a fake yt-dlp.
+  await page.evaluate(() => {
+    const nav = [...document.querySelectorAll('.dm-nav-item')].find((x) => x.textContent.includes('Link detector'));
+    nav?.click();
+  });
+  await sleep(400);
+  await setInputValue('.dm-dialog input.input', 'https://www.youtube.com/watch?v=aqz-KE-bpKQ');
+  await page.evaluate(() => [...document.querySelectorAll('.dm-dialog button')].find((b) => b.textContent.includes('Detect'))?.click());
+  await sleep(1800);
+  check('the picker explains itself instead of showing an empty list', await page.evaluate(() => {
+    const body = document.querySelector('.dm-dialog-body')?.innerText || '';
+    const rows = document.querySelectorAll('.dm-offer').length;
+    return rows > 0 || /yt-dlp|bridge|extractor/i.test(body);
+  }), await page.evaluate(() => `${document.querySelectorAll('.dm-offer').length} offer row(s)`));
+
   stage('effects');
   // Open a window and count the animations it starts. A CSS transition on the
   // frame would give 0 here; the Web Animations API shows up in

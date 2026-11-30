@@ -13,6 +13,12 @@
  * a normal page load.
  */
 const APP_URL = 'https://chugc.github.io/demo-repository/';
+/**
+ * The desktop app's local agent. THE ONE SPEC. The bridge (`npm run bridge`) and
+ * the Windows app both listen here; this used to say 8787 while the bridge
+ * listened on 8790, so the hand-off always timed out and quietly fell back to
+ * opening a web page — which is what "extension ta kichu kore na" looked like.
+ */
 const LOCAL_AGENT = 'http://127.0.0.1:8787';
 const HISTORY_KEY = 'cgc.handoff';
 const MAX_PARTS = 100;
@@ -106,6 +112,85 @@ async function handOff(payload) {
   return result;
 }
 
+/**
+ * Resolve a platform page and *download it through the agent*.
+ *
+ * For YouTube/Facebook the extension cannot hand the page URL to the plain HTTP
+ * engine — the media is behind signed URLs and the tab cannot read it. So the
+ * agent resolves the page, picks the best merged format and streams progress
+ * back through chrome.runtime so the popup / badge can show it.
+ */
+async function resolveAndDownload(pageUrl, format = 'bv*+ba/b') {
+  const health = await fetchJson(`${LOCAL_AGENT}/health`, 1500);
+  if (!health?.ok) {
+    // No agent: open the app on the link detector so the user sees exactly what
+    // is missing, instead of a silent no-op.
+    const url = `${APP_URL.replace(/\/$/, '')}/#resolve=${encodeURIComponent(pageUrl)}`;
+    await chrome.tabs.create({ url });
+    note('No local agent — opened the app’s link detector instead');
+    return { ok: false, via: 'web', url, error: 'The desktop app / bridge is not running.' };
+  }
+  const meta = await fetchJson(`${LOCAL_AGENT}/resolve`, 120000, { method: 'POST', body: { url: pageUrl } });
+  if (!meta?.ok) return { ok: false, error: meta?.error || 'the extractor could not read that page' };
+  const res = await fetch(`${LOCAL_AGENT}/media`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: pageUrl, format, title: meta.title }),
+  });
+  if (!res.ok || !res.body) return { ok: false, error: `agent media ${res.status}` };
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let last = null;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      let event;
+      try {
+        event = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      last = event;
+      if (typeof event.percent === 'number') {
+        const pct = Math.max(0, Math.min(100, Math.round(event.percent)));
+        chrome.action?.setBadgeText?.({ text: `${pct}%` });
+        chrome.runtime.sendMessage({ type: 'cgc:progress', ...event, title: meta.title }).catch(() => {});
+      }
+    }
+  }
+  chrome.action?.setBadgeText?.({ text: '' });
+  if (last?.ok) note(`Downloaded “${meta.title || pageUrl}” via the desktop app`);
+  else note(`Download failed: ${last?.error || 'unknown'}`);
+  return last?.ok ? { ok: true, via: 'agent', path: last.path, title: meta.title } : { ok: false, error: last?.error || 'download failed' };
+}
+
+/** Small JSON helper with a timeout — a stopped agent must not hang the popup. */
+async function fetchJson(url, timeout = 5000, init = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeout);
+  try {
+    const res = await fetch(url, {
+      signal: ctrl.signal,
+      headers: init.body ? { 'Content-Type': 'application/json' } : undefined,
+      method: init.method || 'GET',
+      body: init.body ? JSON.stringify(init.body) : undefined,
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (msg?.type === 'cgc:send-to-app') {
     const payload = payloadFor(msg.items || [], msg.parts);
@@ -127,6 +212,18 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     chrome.tabs.create({ url });
     note(`Asked the app to resolve ${new URL(target).hostname}`);
     reply({ ok: true, url });
+    return true;
+  }
+  if (msg?.type === 'cgc:download-page') {
+    // YouTube, Facebook, …: a real download via the agent's yt-dlp.
+    const target = String(msg.url || '');
+    if (!/^https?:\/\//i.test(target)) {
+      reply({ ok: false, error: 'not a page url' });
+      return true;
+    }
+    resolveAndDownload(target, msg.format || 'bv*+ba/b')
+      .then(reply)
+      .catch((err) => reply({ ok: false, error: err.message }));
     return true;
   }
   if (msg?.type === 'cgc:open-app') {

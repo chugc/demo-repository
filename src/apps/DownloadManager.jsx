@@ -33,7 +33,15 @@ import { useOS } from '../store.jsx';
 import { useDownloads } from '../lib/useDownloads.js';
 import { MAX_CONNECTIONS, MIN_CONNECTIONS } from '../lib/downloadEngine.js';
 import { detectLinks } from '../lib/linkDetector.js';
-import { resolveMedia, bridgeHealth, isPlatformUrl, RESOLVERS } from '../lib/mediaResolvers.js';
+import {
+  resolveMedia,
+  isPlatformUrl,
+  mediaRuntime,
+  installExtractor,
+  startMediaJob,
+  humanSize,
+  humanDuration,
+} from '../lib/mediaJobs.js';
 import { vfs, fileBlobUrl, downloadBlob } from '../lib/vfs.js';
 import { FileTypeBadge, SpeedGraph, Segmented, Switch, Check, Pill } from '../components/ui.jsx';
 import {
@@ -512,6 +520,7 @@ export default function DownloadManager({ win }) {
             setDialog(null);
             if (urls.length) os.notify({ title: 'Added to Download Manager', body: `${urls.length} download(s) queued` });
           }}
+          onMedia={(url) => setDialog({ mode: 'detect', seed: url })}
         />
       )}
 
@@ -850,7 +859,7 @@ function HandoffDialog({ items, parts, onClose, onDone }) {
   );
 }
 
-function NewDownloadDialog({ initialUrl = '', initialName = '', initialParts, settings, onClose, onAdd }) {
+function NewDownloadDialog({ initialUrl = '', initialName = '', initialParts, settings, onClose, onAdd, onMedia }) {
   const [urls, setUrls] = useState(initialUrl);
   const [connections, setConnections] = useState(initialParts || settings.connections);
   const [folder, setFolder] = useState('Downloads');
@@ -862,6 +871,12 @@ function NewDownloadDialog({ initialUrl = '', initialName = '', initialParts, se
     .map((s) => s.trim())
     .filter(Boolean);
   const valid = list.filter((u) => /^https?:\/\//i.test(u));
+  // YouTube / Facebook / Instagram links cannot be fetched by the plain HTTP
+  // engine: the media sits behind signed URLs and CORS. Sending them to it
+  // produced an opaque "HTTP 0" error, so they are routed to the link detector,
+  // which has a real extractor behind it.
+  const platform = valid.filter((u) => isPlatformUrl(u));
+  const plain = valid.filter((u) => !isPlatformUrl(u));
 
   return (
     <div className="dm-dialog-backdrop" onMouseDown={onClose}>
@@ -897,6 +912,27 @@ function NewDownloadDialog({ initialUrl = '', initialName = '', initialParts, se
                 {valid.length === list.length
                   ? `${list.length} valid URL(s)${list.length === 1 ? ` · ${initialName || fileNameFromUrl(valid[0])}` : ''}`
                   : `${list.length - valid.length} line(s) will be skipped`}
+              </div>
+            )}
+            {!!platform.length && (
+              <div className="dm-note" style={{ marginTop: 6, flexDirection: 'column', alignItems: 'flex-start', gap: 3 }}>
+                <span className="row" style={{ gap: 6, fontSize: 11.5 }}>
+                  <AlertTriangle size={13} />
+                  {platform.length === 1 ? 'This is a video page.' : `${platform.length} of these are video pages.`} The download engine cannot fetch
+                  them directly — a browser tab is not allowed to.
+                </span>
+                <button
+                  className="btn ghost sm"
+                  onClick={() => onMedia(platform[0])}
+                  style={{ marginTop: 2 }}
+                >
+                  <Search size={12} /> Open in the link detector (downloads through the extractor)
+                </button>
+                {!!plain.length && (
+                  <span className="muted" style={{ fontSize: 10.5 }}>
+                    The other {plain.length} link(s) will download normally.
+                  </span>
+                )}
               </div>
             )}
           </div>
@@ -975,10 +1011,14 @@ function NewDownloadDialog({ initialUrl = '', initialName = '', initialParts, se
           </button>
           <button
             className="btn primary"
-            disabled={!valid.length}
-            onClick={() => onAdd({ urls: valid, connections, folder, startNow, size })}
+            disabled={!plain.length && !platform.length}
+            onClick={() =>
+              plain.length
+                ? onAdd({ urls: plain, connections, folder, startNow, size })
+                : onMedia(platform[0])
+            }
           >
-            <DownloadIcon size={14} /> Start download
+            <DownloadIcon size={14} /> {plain.length ? 'Start download' : 'Get this video'}
           </button>
         </div>
       </div>
@@ -988,108 +1028,150 @@ function NewDownloadDialog({ initialUrl = '', initialName = '', initialParts, se
 
 
 /**
- * Link detector.
+ * Link detector / media downloader.
  *
- * Paste any page URL and the app finds the files behind it: a direct file is
- * accepted as-is, a page is read through a public resolver service (see
- * lib/linkDetector.js) and every download link in its HTML is listed with where
- * it came from. Nothing is queued until the user ticks it.
+ * Two very different jobs behind one dialog, because from the user's side they
+ * are the same question — "give me the file behind this link":
+ *
+ *   • a **normal page or file** → the page is read and every file on it is
+ *     listed, exactly as before;
+ *   • **YouTube / Facebook / Instagram / TikTok** → the page is handed to a real
+ *     extractor (yt-dlp: inside the app on Windows, the local bridge in a
+ *     browser). A browser tab cannot fetch those bytes itself — signed URLs,
+ *     po-tokens, CORS — so "supported" has to mean this, not a help message
+ *     telling the user to go and run a second terminal.
+ *
+ * The offers list is what the extractor can actually produce: "Best video ·
+ * 1080p (merged)" first, then the ready-to-play progressive streams, then video
+ * only (needs an audio track muxed) and audio only. Picking one starts the
+ * download; in the native app it runs to completion in the main process, in the
+ * browser the direct offer is queued in the normal engine.
  */
 function LinkDetectorDialog({ onClose, onQueue, seed = '' }) {
   const [input, setInput] = useState(seed);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
-  const [picked, setPicked] = useState({});
   const [parts, setParts] = useState(8);
-  const [showSetup, setShowSetup] = useState(false);
-  const [bridge, setBridge] = useState(null);
-  const [cfg, setCfg] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('cgc.resolvers.v1') || '{}');
-    } catch {
-      return {};
-    }
-  });
-  const [quality, setQuality] = useState('1080');
+  const [runtime, setRuntime] = useState(null);
+  const [setupBusy, setSetupBusy] = useState(false);
+  const [setupLine, setSetupLine] = useState('');
+  const [progress, setProgress] = useState(null);
+  const [chosen, setChosen] = useState(null);
+  const native = !!globalThis.window?.cgc?.mediaResolve;
 
+  const refreshRuntime = () => mediaRuntime().then(setRuntime);
   useEffect(() => {
-    bridgeHealth().then(setBridge);
-  }, []);
-
-  useEffect(() => {
-    if (seed && !result && !busy) run();
+    refreshRuntime();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seed]);
-
-  const saveCfg = (patch) => {
-    const next = { ...cfg, ...patch };
-    setCfg(next);
-    try {
-      localStorage.setItem('cgc.resolvers.v1', JSON.stringify(next));
-    } catch {
-      /* private mode */
-    }
-  };
+  }, []);
 
   const run = async () => {
     const url = input.trim();
     if (!url) return;
     setBusy(true);
     setResult(null);
+    setProgress(null);
+    setChosen(null);
     try {
-      // YouTube / Facebook: a page scrape cannot work (signed URLs, CORS), so
-      // ask a resolver the user controls instead of returning junk.
       if (isPlatformUrl(url)) {
-        const res = await resolveMedia(url, { config: { ...cfg, quality } });
+        const res = await resolveMedia(url);
         setResult(
           res.ok
-            ? {
-                ok: true,
-                direct: false,
-                via: res.via,
-                platform: true,
-                title: res.title,
-                preview: res.thumbnail ? { thumbnail: res.thumbnail } : res.preview,
-                links: res.formats.map((f) => ({ url: f.url, source: `${f.kind} · ${f.quality}`, name: res.title || '' })),
-                message: res.title ? res.title : '',
-              }
-            : { ok: false, error: res.error, links: [], needsSetup: res.needsSetup, preview: res.preview },
+            ? { kind: 'media', ...res }
+            : { kind: 'media', ok: false, error: res.message || res.error, hint: res.hint, needsSetup: res.needsSetup, preview: res.preview },
         );
-        const next = {};
-        (res.formats || []).forEach((f) => {
-          next[f.url] = true;
-        });
-        setPicked(next);
-        return;
+        if (res.ok) {
+          const best = res.offers.find((o) => o.muxed) || res.offers[0];
+          setChosen(best?.format || 'bv*+ba/b');
+        }
+      } else {
+        const res = await detectLinks(url);
+        setResult({ kind: 'links', ...res });
       }
-      const res = await detectLinks(url);
-      setResult(res);
-      // Everything detected is ticked by default — that is what "detect" means.
-      const next = {};
-      (res.links || []).forEach((l) => {
-        next[l.url] = true;
-      });
-      setPicked(next);
     } catch (err) {
-      setResult({ ok: false, error: err.message, links: [] });
+      setResult({ kind: 'media', ok: false, error: err.message });
     } finally {
       setBusy(false);
     }
   };
 
-  const chosen = Object.entries(picked).filter(([, on]) => on).map(([url]) => ({ url, name: fileNameFromUrl(url) }));
+  useEffect(() => {
+    if (seed && !result && !busy) run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seed]);
+
+  const setup = async () => {
+    setSetupBusy(true);
+    setSetupLine('Contacting github.com…');
+    try {
+      const res = await installExtractor((e) => {
+        if (e.phase === 'download') setSetupLine(e.total ? `Downloading yt-dlp… ${e.percent}% (${humanSize(e.received)} / ${humanSize(e.total)})` : 'Downloading yt-dlp…');
+        else if (e.line) setSetupLine(e.line);
+      });
+      if (res?.ok) {
+        setSetupLine('yt-dlp is ready.');
+        await refreshRuntime();
+        await run();
+      } else {
+        setSetupLine(res?.error || 'Could not download yt-dlp.');
+      }
+    } finally {
+      setSetupBusy(false);
+    }
+  };
+
+  const offers = result?.ok && result.kind === 'media' ? result.offers : [];
+  const picked = offers.find((o) => o.format === chosen) || null;
+
+  const download = async () => {
+    if (!result?.ok) return;
+    if (result.kind === 'links') {
+      onQueue([{ url: input.trim(), name: fileNameFromUrl(input.trim()) }], parts);
+      return;
+    }
+    if (!picked) return;
+
+    // Native: yt-dlp does the whole job (muxing included) and reports progress.
+    if (native) {
+      setProgress({ percent: 0, phase: 'starting', received: 0, total: picked.size || 0 });
+      const job = await startMediaJob({
+        url: result.pageUrl || input.trim(),
+        format: picked.format,
+        title: result.title,
+        parts,
+        onEvent: (e) => setProgress(e),
+      });
+      if (!job.ok) {
+        setProgress({ phase: 'error', message: job.message || job.error });
+        return;
+      }
+      const final = await job.done;
+      setProgress({ phase: final.ok ? 'done' : 'error', percent: final.ok ? 100 : 0, path: final.path, message: final.error });
+      if (final.ok) onQueue([], 0, { media: true, title: result.title, path: final.path });
+      return;
+    }
+    // Browser: the bridge resolves; a direct offer can go through the engine.
+    if (picked.url && !picked.muxed && !picked.videoOnly) {
+      onQueue([{ url: picked.url, name: `${result.title || 'media'}.${picked.ext}` }], parts);
+      return;
+    }
+    setProgress({
+      phase: 'error',
+      message: 'This option needs the extractor to download it (separate audio + video). The Windows app does that by itself; in a browser, use the local bridge (npm run bridge).',
+    });
+  };
 
   return (
     <div className="dm-dialog-backdrop" onMouseDown={onClose}>
       <div className="dm-dialog" onMouseDown={(e) => e.stopPropagation()}>
         <div className="dm-dialog-head">
           <div style={{ width: 30, height: 30, borderRadius: 8, background: 'linear-gradient(150deg,#a78bfa,#4facfe)', display: 'grid', placeItems: 'center', color: '#fff' }}>
-            <Radar size={16} />
+            <Search size={16} />
           </div>
           <div>
             <strong>Link detector</strong>
             <div className="muted" style={{ fontSize: 11.5 }}>
-              Paste a page or a file URL — the files behind it are listed before anything downloads
+              Pages, direct files, and YouTube / Facebook / Instagram video
             </div>
           </div>
           <button className="btn ghost icon sm" style={{ marginLeft: 'auto' }} onClick={onClose}>
@@ -1104,77 +1186,52 @@ function LinkDetectorDialog({ onClose, onQueue, seed = '' }) {
               <input
                 className="input"
                 autoFocus
-                placeholder="https://example.org/lecture-4"
+                placeholder="https://www.youtube.com/watch?v=…"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && run()}
               />
               <button className="btn primary" onClick={run} disabled={busy || !input.trim()}>
-                {busy ? <Loader2 size={14} className="spin" /> : <Radar size={14} />} {busy ? 'Looking…' : 'Detect'}
+                {busy ? <Loader2 size={14} className="spin" /> : <Search size={14} />} {busy ? 'Reading…' : 'Detect'}
               </button>
             </div>
           </div>
 
+          {/* What this build can actually do, said plainly. */}
           <div className="dm-resolver-strip">
-            <span className={`dm-dot ${bridge?.ok ? 'on' : 'off'}`} />
+            <span className={`dm-dot ${runtime?.ready ? 'on' : 'off'}`} />
             <span className="muted" style={{ fontSize: 11 }}>
-              {bridge
-                ? bridge.ok
-                  ? `Local bridge ready — ${bridge.backend} ${bridge.version}`
-                  : 'Local bridge not running (npm run bridge)'
-                : 'checking the local bridge…'}
+              {runtime === null
+                ? 'checking the extractor…'
+                : runtime.ready
+                  ? `yt-dlp ${runtime.version || ''} ready${runtime.ffmpeg ? ' · ffmpeg found (1080p+ can be merged)' : ' · no ffmpeg (1080p+ video cannot be merged)'}`
+                  : runtime.mode === 'native'
+                    ? 'yt-dlp is not installed yet — one click sets it up, no admin rights'
+                    : 'Browser build: video download needs the local bridge (npm run bridge)'}
             </span>
-            <button className="btn ghost sm" style={{ marginLeft: 'auto' }} onClick={() => setShowSetup((v) => !v)}>
-              {showSetup ? 'Hide setup' : 'Resolver setup'}
-            </button>
+            {runtime?.mode === 'native' && !runtime.ready && (
+              <button className="btn primary sm" style={{ marginLeft: 'auto' }} disabled={setupBusy} onClick={setup}>
+                {setupBusy ? <Loader2 size={12} className="spin" /> : null} Set up automatically
+              </button>
+            )}
+            {runtime?.mode === 'native' && runtime.ready && (
+              <button
+                className="btn ghost sm"
+                style={{ marginLeft: 'auto' }}
+                onClick={async () => {
+                  setSetupLine('Updating yt-dlp…');
+                  const r = await globalThis.window.cgc.mediaUpdate();
+                  setSetupLine(r.output || (r.ok ? 'Up to date.' : 'Update failed.'));
+                  await refreshRuntime();
+                }}
+              >
+                Update extractor
+              </button>
+            )}
           </div>
-
-          {showSetup && (
-            <div className="dm-setup">
-              <div className="muted" style={{ fontSize: 11 }}>
-                YouTube and Facebook hide their files behind signed URLs, so a resolver has to do it.
-                Both options below are <b>yours</b> — no third-party downloader site is used.
-              </div>
-              <div className="field">
-                <label>Local bridge URL (yt-dlp on this machine)</label>
-                <input
-                  className="input"
-                  placeholder="http://127.0.0.1:8790"
-                  defaultValue={cfg.bridgeUrl || ''}
-                  onBlur={(e) => saveCfg({ bridgeUrl: e.target.value.trim() })}
-                />
-                <span className="muted" style={{ fontSize: 10.5 }}>
-                  Terminal: <code>pipx install yt-dlp</code> then <code>npm run bridge</code> — nothing leaves the machine.
-                </span>
-              </div>
-              <div className="field">
-                <label>Your cobalt instance URL (optional)</label>
-                <input
-                  className="input"
-                  placeholder="https://cobalt.myserver.dev"
-                  defaultValue={cfg.cobaltUrl || ''}
-                  onBlur={(e) => saveCfg({ cobaltUrl: e.target.value.trim() })}
-                />
-                <span className="muted" style={{ fontSize: 10.5 }}>
-                  Where do I get one? <code>docker run -p 9000:9000 ghcr.io/imputnet/cobalt:latest</code>.
-                  {' '}cobalt&apos;s public API is bot-protected and not for third-party apps — that is why this is self-hosted.
-                </span>
-              </div>
-              <div className="row" style={{ gap: 6 }}>
-                <input
-                  className="input"
-                  placeholder="cobalt API key (optional)"
-                  defaultValue={cfg.cobaltKey || ''}
-                  onBlur={(e) => saveCfg({ cobaltKey: e.target.value.trim() })}
-                />
-                <select className="input" style={{ maxWidth: 108 }} value={quality} onChange={(e) => setQuality(e.target.value)}>
-                  {['2160', '1440', '1080', '720', '480', '360'].map((q) => (
-                    <option key={q} value={q}>
-                      {q}p
-                    </option>
-                  ))}
-                </select>
-              </div>
+          {setupLine && (
+            <div className="muted" style={{ fontSize: 10.5, padding: '0 2px 4px' }}>
+              {setupLine}
             </div>
           )}
 
@@ -1183,64 +1240,130 @@ function LinkDetectorDialog({ onClose, onQueue, seed = '' }) {
               <span className="row" style={{ gap: 6 }}>
                 <AlertTriangle size={13} /> {result.error}
               </span>
+              {result.hint && <span className="muted" style={{ fontSize: 10.5 }}>{result.hint}</span>}
               {result.preview?.title && (
-                <span className="muted" style={{ fontSize: 10.5 }}>
-                  Found on the page: “{result.preview.title}”
-                </span>
-              )}
-              {result.needsSetup && !showSetup && (
-                <button className="btn ghost sm" onClick={() => setShowSetup(true)}>
-                  Set up a resolver
-                </button>
+                <span className="muted" style={{ fontSize: 10.5 }}>Found on the page: “{result.preview.title}”</span>
               )}
             </div>
           )}
-          {result?.ok && (
+
+          {result?.ok && result.kind === 'links' && !!result.links.length && (
+            <div className="dm-note">
+              {result.direct ? 'That is already a direct file.' : `Read through ${result.via}.`} {result.links.length} download link
+              {result.links.length === 1 ? '' : 's'} found.
+            </div>
+          )}
+
+          {result?.ok && result.kind === 'media' && (
             <>
-              <div className="dm-note">
-                {result.direct ? 'That is already a direct file.' : `Read through ${result.via}.`}{' '}
-                {result.links.length} download link{result.links.length === 1 ? '' : 's'} found.
-                {result.message ? ` ${result.message}` : ''}
+              <div className="dm-media-head">
+                {result.thumbnail ? <img className="dm-media-thumb" src={result.thumbnail} alt="" /> : <div className="dm-media-thumb" />}
+                <div style={{ minWidth: 0 }}>
+                  <div className="dm-media-title" title={result.title}>
+                    {result.title || input.trim()}
+                  </div>
+                  <div className="muted" style={{ fontSize: 11 }}>
+                    {[humanDuration(result.duration), `${offers.length} format(s)`, result.via === 'app' ? 'extractor built in' : 'via local bridge'].filter(Boolean).join(' · ')}
+                  </div>
+                </div>
               </div>
-              <div className="dm-detect-list">
-                {result.links.map((link) => (
-                  <label key={link.url} className="dm-detect-row">
-                    <input
-                      type="checkbox"
-                      checked={!!picked[link.url]}
-                      onChange={(e) => setPicked((p) => ({ ...p, [link.url]: e.target.checked }))}
-                    />
-                    <FileTypeBadge name={link.url} size={26} />
+              <div className="dm-media-offers">
+                {offers.map((offer) => (
+                  <label key={offer.format || offer.url} className={`dm-offer ${chosen === offer.format ? 'on' : ''}`}>
+                    <input type="radio" name="cgc-offer" checked={chosen === offer.format} onChange={() => setChosen(offer.format)} />
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <div className="dm-detect-name" title={link.url}>{fileNameFromUrl(link.url)}</div>
+                      <div className="dm-offer-label">{offer.label}</div>
                       <div className="muted" style={{ fontSize: 10.5 }}>
-                        {link.source} · {link.url.replace(/^https?:\/\//, '').slice(0, 58)}
+                        {[offer.quality, offer.ext, offer.size ? humanSize(offer.size) : ''].filter(Boolean).join(' · ')}
                       </div>
                     </div>
+                    <span className="dm-offer-kind">{offer.kind}</span>
                   </label>
                 ))}
               </div>
-              {!!result.links.length && (
-                <div className="field">
-                  <label className="row" style={{ justifyContent: 'space-between' }}>
-                    <span>Parts per file</span>
-                    <b className="mono">{parts}</b>
-                  </label>
-                  <input className="range" type="range" min={MIN_CONNECTIONS} max={MAX_CONNECTIONS} value={parts} onChange={(e) => setParts(Number(e.target.value))} />
+            </>
+          )}
+
+          {!!progress && (
+            <div className="dm-note" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>
+              <div className="row" style={{ gap: 6 }}>
+                {progress.phase === 'error' ? <AlertTriangle size={13} /> : progress.phase === 'done' ? <CheckCircle2 size={13} /> : <Loader2 size={13} className="spin" />}
+                <span style={{ fontSize: 11.5 }}>
+                  {progress.phase === 'starting'
+                    ? 'Asking the site for the stream…'
+                    : progress.phase === 'merging'
+                      ? 'Merging video + audio…'
+                      : progress.phase === 'done'
+                        ? `Saved to ${progress.path || 'Downloads'}`
+                        : progress.phase === 'error'
+                          ? progress.message
+                          : `${Math.round(progress.percent || 0)}% · ${humanSize(progress.received)}${progress.total ? ` / ${humanSize(progress.total)}` : ''}${progress.speed ? ` · ${formatBytes(progress.speed)}/s` : ''}`}
+                </span>
+              </div>
+              {(progress.phase === 'downloading' || progress.phase === 'merging') && (
+                <div className="dm-meter">
+                  <i style={{ width: `${Math.round(progress.percent || 0)}%` }} />
                 </div>
               )}
-            </>
+            </div>
+          )}
+
+          {result?.ok && result.kind === 'links' && !!result.links.length && (
+            <div className="dm-detect-list">
+              {result.links.map((link) => (
+                <label key={link.url} className="dm-detect-row">
+                  <input type="checkbox" defaultChecked onChange={() => {}} />
+                  <FileTypeBadge ext={fileNameFromUrl(link.url).split('.').pop() || ''} size={26} />
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div className="dm-detect-name" title={link.url}>
+                      {fileNameFromUrl(link.url)}
+                    </div>
+                    <div className="muted" style={{ fontSize: 10.5 }}>
+                      {link.source} · {link.url.replace(/^https?:\/\//, '').slice(0, 58)}
+                    </div>
+                  </div>
+                </label>
+              ))}
+            </div>
+          )}
+
+          {!!offers.length && (
+            <div className="field">
+              <label className="row" style={{ justifyContent: 'space-between' }}>
+                <span>Parts per file</span>
+                <b className="mono">{parts}</b>
+              </label>
+              <input
+                className="range"
+                type="range"
+                min={MIN_CONNECTIONS}
+                max={MAX_CONNECTIONS}
+                value={parts}
+                onChange={(e) => setParts(Number(e.target.value))}
+              />
+              <div className="muted" style={{ fontSize: 10.5 }}>
+                Used when the site serves a plain file. YouTube streams come through the extractor, which chooses its own segments.
+              </div>
+            </div>
           )}
         </div>
 
         <div className="dm-dialog-foot">
           <span className="muted" style={{ fontSize: 11, marginRight: 'auto' }}>
-            Third-party resolver services — only the URL you paste is sent.
+            {native ? 'Runs on this machine — no third-party downloader site.' : 'Only the URL you paste is sent to your own bridge.'}
           </span>
-          <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn primary" disabled={!chosen.length} onClick={() => onQueue(chosen, parts)}>
-            <DownloadIcon size={14} /> Download {chosen.length || ''}
+          <button className="btn" onClick={onClose}>
+            Close
           </button>
+          {result?.ok && (
+            <button
+              className="btn primary"
+              disabled={!!progress && (progress.phase === 'downloading' || progress.phase === 'starting' || progress.phase === 'merging')}
+              onClick={download}
+            >
+              <DownloadIcon size={14} /> {result.kind === 'media' ? 'Download video' : 'Download file'}
+            </button>
+          )}
         </div>
       </div>
     </div>
