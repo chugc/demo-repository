@@ -98,7 +98,7 @@ jobs:
           cargo test --all -- --nocapture 2>&1 | tee test.log
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
-            fails=$(grep -E '^test .*(FAILED|ok)$' test.log | grep FAILED | sed 's/\r//g' | tr '\n' ' ')
+            fails=$(grep -E '^test .* FAILED' test.log | sed 's/\r//g' | tr '\n' ' ')
             body=$(sed -n '/^failures:$/,$p' test.log | head -90 | sed ':a;N;$!ba;s/\n/%0A/g' | sed 's/\r//g')
             echo "::error title=Failing tests: $fails::$body"
             exit "$status"
@@ -119,7 +119,7 @@ jobs:
             for f in compile.log test.log; do
               if [ -s "$f" ]; then
                 # `Compiling ...` lines are noise; the errors are what matters.
-                body=$(grep -nE "^(error(\[[A-Za-z0-9]+\])?:|warning: unused|test .* FAILED|---- |thread '.*' panicked|assertion)" -A10 "$f" | head -100 | sed 's/\x1b\[[0-9;]*m//g' || true)
+                body=$(grep -nE "^(error(\[[A-Za-z0-9]+\])?:|warning: unused|test .* FAILED|---- |thread '.*' panicked|assertion|left:|right:)" -A12 "$f" | head -140 | sed 's/\x1b\[[0-9;]*m//g' || true)
                 if [ -n "$body" ]; then
                   echo
                   echo "<details><summary>$f</summary>"

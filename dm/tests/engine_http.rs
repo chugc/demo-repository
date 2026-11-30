@@ -461,6 +461,10 @@ fn a_cut_connection_is_retried_instead_of_being_declared_complete() {
             Ok(path) => {
                 assert_eq!(tokio::fs::read(&path).await.unwrap(), payload, "recovered file is wrong");
                 assert_eq!(sink.terminal().as_deref(), Some("done"));
+                // The first response was cut at 4 KiB per part, so finishing
+                // this had to take more than one request per part.
+                let requests = *cdn.hits.lock().unwrap();
+                assert!(requests > 2, "only {requests} requests for a cut transfer");
             }
             Err(_) => {
                 assert_eq!(sink.terminal().as_deref(), Some("failed"));

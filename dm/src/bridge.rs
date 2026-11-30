@@ -68,27 +68,52 @@ impl Tickets {
 
 /// Refuse addresses that are not on the public internet. A download manager that
 /// proxies `127.0.0.1:8080` for any web page is a hole, not a feature.
+///
+/// The host is read through `Url::host()`, not `host_str()`: the string form of an
+/// IPv6 address keeps its brackets (`[::1]`), so parsing it as an `IpAddr` fails
+/// and every IPv6 guard would silently be skipped.
 pub fn is_public_http(url: &str) -> bool {
     let Ok(parsed) = url::Url::parse(url) else { return false };
     if !matches!(parsed.scheme(), "http" | "https") {
         return false;
     }
-    let Some(host) = parsed.host_str() else { return false };
-    if host.eq_ignore_ascii_case("localhost") {
-        return false;
-    }
-    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
-        if ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() {
-            return false;
-        }
-        if let std::net::IpAddr::V4(v4) = ip {
-            // link-local, private ranges and unique-local IPv6 are all refused.
-            if v4.is_private() || v4.is_link_local() {
+    let Some(host) = parsed.host() else { return false };
+    match host {
+        url::Host::Ipv4(v4) => {
+            if v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_multicast()
+                || v4.is_broadcast()
+                || v4.is_documentation()
+            {
                 return false;
             }
         }
-        if let std::net::IpAddr::V6(v6) = ip {
-            if (v6.segments()[0] & 0xfe00) == 0xfc00 {
+        url::Host::Ipv6(v6) => {
+            let seg = v6.segments();
+            if v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                // fe80::/10 link-local, fc00::/7 unique-local
+                || (seg[0] & 0xffc0) == 0xfe80
+                || (seg[0] & 0xfe00) == 0xfc00
+            {
+                return false;
+            }
+        }
+        url::Host::Domain(name) => {
+            let name = name.to_ascii_lowercase();
+            // A name that resolves to a private address is indistinguishable from
+            // one that does not without doing the lookup; these are the names
+            // that *always* mean "this machine" or "this network".
+            if name == "localhost"
+                || name.ends_with(".localhost")
+                || name.ends_with(".local")
+                || name.ends_with(".internal")
+                || name.ends_with(".home.arpa")
+            {
                 return false;
             }
         }
@@ -313,6 +338,7 @@ mod tests {
             "https://example.com/file.zip",
             "http://media.cgc.edu.bd/a.mp4",
             "https://8.8.8.8/x",
+            "http://[2606:4700:4700::1111]/x",
         ] {
             assert!(is_public_http(ok), "{ok} should be allowed");
         }
@@ -324,6 +350,13 @@ mod tests {
             "http://10.0.0.5/",
             "http://169.254.1.1/",
             "http://[fd00::1]/",
+            "http://[fe80::1]/",
+            "http://[::]/",
+            "http://localhost.localdomain/",
+            "http://printer.local/",
+            "http://nas.internal/",
+            "http://0.0.0.0/",
+            "http://255.255.255.255/",
             "file:///etc/passwd",
             "ftp://example.com/a",
             "javascript:alert(1)",
