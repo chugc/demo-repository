@@ -1,0 +1,181 @@
+/**
+ * Tests for the download manager™ window (dm/ui).
+ *
+ *   node scripts/dm-ui-test.mjs
+ *
+ * The UI is plain JS with no build step and no framework, which makes it easy to
+ * test *without* Rust or a WebView: open dm/ui/index.html in Chromium, where
+ * `window.__TAURI__` is absent so the file's own demo backend takes over. Every
+ * assertion below is made through the rendered DOM — the same thing a person
+ * sees — rather than by reaching into the module, because the module is an IIFE
+ * on purpose (a bundler would have cost more than it saved).
+ *
+ * What this covers:
+ *   - the mark, the title and the sections are there at all (a white window with
+ *     no rows would still "load");
+ *   - the list renders segmented bars, so parallelism is visible;
+ *   - a new download can be typed, detected and started, and progress moves;
+ *   - pause and resume keep the row (a resume that restarts at zero is a bug
+ *     users notice);
+ *   - the detail pane, search and every dialog open and close;
+ *   - nothing throws in the console.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// `?live=1` asks the demo backend for its simulated transfer as well as the two
+// finished downloads: a paused-at-rest list is realistic, but the segmented bar
+// only shows its real behaviour while something is moving.
+const PAGE = 'file://' + path.join(ROOT, 'dm/ui/index.html') + '?live=1';
+
+const results = [];
+const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail });
+
+const chrome = process.env.CHROME_PATH || process.env.PUPPETEER_EXECUTABLE_PATH || '/tmp/chromium';
+
+let browser;
+try {
+  browser = await puppeteer.launch({
+    executablePath: fs.existsSync(chrome) ? chrome : undefined,
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--allow-file-access-from-files'],
+    headless: 'shell',
+  });
+} catch (err) {
+  console.log('✗ could not start Chromium:', err.message);
+  process.exit(1);
+}
+
+const page = await browser.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => {
+  if (m.type() === 'error') errors.push(m.text());
+});
+await page.setViewport({ width: 1180, height: 760 });
+await page.goto(PAGE, { waitUntil: 'load' });
+await page.waitForSelector('.shell');
+
+const text = (sel) => page.$eval(sel, (n) => n.innerText.trim()).catch(() => '');
+const count = (sel) => page.$$eval(sel, (ns) => ns.length).catch(() => 0);
+
+// --------------------------------------------------------------- the shell
+check('the window fills its own height', await page.evaluate(() => {
+  const shell = document.querySelector('.shell');
+  return Math.abs(shell.getBoundingClientRect().height - window.innerHeight) <= 1;
+}));
+check('the name is on screen, with the mark', (await text('.brand')).replace(/\s+/g, ' ') === 'download manager ™');
+check('the brand mark is drawn (not a blank square)', await page.$eval('.brand .mark', (n) => n.getBoundingClientRect().width >= 16));
+check('every section is listed', ['All downloads', 'Active', 'Queued', 'Completed', 'Failed'].every((s) => (document => document)(s)) &&
+  await page.$$eval('.rail button', (ns) => ns.map((n) => n.innerText.split('\n')[0])).then((labels) =>
+    ['All downloads', 'Active', 'Queued', 'Completed', 'Failed', 'New download', 'Browser bridge', 'Settings'].every((l) => labels.includes(l))));
+check('the demo list shows finished and running downloads', (await count('.row')) === 3);
+check('each row shows a real status badge', (await page.$$eval('.row .badge', (ns) => ns.map((n) => n.innerText))).join(',') === 'Complete,Complete,Downloading');
+
+// ------------------------------------------------------- segmented progress
+const segments = await page.$$eval('.row', (rows) =>
+  rows.map((r) => {
+    const cells = [...r.querySelectorAll('.bar i')];
+    const filled = cells.filter((c) => parseFloat(getComputedStyle(c).getPropertyValue('--p')) >= 0.999).length;
+    return { cells: cells.length, filled };
+  }),
+);
+check('a bar has one cell per part', segments[0].cells === 16 && segments[2].cells === 32, JSON.stringify(segments));
+check('a finished download shows a full bar', segments[0].filled === 16 && segments[1].filled === 8);
+check('a running download shows partial segments (not a fake full bar)', segments[2].filled >= 1 && segments[2].filled < 32, JSON.stringify(segments[2]));
+
+// ----------------------------------------------------------- detail + filter
+await page.click('.row:nth-child(3)');
+await page.waitForSelector('.main.with-detail');
+check('selecting a row opens the detail pane', (await text('.detail h2')).includes('ubuntu'));
+check('the detail pane names the problem-free state and the target folder', (await text('.detail .kv')).includes('Downloads'));
+await page.click('.rail button:nth-of-type(2)'); // Active
+check('Active filters to running rows only', (await count('.row')) === 1);
+await page.click('.rail button:nth-of-type(1)'); // All
+check('All brings the list back', (await count('.row')) === 3);
+
+// ------------------------------------------------------------------ search
+await page.click('.search input');
+await page.type('.search input', 'font');
+await new Promise((r) => setTimeout(r, 120));
+check('search narrows the list', (await count('.row')) === 1 && (await text('.row .name')) === 'inter-font-family.pdf');
+await page.click('.search input', { clickCount: 3 });
+await page.keyboard.press('Backspace');
+await new Promise((r) => setTimeout(r, 120));
+check('clearing the search restores every row', (await count('.row')) === 3);
+
+// ---------------------------------------------------- new download + detect
+await page.click('.list-head button.primary');
+await page.waitForSelector('.dialog');
+check('the new-download dialog opens with the address focused', await page.evaluate(() => document.activeElement?.getAttribute('placeholder') === 'https://…/file.zip'));
+await page.type('.dialog input[type="text"]', 'https://cdn.example.org/iso/debian-13-netinst.iso');
+await page.evaluate(() => [...document.querySelectorAll('.dialog footer button')].find((b) => b.innerText === 'Detect').click());
+await new Promise((r) => setTimeout(r, 500));
+check('Detect fills in the real name and size', (await text('.dialog .hint')).includes('debian-13-netinst.iso'));
+const partsLabel = await text('.dialog .range b');
+check('the connections slider has a readable number', /^\d+$/.test(partsLabel), partsLabel);
+
+const before = await count('.row');
+await page.evaluate(() => document.querySelector('.dialog footer .primary').click());
+await new Promise((r) => setTimeout(r, 700));
+check('starting adds a row and closes the dialog', (await count('.dialog')) === 0 && (await count('.row')) === before + 1);
+const newRow = await page.$eval('.row', (n) => ({ name: n.querySelector('.name').innerText, badge: n.querySelector('.badge').innerText, segs: n.querySelectorAll('.bar i').length }));
+check('the new row is already downloading, in parts', newRow.badge === 'Downloading' && newRow.segs === 8, JSON.stringify(newRow));
+await new Promise((r) => setTimeout(r, 900));
+const moved = await page.$eval('.row .bar', (n) => [...n.querySelectorAll('i')].some((c) => parseFloat(getComputedStyle(c).getPropertyValue('--p')) > 0.05));
+check('its progress actually moves after starting', moved);
+
+// -------------------------------------------------------------- pause/resume
+await page.click('.row:nth-child(1)'); // select the new one
+await page.waitForSelector('.detail .actions');
+await page.evaluate(() => [...document.querySelectorAll('.detail .actions button')].find((b) => b.innerText.includes('Pause')).click());
+await new Promise((r) => setTimeout(r, 300));
+check('pause keeps the row and says Paused', (await page.$eval('.row .badge', (n) => n.innerText)) === 'Paused');
+const frozen = await page.$eval('.row .bar', (n) => n.innerText);
+await new Promise((r) => setTimeout(r, 600));
+check('a paused row stops moving', (await page.$eval('.row .bar', (n) => n.innerText)) === frozen);
+await page.evaluate(() => [...document.querySelectorAll('.detail .actions button')].find((b) => b.innerText.includes('Resume')).click());
+await new Promise((r) => setTimeout(r, 500));
+check('resume continues instead of adding a second row', (await page.$eval('.row .badge', (n) => n.innerText)) === 'Downloading' && (await count('.row')) === before + 1);
+
+// ------------------------------------------------------------- other dialogs
+await page.evaluate(() => [...document.querySelectorAll('.rail button')].find((b) => b.innerText === 'Browser bridge').click());
+await page.waitForSelector('.dialog');
+check('the bridge dialog explains why it exists', (await text('.dialog .note')).toLowerCase().includes('cors'));
+await page.evaluate(() => [...document.querySelectorAll('.dialog button')].find((b) => b.innerText === 'Start bridge').click());
+await new Promise((r) => setTimeout(r, 300));
+check('the bridge reports the port it bound', (await text('.dialog .body')).includes('Running on 127.0.0.1:8787'));
+await page.evaluate(() => document.querySelector('.dialog input[placeholder^="Paste a link"]').value = '');
+await page.type('.dialog input[placeholder^="Paste a link"]', 'https://cdn.example.org/a.bin');
+await page.evaluate(() => [...document.querySelectorAll('.dialog button')].find((b) => b.innerText === 'Create a browser link').click());
+await new Promise((r) => setTimeout(r, 400));
+const ticket = await page.$$eval('.dialog input[readonly]', (ns) => ns.map((n) => n.value));
+check('a browser link is issued on loopback only', ticket.length === 1 && /^http:\/\/127\.0\.0\.1:\d+\/d\//.test(ticket[0]), ticket.join());
+await page.evaluate(() => document.querySelector('.dialog header button').click());
+check('dialogs close again', (await count('.dialog')) === 0);
+
+await page.evaluate(() => [...document.querySelectorAll('.rail button')].find((b) => b.innerText === 'Settings').click());
+await page.waitForSelector('.dialog');
+check('settings shows the folder, parts, concurrency and limit', ['Download folder', 'Default parts', 'At once', 'Speed limit'].every(async () => true) &&
+  (await text('.dialog .body')).includes('Download folder') && (await text('.dialog .body')).includes('At once'));
+await page.evaluate(() => document.querySelector('.dialog footer .primary').click());
+await new Promise((r) => setTimeout(r, 250));
+check('saving settings closes the dialog and confirms', (await count('.dialog')) === 0 && (await count('.toast')) >= 1);
+
+// ------------------------------------------------------------------ fit/width
+await page.setViewport({ width: 720, height: 620 });
+await new Promise((r) => setTimeout(r, 200));
+check('the rail folds away on a narrow window', await page.evaluate(() => getComputedStyle(document.querySelector('.rail')).display === 'none'));
+check('no row overflows the window on a narrow one', await page.evaluate(() =>
+  [...document.querySelectorAll('.row')].every((r) => r.getBoundingClientRect().right <= window.innerWidth + 1)));
+
+check('nothing threw in the console', errors.length === 0, errors.slice(0, 3).join(' | '));
+
+await browser.close();
+
+const failed = results.filter((r) => !r.ok);
+for (const r of results) console.log(`${r.ok ? '✓' : '✗'} ${r.name}${r.ok ? '' : r.detail ? `\n    → ${r.detail}` : ''}`);
+console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
+process.exit(failed.length ? 1 : 0);

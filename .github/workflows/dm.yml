@@ -1,0 +1,133 @@
+name: download manager
+
+# Builds the new Rust + Tauri app in `dm/` and, more importantly, *tests* it:
+# the engine is exercised against a local HTTP server (ranges, resume, a server
+# that refuses ranges, a server that lies about its size), and the window is
+# driven in Chromium before the installer is produced.
+#
+# Why Windows: the app is a Windows product (WebView2 is the shell), the NSIS
+# installer needs Windows, and the thing the user cares about is that the .exe
+# runs. A Linux job compiles the same code faster, but a green Linux build that
+# fails to start on Windows would be a false pass — so the size/runtime checks
+# happen on windows-latest.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['dm/**', 'scripts/dm-*.mjs', '.github/workflows/dm.yml']
+  pull_request:
+    paths: ['dm/**', 'scripts/dm-*.mjs', '.github/workflows/dm.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: dm
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      # The window's tests run in the same Chromium that Windows already has.
+      - run: npm ci
+        working-directory: .
+
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: dm -> target
+
+      - name: Make the icon
+        run: node ../scripts/make-dm-icons.mjs
+        working-directory: dm
+
+      - name: Format check
+        # Advisory on purpose: the code was written without a formatter here, and
+        # a red build over a line width hides a red build over a bug.
+        continue-on-error: true
+        run: cargo fmt --all -- --check
+
+      - name: Test the engine, the bridge and the state store
+        # Unit tests plus the HTTP-level ones. No network: everything the engine
+        # touches is a 127.0.0.1 server started inside the test.
+        run: cargo test --all -- --nocapture
+
+      - name: Lint
+        continue-on-error: true
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Test the window in Chromium
+        env:
+          PUPPETEER_EXECUTABLE_PATH: C:\Program Files\Google\Chrome\Application\chrome.exe
+        working-directory: .
+        shell: bash
+        run: |
+          npm i --no-save puppeteer-core@23
+          set +e
+          node scripts/dm-ui-test.mjs 2>&1 | tee dm-ui.log
+          status=${PIPESTATUS[0]}
+          grep -E '^✗' dm-ui.log || true
+          exit "$status"
+
+      - name: Build the app and the installer
+        run: cargo install tauri-cli --version "^2" --locked && cargo tauri build
+
+      - name: Report the size, and the files that were produced
+        id: size
+        shell: bash
+        run: |
+          exe=$(find target/release -maxdepth 1 -name 'download-manager.exe' | head -1)
+          setup=$(find target/release/bundle/nsis -name '*setup.exe' | head -1)
+          echo "exe:   $exe  $(( $(stat -c%s "$exe") / 1024 )) KiB"
+          echo "setup: $setup  $(( $(stat -c%s "$setup") / 1024 )) KiB"
+          echo "exe=$exe" >> "$GITHUB_OUTPUT"
+          echo "setup=$setup" >> "$GITHUB_OUTPUT"
+
+          # The whole point of the rewrite is size. A Tauri build that suddenly
+          # weighs what the Electron one did means something was bundled that
+          # should not be (a whole WebView, usually).
+          bytes=$(stat -c%s "$setup")
+          if [ "$bytes" -gt $((25 * 1024 * 1024)) ]; then
+            echo "::error::The installer is $(( bytes / 1024 / 1024 )) MB — far larger than a WebView2 app should be."
+            exit 1
+          fi
+
+      - name: Start it and check it stays up
+        shell: bash
+        # A build that installs but dies on launch (missing WebView2 loader, a
+        # panic in setup) is the failure the user actually saw last time. Start
+        # the binary, wait, and require the process to still be alive.
+        run: |
+          "./target/release/download-manager.exe" &
+          pid=$!
+          sleep 12
+          if kill -0 "$pid" 2>/dev/null; then
+            echo "✓ still running after 12 s"
+            kill "$pid" || true
+          else
+            echo "::error::download-manager.exe exited within 12 s of starting"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: download-manager-windows
+          path: |
+            dm/target/release/download-manager.exe
+            dm/target/release/bundle/nsis/*setup.exe
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,56 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "download manager™",
+  "version": "1.0.0",
+  "identifier": "edu.bd.chunarughat.cgc.dm",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "download manager™",
+        "width": 1180,
+        "height": 760,
+        "minWidth": 760,
+        "minHeight": 520,
+        "resizable": true,
+        "decorations": true,
+        "theme": "Dark",
+        "backgroundColor": "#0b0e14",
+        "center": true,
+        "label": "main"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: https: http:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost"
+    },
+    "withGlobalTauri": true
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "build/icons/32x32.png",
+      "build/icons/64x64.png",
+      "build/icons/128x128.png",
+      "build/icons/256x256.png",
+      "build/icon.ico"
+    ],
+    "copyright": "Chunarughat Govt. College",
+    "category": "Utility",
+    "shortDescription": "A small, fast download manager.",
+    "longDescription": "download manager™ — segmented HTTP/HTTPS downloads with resume, a queue, per-host limits and a range bridge for servers that block browser downloads.",
+    "windows": {
+      "nsis": {
+        "installerIcon": "build/icon.ico",
+        "installMode": "currentUser",
+        "languages": [
+          "English"
+        ]
+      }
+    }
+  }
+}
