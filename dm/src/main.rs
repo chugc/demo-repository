@@ -85,7 +85,11 @@ fn save_tasks(tasks: Vec<serde_json::Value>) -> Result<(), String> {
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let json = serde_json::to_vec_pretty(&tasks).map_err(|e| e.to_string())?;
     let file = paths::tasks_file();
-    let tmp = file.with_extension("json.tmp");
+    // Same trap as in `state::write_json`: `with_extension` replaces `.json`,
+    // so this must append rather than swap.
+    let mut tmp_name = file.as_os_str().to_os_string();
+    tmp_name.push(".tmp");
+    let tmp = std::path::PathBuf::from(tmp_name);
     // Temp file + rename: a crash mid-write must not truncate the list.
     std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, &file).map_err(|e| e.to_string())

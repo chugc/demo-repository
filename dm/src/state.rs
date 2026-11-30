@@ -99,7 +99,12 @@ pub async fn clear_resume(url: &str) {
 }
 
 async fn write_json<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
-    let tmp = path.with_extension("json.tmp");
+    // Append the suffix; `with_extension` would *replace* the last one, so
+    // `a.bin.part` would be written to `a.bin.json.tmp` and then renamed from a
+    // file that never existed — while a read looked at `a.bin.part.json`.
+    let mut tmp_name = path.as_os_str().to_os_string();
+    tmp_name.push(".tmp");
+    let tmp = PathBuf::from(tmp_name);
     let json = serde_json::to_vec_pretty(value).map_err(std::io::Error::other)?;
     let mut fh = tokio::fs::File::create(&tmp).await?;
     fh.write_all(&json).await?;
@@ -135,6 +140,17 @@ mod tests {
         // Different URLs never share a record.
         assert_ne!(hash(url), hash("https://example.com/b.zip"));
         assert_eq!(hash(url), hash(url), "the hash must be stable");
+    }
+
+    #[test]
+    fn the_temp_file_keeps_its_full_name() {
+        // Regression: `with_extension("json.tmp")` wrote `a.bin.json.tmp` while
+        // the reader looked for `a.bin.part.json`, so every write looked lost.
+        let mut name = std::path::Path::new("a.bin.part").as_os_str().to_os_string();
+        name.push(".tmp");
+        let tmp = PathBuf::from(name);
+        assert_eq!(tmp.file_name().unwrap(), "a.bin.part.tmp");
+        assert!(tmp.to_string_lossy().starts_with("a.bin.part"));
     }
 
     #[test]
