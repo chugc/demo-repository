@@ -59,45 +59,40 @@ jobs:
         # Advisory on purpose: the code was written without a formatter here, and
         # a red build over a line width hides a red build over a bug.
         continue-on-error: true
-        run: cargo fmt --all -- --check
+        run: cargo fmt --all -- --check > /dev/null 2>&1 || echo "formatting differs (advisory)" 
 
-      - name: Compile, then test the engine, the bridge and the state store
-        # Unit tests plus the HTTP-level ones. No network: everything the engine
-        # touches is a 127.0.0.1 server started inside the test.
+      - name: Compile the app and the tests
+        # Compile on its own first: a Rust error and a failing assertion need
+        # different reading, and mixing them made the failure hard to see.
         #
-        # The compile output is captured and republished as annotations and as a
-        # job summary. A Rust error is worth far more than "process exited 1",
-        # and the job log is not always retrievable (`gh run view --log-failed`
-        # can return EOF), while annotations and summaries always are.
+        # The output is republished as an annotation. Job logs and artifacts
+        # cannot always be fetched (the storage API returns EOF), while
+        # annotations can — and a Rust error is worth more than "exited 101".
         shell: bash
         run: |
           set -o pipefail
           cargo test --all --no-run 2>&1 | tee compile.log
-          status=${PIPESTATUS[0]}
+          status=$?
           if [ "$status" -ne 0 ]; then
-            echo "### Rust compile errors" >> "$GITHUB_STEP_SUMMARY"
-            echo '```' >> "$GITHUB_STEP_SUMMARY"
-            grep -E '^(error|warning: unused)' -A6 compile.log | head -120 >> "$GITHUB_STEP_SUMMARY"
-            echo '```' >> "$GITHUB_STEP_SUMMARY"
-            grep -E '^error(\[E[0-9]+\])?:' compile.log | head -20 | while IFS= read -r line; do
-              echo "::error::$line"
-            done
+            # One annotation with the tail, newlines escaped: GitHub renders
+            # %0A as a line break, and one message beats fifty truncated ones.
+            message=$(tail -60 compile.log | sed ':a;N;$!ba;s/\n/%0A/g' | sed 's/\r//g')
+            echo "::error title=Rust compile failed::$message"
             exit "$status"
           fi
-          # Tests run too; a failing test is as worth reading as a failing
-          # compile, and the same problem applies to its log.
+
+      - name: Test the engine, the bridge and the state store
+        # Unit tests plus the HTTP-level ones. No network: everything the engine
+        # touches is a 127.0.0.1 server started inside the test.
+        shell: bash
+        run: |
           set +e
           cargo test --all -- --nocapture 2>&1 | tee test.log
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
-            echo "### Failing tests" >> "$GITHUB_STEP_SUMMARY"
-            echo '```' >> "$GITHUB_STEP_SUMMARY"
-            sed -n '/^failures:$/,/^failures:$/p' test.log | head -60 >> "$GITHUB_STEP_SUMMARY"
-            grep -E "^(test .* FAILED|---- .* stdout ----|thread '.*' panicked)" -A4 test.log | head -160 >> "$GITHUB_STEP_SUMMARY"
-            echo '```' >> "$GITHUB_STEP_SUMMARY"
-            grep -E '^test .* FAILED' test.log | head -20 | while IFS= read -r line; do
-              echo "::error::$line"
-            done
+            fails=$(grep -E '^test .*(FAILED|ok)$' test.log | grep FAILED | sed 's/\r//g' | tr '\n' ' ')
+            body=$(sed -n '/^failures:$/,$p' test.log | head -90 | sed ':a;N;$!ba;s/\n/%0A/g' | sed 's/\r//g')
+            echo "::error title=Failing tests: $fails::$body"
             exit "$status"
           fi
 
