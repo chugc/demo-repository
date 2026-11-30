@@ -345,6 +345,7 @@ mod tests {
         ] {
             assert!(is_public_http(ok), "{ok} should be allowed");
         }
+        let mut allowed: Vec<&str> = Vec::new();
         for bad in [
             "http://127.0.0.1:8080/admin",
             "http://localhost:3000/",
@@ -365,8 +366,13 @@ mod tests {
             "javascript:alert(1)",
             "not a url",
         ] {
-            assert!(!is_public_http(bad), "{bad} must be refused");
+            // Collect instead of asserting: one line naming every address that
+            // got through is worth more than a bare failure.
+            if is_public_http(bad) {
+                allowed.push(bad);
+            }
         }
+        assert!(allowed.is_empty(), "these addresses must be refused, but were allowed: {allowed:?}");
     }
 
     #[test]
