@@ -101,6 +101,19 @@ jobs:
             exit "$status"
           fi
 
+      - name: Keep the logs when something fails
+        # The job log is not reliably downloadable (the API returns EOF), and a
+        # Rust error or a panic message is the only thing worth reading. A
+        # failure artifact is small, always available, and public.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dm-logs
+          path: |
+            dm/compile.log
+            dm/test.log
+          if-no-files-found: ignore
+
       - name: Lint
         continue-on-error: true
         run: cargo clippy --all-targets -- -D warnings
