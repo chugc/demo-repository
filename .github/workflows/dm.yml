@@ -1,0 +1,266 @@
+name: download manager
+
+# Builds the new Rust + Tauri app in `dm/` and, more importantly, *tests* it:
+# the engine is exercised against a local HTTP server (ranges, resume, a server
+# that refuses ranges, a server that lies about its size), and the window is
+# driven in Chromium before the installer is produced.
+#
+# Why Windows: the app is a Windows product (WebView2 is the shell), the NSIS
+# installer needs Windows, and the thing the user cares about is that the .exe
+# runs. A Linux job compiles the same code faster, but a green Linux build that
+# fails to start on Windows would be a false pass — so the size/runtime checks
+# happen on windows-latest.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['dm/**', 'scripts/dm-*.mjs', '.github/workflows/dm.yml']
+  pull_request:
+    paths: ['dm/**', 'scripts/dm-*.mjs', '.github/workflows/dm.yml']
+
+permissions:
+  contents: read
+  # Needed by the failure step below, which posts the build output on the PR.
+  pull-requests: write
+
+concurrency:
+  group: dm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: dm
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      # The window's tests run in the same Chromium that Windows already has.
+      - run: npm ci
+        working-directory: .
+
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: No colour codes in the logs
+        # The failure text is posted as a PR comment; escape sequences there are
+        # unreadable noise.
+        shell: bash
+        run: echo "CARGO_TERM_COLOR=never" >> "$GITHUB_ENV"
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: dm -> target
+
+      - name: Make the icon
+        run: node ../scripts/make-dm-icons.mjs
+        working-directory: dm
+
+      - name: Format check
+        # Advisory on purpose: the code was written without a formatter here, and
+        # a red build over a line width hides a red build over a bug.
+        continue-on-error: true
+        run: cargo fmt --all -- --check > /dev/null 2>&1 || echo "formatting differs (advisory)" 
+
+      - name: Compile the app and the tests
+        # Compile on its own first: a Rust error and a failing assertion need
+        # different reading, and mixing them made the failure hard to see.
+        #
+        # The output is republished as an annotation. Job logs and artifacts
+        # cannot always be fetched (the storage API returns EOF), while
+        # annotations can — and a Rust error is worth more than "exited 101".
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --all --no-run 2>&1 | tee compile.log
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            # One annotation with the tail, newlines escaped: GitHub renders
+            # %0A as a line break, and one message beats fifty truncated ones.
+            message=$(tail -60 compile.log | sed ':a;N;$!ba;s/\n/%0A/g' | sed 's/\r//g')
+            echo "::error title=Rust compile failed::$message"
+            exit "$status"
+          fi
+
+      - name: Test the engine, the bridge and the state store
+        # Unit tests plus the HTTP-level ones. No network: everything the engine
+        # touches is a 127.0.0.1 server started inside the test.
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set +e
+          cargo test --all -- --nocapture 2>&1 | tee test.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            fails=$(grep -E '^test .* FAILED' test.log | sed 's/\r//g' | tr '\n' ' ')
+            body=$(sed -n '/^failures:$/,$p' test.log | head -90 | sed ':a;N;$!ba;s/\n/%0A/g' | sed 's/\r//g')
+            echo "::error title=Failing tests: $fails::$body"
+            exit "$status"
+          fi
+
+      - name: Keep the logs when something fails
+        # The job log is not reliably downloadable (the API returns EOF), and a
+        # Rust error or a panic message is the only thing worth reading. A
+        # failure artifact is small, always available, and public.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dm-logs
+          path: |
+            dm/compile.log
+            dm/test.log
+            dm/tauri.log
+          if-no-files-found: ignore
+
+      - name: Lint
+        continue-on-error: true
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Test the window in Chromium
+        env:
+          PUPPETEER_EXECUTABLE_PATH: C:\Program Files\Google\Chrome\Application\chrome.exe
+        working-directory: .
+        shell: bash
+        run: |
+          npm i --no-save puppeteer-core@23
+          set +e
+          node scripts/dm-ui-test.mjs 2>&1 | tee dm-ui.log
+          status=${PIPESTATUS[0]}
+          grep -E '^✗' dm-ui.log || true
+          exit "$status"
+
+      - name: Build the app and the installer
+        # The npm package ships a prebuilt native CLI. `cargo install
+        # tauri-cli` compiles the whole tool on every run: four minutes of the
+        # job, and one more thing that can fail for a reason unrelated to the
+        # app.
+        shell: bash
+        run: |
+          set +e
+          npm i -g @tauri-apps/cli@^2
+          tauri build 2>&1 | tee tauri.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "::error title=tauri build failed::$(tail -30 tauri.log | sed ':a;N;$!ba;s/\n/%0A/g' | sed 's/\r//g')"
+          fi
+          exit "$status"
+
+      - name: Report the size, and the files that were produced
+        id: size
+        shell: bash
+        run: |
+          exe=$(find target/release -maxdepth 1 -name 'download-manager.exe' | head -1)
+          setup=$(find target/release/bundle/nsis -name '*setup.exe' | head -1)
+          echo "exe:   $exe  $(( $(stat -c%s "$exe") / 1024 )) KiB"
+          echo "setup: $setup  $(( $(stat -c%s "$setup") / 1024 )) KiB"
+          echo "exe=$exe" >> "$GITHUB_OUTPUT"
+          echo "setup=$setup" >> "$GITHUB_OUTPUT"
+
+          # The whole point of the rewrite is size. A Tauri build that suddenly
+          # weighs what the Electron one did means something was bundled that
+          # should not be (a whole WebView, usually).
+          bytes=$(stat -c%s "$setup")
+          if [ "$bytes" -gt $((25 * 1024 * 1024)) ]; then
+            echo "::error::The installer is $(( bytes / 1024 / 1024 )) MB — far larger than a WebView2 app should be."
+            exit 1
+          fi
+
+      - name: Post the sizes on the pull request
+        if: github.event.pull_request.number
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        # The size is the reason this app exists, so it belongs somewhere a
+        # person can read it without digging through a 45-minute job log.
+        run: |
+          {
+            echo "### download manager™ — build sizes"
+            echo
+            echo "| file | size |"
+            echo "| --- | --- |"
+            for f in target/release/bundle/nsis/*setup.exe target/release/download-manager.exe; do
+              [ -f "$f" ] || continue
+              kb=$(( $(stat -c%s "$f") / 1024 ))
+              echo "| \`$(basename "$f")\` | ${kb} KiB |"
+            done
+            echo
+            echo "The 176 MB Electron installer is the thing this replaces."
+          } > sizes.md
+          gh pr comment "$PR" --body-file sizes.md --edit-last --create-if-none
+
+      - name: Start it and check it stays up
+        shell: bash
+        # A build that installs but dies on launch (missing WebView2 loader, a
+        # panic in setup) is the failure the user actually saw last time. Start
+        # the binary, wait, and require the process to still be alive.
+        run: |
+          "./target/release/download-manager.exe" &
+          pid=$!
+          sleep 12
+          if kill -0 "$pid" 2>/dev/null; then
+            echo "✓ still running after 12 s"
+            kill "$pid" || true
+          else
+            echo "::error::download-manager.exe exited within 12 s of starting"
+            exit 1
+          fi
+
+      - name: Post the failure on the pull request
+        if: failure() && github.event.pull_request.number
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        # The runner's own log is not always retrievable (the storage API can
+        # return EOF), and then all a red build says is "exit code 1". A PR
+        # comment is readable through the API, so the actual error goes there.
+        run: |
+          {
+            echo "### build failed"
+            for f in compile.log test.log tauri.log; do
+              if [ -s "$f" ]; then
+                # `Compiling ...` lines are noise; the errors are what matters.
+                # The whole log for a test run: it is short, and a failing
+                # assertion is only readable with its panic message, which does
+                # not start with any pattern worth grepping for.
+                # A test log is short: post all of it. The panic message is the
+                # only line that explains a failure, and it is not greppable.
+                body=$(tail -80 "$f" | cat -n | sed 's/\x1b\[[0-9;]*m//g')
+                if [ -n "$body" ]; then
+                  echo
+                  echo "<details><summary>$f</summary>"
+                  echo
+                  echo '```'
+                  printf '%s\n' "$body"
+                  echo '```'
+                  echo "</details>"
+                else
+                  echo
+                  echo "<details><summary>$f (no error line found — tail)</summary>"
+                  echo
+                  echo '```'
+                  tail -40 "$f" | sed 's/\x1b\[[0-9;]*m//g'
+                  echo '```'
+                  echo "</details>"
+                fi
+              fi
+            done
+          } > body.md
+          gh pr comment "$PR" --body-file body.md --edit-last --create-if-none
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: download-manager-windows
+          path: |
+            dm/target/release/download-manager.exe
+            dm/target/release/bundle/nsis/*setup.exe
+          if-no-files-found: error
+          retention-days: 30

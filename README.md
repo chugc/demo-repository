@@ -112,6 +112,14 @@ npm run electron        # run the native window straight from source
 
 ### Windows: the Download Manager on its own
 
+> **Are you here for the small app?** There is a second, native edition:
+> **[`dm/`](dm/README.md)** — the same idea rebuilt on Rust + Tauri, so the window
+> is the WebView2 that Windows already has instead of a bundled Chromium. The
+> installer is a few MB rather than ~176 MB. It is a new app with its own engine
+> (segmented, resumable, `.part`-until-verified, loopback bridge for browser
+> downloads) and its own UI. The edition described in this section still exists
+> and still has the extension and yt-dlp; `dm/` deliberately does not.
+
 The Linux packages ship the whole demo desktop. On Windows that is not what you
 want: this build is **only the download manager**, with the browser extension
 inside the installer.
