@@ -251,6 +251,32 @@ impl Sink {
     }
 }
 
+impl Sink {
+    /// Wait until some bytes have been reported, so a pause or a cancel lands
+    /// mid-transfer instead of after it. Sleeping a fixed time instead made
+    /// these tests depend on how fast the runner is.
+    async fn wait_for_bytes(&self, at_least: u64, limit: Duration) {
+        let started = std::time::Instant::now();
+        while started.elapsed() < limit {
+            let got = self
+                .events
+                .lock()
+                .unwrap()
+                .iter()
+                .rev()
+                .find_map(|e| match e {
+                    Event::Progress { received, .. } => Some(*received),
+                    _ => None,
+                })
+                .unwrap_or(0);
+            if got >= at_least {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+}
+
 fn task(url: &str, parts: u32, id: &str) -> Task {
     Task {
         id: id.into(),
@@ -369,8 +395,10 @@ fn a_paused_download_keeps_its_bytes_and_resumes_where_it_stopped() {
     rt().block_on(async {
         let _guard = serial();
         let dir = temp_dir("resume");
-        let payload = body(300 * 1024);
-        let cdn = start_cdn(payload.clone(), Behaviour { chunk_delay_ms: 6, ..Default::default() }).await;
+        // Big enough, and slow enough, that a pause cannot miss the transfer:
+        // 2 MiB over 4 parts is 64 chunks of 8 KiB per part at 10 ms each.
+        let payload = body(2 * 1024 * 1024);
+        let cdn = start_cdn(payload.clone(), Behaviour { chunk_delay_ms: 10, ..Default::default() }).await;
         let control = Arc::new(Control::default());
         let sink = Arc::new(Sink::default());
 
@@ -384,7 +412,7 @@ fn a_paused_download_keeps_its_bytes_and_resumes_where_it_stopped() {
         };
 
         // Let some bytes land, then pause.
-        tokio::time::sleep(Duration::from_millis(220)).await;
+        sink.wait_for_bytes(64 * 1024, Duration::from_secs(20)).await;
         control.paused.store(true, Ordering::Relaxed);
         control.notify.notify_waiters();
         let _ = download.await.unwrap();
@@ -480,7 +508,7 @@ fn a_cancel_removes_the_partial_file() {
     rt().block_on(async {
         let _guard = serial();
         let dir = temp_dir("cancel");
-        let cdn = start_cdn(body(200 * 1024), Behaviour { chunk_delay_ms: 8, ..Default::default() }).await;
+        let cdn = start_cdn(body(2 * 1024 * 1024), Behaviour { chunk_delay_ms: 10, ..Default::default() }).await;
         let control = Arc::new(Control::default());
         let sink = Arc::new(Sink::default());
         let url = cdn.url("gone.bin");
@@ -491,7 +519,7 @@ fn a_cancel_removes_the_partial_file() {
             let url = url.clone();
             tokio::spawn(async move { engine::run(task(&url, 2, "t7"), dir, control, sink.emitter(), 0).await })
         };
-        tokio::time::sleep(Duration::from_millis(150)).await;
+        sink.wait_for_bytes(64 * 1024, Duration::from_secs(20)).await;
         control.cancelled.store(true, Ordering::Relaxed);
         control.notify.notify_waiters();
         let _ = download.await.unwrap();
@@ -535,10 +563,10 @@ fn a_second_download_of_the_same_name_does_not_overwrite_the_first() {
 }
 
 #[test]
-fn the_same_url_resumes_instead_of_downloading_a_second_copy() {
+fn a_finished_url_leaves_no_resume_record_behind() {
     rt().block_on(async {
         let _guard = serial();
-        let dir = temp_dir("same-url");
+        let dir = temp_dir("record-cleared");
         let payload = body(64 * 1024);
         let cdn = start_cdn(payload.clone(), Behaviour::default()).await;
         let sink = Arc::new(Sink::default());
@@ -546,11 +574,14 @@ fn the_same_url_resumes_instead_of_downloading_a_second_copy() {
         let first = engine::run(task(&url, 4, "t10"), dir.clone(), Arc::new(Control::default()), sink.emitter(), 0)
             .await
             .unwrap();
-        let second = engine::run(task(&url, 4, "t11"), dir.clone(), Arc::new(Control::default()), sink.emitter(), 0)
-            .await
-            .unwrap();
-        assert_eq!(first, second, "a finished download's record was not cleared");
         assert_eq!(tokio::fs::read(&first).await.unwrap(), payload);
+        // A record left behind would make the *next* download of the same URL try
+        // to resume into a file that is already complete.
+        assert!(
+            download_manager::state::load_resume(&url).is_none(),
+            "a finished download must clear its resume record"
+        );
+        assert!(!dir.join("once.bin.part").exists());
         cdn.stop.store(true, Ordering::Relaxed);
     });
 }

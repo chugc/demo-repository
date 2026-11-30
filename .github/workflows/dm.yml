@@ -84,7 +84,22 @@ jobs:
             done
             exit "$status"
           fi
-          cargo test --all -- --nocapture
+          # Tests run too; a failing test is as worth reading as a failing
+          # compile, and the same problem applies to its log.
+          set +e
+          cargo test --all -- --nocapture 2>&1 | tee test.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "### Failing tests" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            sed -n '/^failures:$/,/^failures:$/p' test.log | head -60 >> "$GITHUB_STEP_SUMMARY"
+            grep -E "^(test .* FAILED|---- .* stdout ----|thread '.*' panicked)" -A4 test.log | head -160 >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            grep -E '^test .* FAILED' test.log | head -20 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit "$status"
+          fi
 
       - name: Lint
         continue-on-error: true
