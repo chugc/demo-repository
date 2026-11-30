@@ -29,7 +29,11 @@ if (process.argv.includes('--selftest')) {
   const stage = (into, extra) => {
     fs.cpSync(path.join(root, 'dist', 'win'), path.join(into, 'dist', 'win'), { recursive: true });
     fs.mkdirSync(path.join(into, 'electron'), { recursive: true });
-    for (const f of ['main-windows.cjs', 'preload.cjs']) fs.copyFileSync(path.join(root, 'electron', f), path.join(into, 'electron', f));
+    // Every required file must be staged, or the check fails for a reason that
+    // has nothing to do with what it is testing. That happened with media.cjs.
+    for (const f of ['main-windows.cjs', 'preload.cjs', 'media.cjs']) {
+      fs.copyFileSync(path.join(root, 'electron', f), path.join(into, 'electron', f));
+    }
     if (extra) extra(into);
   };
   const good = path.join(tmp, 'good');
