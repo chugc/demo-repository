@@ -108,7 +108,10 @@ pub fn is_public_http(url: &str) -> bool {
             // A name that resolves to a private address is indistinguishable from
             // one that does not without doing the lookup; these are the names
             // that *always* mean "this machine" or "this network".
+            // `localhost` and anything under it — including the
+            // `localhost.localdomain` alias some distros still ship.
             if name == "localhost"
+                || name.starts_with("localhost.")
                 || name.ends_with(".localhost")
                 || name.ends_with(".local")
                 || name.ends_with(".internal")

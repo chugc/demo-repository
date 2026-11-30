@@ -119,7 +119,11 @@ jobs:
             for f in compile.log test.log; do
               if [ -s "$f" ]; then
                 # `Compiling ...` lines are noise; the errors are what matters.
-                body=$(grep -nE "^(error(\[[A-Za-z0-9]+\])?:|warning: unused|test .* FAILED|---- |thread '.*' panicked|assertion|left:|right:)" -A12 "$f" | head -140 | sed 's/\x1b\[[0-9;]*m//g' || true)
+                # The whole log for a test run: it is short, and a failing
+                # assertion is only readable with its panic message, which does
+                # not start with any pattern worth grepping for.
+                body=$( { grep -nE "^(error(\[[A-Za-z0-9]+\])?:|warning: unused|test .* FAILED)" -A12 "$f" | head -80
+                          tail -60 "$f"; } | sed 's/\x1b\[[0-9;]*m//g' )
                 if [ -n "$body" ]; then
                   echo
                   echo "<details><summary>$f</summary>"
