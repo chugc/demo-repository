@@ -20,6 +20,8 @@ on:
 
 permissions:
   contents: read
+  # Needed by the failure step below, which posts the build output on the PR.
+  pull-requests: write
 
 concurrency:
   group: dm-${{ github.ref }}
@@ -95,6 +97,32 @@ jobs:
             echo "::error title=Failing tests: $fails::$body"
             exit "$status"
           fi
+
+      - name: Post the failure on the pull request
+        if: failure() && github.event.pull_request.number
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        # The runner's own log is not always retrievable (the storage API can
+        # return EOF), and then all a red build says is "exit code 1". A PR
+        # comment is readable through the API, so the actual error goes there.
+        run: |
+          {
+            echo "### build failed"
+            for f in compile.log test.log; do
+              if [ -s "$f" ]; then
+                echo
+                echo "<details><summary>$f</summary>"
+                echo
+                echo '```'
+                grep -nE "^(error|warning: unused|test .* FAILED|---- |thread ')" -A8 "$f" | head -120 || tail -80 "$f"
+                echo '```'
+                echo "</details>"
+              fi
+            done
+          } > body.md
+          gh pr comment "$PR" --body-file body.md --edit-last --create-if-none
 
       - name: Keep the logs when something fails
         # The job log is not reliably downloadable (the API returns EOF), and a
