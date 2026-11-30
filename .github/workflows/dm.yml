@@ -61,10 +61,30 @@ jobs:
         continue-on-error: true
         run: cargo fmt --all -- --check
 
-      - name: Test the engine, the bridge and the state store
+      - name: Compile, then test the engine, the bridge and the state store
         # Unit tests plus the HTTP-level ones. No network: everything the engine
         # touches is a 127.0.0.1 server started inside the test.
-        run: cargo test --all -- --nocapture
+        #
+        # The compile output is captured and republished as annotations and as a
+        # job summary. A Rust error is worth far more than "process exited 1",
+        # and the job log is not always retrievable (`gh run view --log-failed`
+        # can return EOF), while annotations and summaries always are.
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --all --no-run 2>&1 | tee compile.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "### Rust compile errors" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            grep -E '^(error|warning: unused)' -A6 compile.log | head -120 >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            grep -E '^error(\[E[0-9]+\])?:' compile.log | head -20 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit "$status"
+          fi
+          cargo test --all -- --nocapture
 
       - name: Lint
         continue-on-error: true
