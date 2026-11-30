@@ -527,18 +527,23 @@ pub async fn run(
     let limit = Arc::new(AtomicU64::new(speed_limit));
 
     // Progress ticker: one task emits, so the UI never sees interleaved writes.
+    // Its own stop flag, because it must also stop when the transfer *finishes*:
+    // waiting on a ticker that only quits on pause/cancel is a hang on every
+    // successful download.
+    let tick_stop = Arc::new(AtomicBool::new(false));
     let ticker = {
         let emit = emit.clone();
         let control = control.clone();
         let counters = counters.clone();
         let windows = windows.clone();
         let id = id.clone();
+        let tick_stop = tick_stop.clone();
         tokio::spawn(async move {
             let mut last_total = 0u64;
             let mut last_at = Instant::now();
             loop {
                 tokio::time::sleep(Duration::from_millis(350)).await;
-                if control.stop_requested() {
+                if control.stop_requested() || tick_stop.load(Ordering::Relaxed) {
                     break;
                 }
                 let now: Vec<u64> = counters.iter().map(|c| c.load(Ordering::Relaxed)).collect();
@@ -594,6 +599,8 @@ pub async fn run(
             }
         }
     }
+    // The workers are done: stop the ticker before deciding the outcome.
+    tick_stop.store(true, Ordering::Relaxed);
     let _ = ticker.await;
 
     // Flush before deciding anything: the byte counts above are only promises
