@@ -273,7 +273,9 @@ pub enum Event {
     },
 }
 
-type Emit = Arc<dyn Fn(Event) + Send + Sync>;
+/// Where progress goes. `pub` because the integration tests drive the engine
+/// directly, and a type they cannot name is a type they cannot use.
+pub type Emit = Arc<dyn Fn(Event) + Send + Sync>;
 
 /// Split `total` into `parts` contiguous ranges, inclusive of the last byte.
 pub fn plan(total: u64, parts: u32) -> Vec<(u64, u64)> {

@@ -49,6 +49,12 @@ jobs:
       - name: Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: No colour codes in the logs
+        # The failure text is posted as a PR comment; escape sequences there are
+        # unreadable noise.
+        shell: bash
+        run: echo "CARGO_TERM_COLOR=never" >> "$GITHUB_ENV"
+
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: dm -> target
@@ -113,7 +119,7 @@ jobs:
             for f in compile.log test.log; do
               if [ -s "$f" ]; then
                 # `Compiling ...` lines are noise; the errors are what matters.
-                body=$(grep -nE "^(error(\[[A-Za-z0-9]+\])?:|warning: unused|test .* FAILED|---- |thread '.*' panicked|assertion)" -A10 "$f" | head -100 || true)
+                body=$(grep -nE "^(error(\[[A-Za-z0-9]+\])?:|warning: unused|test .* FAILED|---- |thread '.*' panicked|assertion)" -A10 "$f" | head -100 | sed 's/\x1b\[[0-9;]*m//g' || true)
                 if [ -n "$body" ]; then
                   echo
                   echo "<details><summary>$f</summary>"
@@ -127,7 +133,7 @@ jobs:
                   echo "<details><summary>$f (no error line found — tail)</summary>"
                   echo
                   echo '```'
-                  tail -40 "$f"
+                  tail -40 "$f" | sed 's/\x1b\[[0-9;]*m//g'
                   echo '```'
                   echo "</details>"
                 fi
