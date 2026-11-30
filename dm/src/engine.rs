@@ -44,6 +44,10 @@ pub fn client() -> reqwest::Client {
         reqwest::Client::builder()
             .user_agent(concat!("download manager/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(Duration::from_secs(20))
+            // A server that accepts the connection and then says nothing must
+            // fail, not wait: without this, one stalled host hangs a worker (and
+            // the window's progress bar) indefinitely.
+            .read_timeout(Duration::from_secs(30))
             .pool_max_idle_per_host(MAX_PARTS as usize)
             .build()
             .expect("http client")

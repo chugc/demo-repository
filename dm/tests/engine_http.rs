@@ -312,9 +312,21 @@ fn rt() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build().unwrap()
 }
 
+/// Run a test body with a deadline. A download test that never returns is a
+/// bug, but in CI it looks like a job that sits there for 45 minutes and says
+/// nothing; a timeout names the test instead.
+fn block_on(name: &str, body: impl std::future::Future<Output = ()>) {
+    rt().block_on(async move {
+        match tokio::time::timeout(Duration::from_secs(90), body).await {
+            Ok(()) => {}
+            Err(_) => panic!("{name} did not finish within 90 s"),
+        }
+    });
+}
+
 #[test]
 fn a_split_download_is_byte_for_byte_the_file() {
-    rt().block_on(async {
+    block_on("a_split_download_is_byte_for_byte_the_file", async {
         let _guard = serial();
         let dir = temp_dir("split");
         let payload = body(700 * 1024);
@@ -343,7 +355,7 @@ fn a_split_download_is_byte_for_byte_the_file() {
 
 #[test]
 fn the_parts_are_downloaded_in_parallel_and_reported() {
-    rt().block_on(async {
+    block_on("the_parts_are_downloaded_in_parallel_and_reported", async {
         let _guard = serial();
         let dir = temp_dir("segments");
         let cdn = start_cdn(body(400 * 1024), Behaviour { chunk_delay_ms: 2, ..Default::default() }).await;
@@ -369,7 +381,7 @@ fn the_parts_are_downloaded_in_parallel_and_reported() {
 
 #[test]
 fn a_server_without_ranges_still_produces_the_file() {
-    rt().block_on(async {
+    block_on("a_server_without_ranges_still_produces_the_file", async {
         let _guard = serial();
         let dir = temp_dir("noranges");
         let payload = body(90 * 1024);
@@ -392,7 +404,7 @@ fn a_server_without_ranges_still_produces_the_file() {
 
 #[test]
 fn a_paused_download_keeps_its_bytes_and_resumes_where_it_stopped() {
-    rt().block_on(async {
+    block_on("a_paused_download_keeps_its_bytes_and_resumes_where_it_stopped", async {
         let _guard = serial();
         let dir = temp_dir("resume");
         // Big enough, and slow enough, that a pause cannot miss the transfer:
@@ -439,7 +451,7 @@ fn a_paused_download_keeps_its_bytes_and_resumes_where_it_stopped() {
 
 #[test]
 fn a_cut_connection_is_retried_instead_of_being_declared_complete() {
-    rt().block_on(async {
+    block_on("a_cut_connection_is_retried_instead_of_being_declared_complete", async {
         let _guard = serial();
         let dir = temp_dir("cut");
         let payload = body(120 * 1024);
@@ -477,7 +489,7 @@ fn a_cut_connection_is_retried_instead_of_being_declared_complete() {
 
 #[test]
 fn a_refused_link_fails_with_a_sentence_and_no_file() {
-    rt().block_on(async {
+    block_on("a_refused_link_fails_with_a_sentence_and_no_file", async {
         let _guard = serial();
         let dir = temp_dir("refused");
         // Nothing listens here.
@@ -509,7 +521,7 @@ fn a_refused_link_fails_with_a_sentence_and_no_file() {
 
 #[test]
 fn a_cancel_removes_the_partial_file() {
-    rt().block_on(async {
+    block_on("a_cancel_removes_the_partial_file", async {
         let _guard = serial();
         let dir = temp_dir("cancel");
         let cdn = start_cdn(body(2 * 1024 * 1024), Behaviour { chunk_delay_ms: 10, ..Default::default() }).await;
@@ -535,7 +547,7 @@ fn a_cancel_removes_the_partial_file() {
 
 #[test]
 fn a_second_download_of_the_same_name_does_not_overwrite_the_first() {
-    rt().block_on(async {
+    block_on("a_second_download_of_the_same_name_does_not_overwrite_the_first", async {
         let _guard = serial();
         let dir = temp_dir("unique");
         let cdn = start_cdn(body(32 * 1024), Behaviour::default()).await;
@@ -568,7 +580,7 @@ fn a_second_download_of_the_same_name_does_not_overwrite_the_first() {
 
 #[test]
 fn a_finished_url_leaves_no_resume_record_behind() {
-    rt().block_on(async {
+    block_on("a_finished_url_leaves_no_resume_record_behind", async {
         let _guard = serial();
         let dir = temp_dir("record-cleared");
         let payload = body(64 * 1024);
@@ -592,7 +604,7 @@ fn a_finished_url_leaves_no_resume_record_behind() {
 
 #[test]
 fn the_speed_limit_slows_the_transfer_down() {
-    rt().block_on(async {
+    block_on("the_speed_limit_slows_the_transfer_down", async {
         let _guard = serial();
         let dir = temp_dir("limit");
         // 32 KiB at 32 KiB/s must take about a second; anything near-instant
@@ -612,5 +624,8 @@ fn the_speed_limit_slows_the_transfer_down() {
         let took = started.elapsed();
         assert!(took >= Duration::from_millis(700), "32 KiB at 32 KiB/s took only {took:?}");
         cdn.stop.store(true, Ordering::Relaxed);
+        // Requests matter here: a limited transfer that took one huge chunk is
+        // not limited at all, it is just fast.
+        assert!(*cdn.hits.lock().unwrap() >= 1);
     });
 }
