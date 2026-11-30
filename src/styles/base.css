@@ -1604,6 +1604,14 @@ select.input {
 
 .dm-dialog {
   width: min(560px, 100%);
+  /* A dialog has to fit *its window*, not the screen. `vh` was the wrong unit:
+     inside the Download Manager window the detector listed its formats and
+     pushed the Download button past the bottom edge, then the footer was
+     unreachable because the body scrolls, not the page. Percent resolves
+     against the backdrop, which is exactly the visible area. */
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
   background: var(--mica-strong);
   border: 1px solid var(--stroke-strong);
   border-radius: 11px;
@@ -1637,7 +1645,10 @@ select.input {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: 60vh;
+  /* min-height: 0 is what lets a flex child actually scroll instead of
+     growing and clipping its own content. */
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
 }
 
@@ -3044,6 +3055,74 @@ select.input {
 }
 .spin { animation: cgc-spin 1s linear infinite; }
 @keyframes cgc-spin { to { transform: rotate(360deg); } }
+
+/* ---------------------------------------------------------------------------
+   Media offers (YouTube / Facebook / Instagram picker)
+   ------------------------------------------------------------------------ */
+.dm-media-head {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.dm-media-thumb {
+  width: 76px;
+  height: 44px;
+  border-radius: 7px;
+  object-fit: cover;
+  background: linear-gradient(150deg, #2b3a55, #1a2436);
+  flex: 0 0 auto;
+}
+.dm-media-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dm-media-offers {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  /* The dialog body already scrolls; a second scrollbar here cut a row in half. */
+  flex: 0 0 auto;
+}
+.dm-offer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.dm-offer:hover { border-color: rgba(79, 172, 254, 0.5); }
+.dm-offer.on {
+  border-color: var(--accent, #4facfe);
+  background: rgba(79, 172, 254, 0.1);
+}
+.dm-offer-label { font-size: 12px; font-weight: 550; }
+.dm-offer-kind {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-2, #8fa0bb);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 6px;
+  flex: 0 0 auto;
+}
+.dm-meter {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.dm-meter > i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #4facfe, #34d399);
+  transition: width 0.2s linear;
+}
 
 /* ---------------------------------------------------------------------------
    Resolver strip (YouTube / Facebook) inside the link detector

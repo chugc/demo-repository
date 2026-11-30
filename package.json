@@ -26,13 +26,14 @@
     "electron:win": "node scripts/build-windows.mjs && electron electron/main-windows.cjs",
     "test:win": "node scripts/build-windows.mjs && node scripts/windows-test.mjs && node scripts/check-package.mjs --selftest",
     "checksums": "node scripts/checksums.mjs release",
-    "test": "npm run test:engine && npm run test:extension && npm run test:links && npm run test:bridge && npm run smoke",
+    "test": "npm run test:engine && npm run test:extension && npm run test:links && npm run test:bridge && npm run test:media && npm run smoke",
     "e2e": "node scripts/build.mjs && node scripts/e2e.mjs",
     "pack:extension": "node scripts/make-icons.mjs && node scripts/pack-extension.mjs",
     "bridge": "node scripts/bridge.mjs",
     "dist:arch": "npm run build && node scripts/make-icons.mjs && node scripts/pack-arch.mjs",
     "test:flatpak": "node scripts/check-flatpak-manifest.mjs",
-    "test:arch": "node scripts/pack-arch.mjs --out release/pacman"
+    "test:arch": "node scripts/pack-arch.mjs --out release/pacman",
+    "test:media": "node scripts/media-test.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.82.0",

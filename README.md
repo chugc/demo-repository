@@ -138,6 +138,11 @@ What you get:
 
 * the same Download Manager — same 100-part engine, pause/resume, queue, link
   detector, capture list — in a normal window with a **native** Windows title bar;
+* **YouTube / Facebook / Instagram downloads that actually work**: the link
+  detector runs yt-dlp *inside the app*, merges 1080p video+audio when ffmpeg is
+  present, and writes the file to Downloads. One click installs yt-dlp into the
+  app's own folder if it is missing (no admin rights, no `pip`). See
+  [docs/YOUTUBE-FACEBOOK.md](docs/YOUTUBE-FACEBOOK.md);
 * **no desktop shell**: no panel, no dock, no activities overview, no virtual
   file system;
 * the **extension pre-loaded** from inside the app (`unpacked` folder shipped
@@ -149,9 +154,12 @@ Honest limits on Windows, because they matter before you install it:
 * **The `.exe` is not code-signed.** Windows SmartScreen will warn on first run
   ("unknown publisher"); that is expected for an unsigned build. Choose *More
   info → Run anyway*, or build it yourself with `npm run dist:win`.
-* Downloading still happens in the renderer, so the usual browser rules apply:
-  a server that sends no `Access-Control-Allow-Origin` for cross-origin files
-  will refuse the range requests, and DRM-protected media cannot be fetched.
+* Plain HTTP downloads still happen in the renderer, so the usual browser rules
+  apply: a server that sends no `Access-Control-Allow-Origin` for cross-origin
+  files will refuse the range requests. DRM-protected media (Netflix, paid
+  Facebook video) cannot be fetched by anything legal.
+* Merging 1080p+ needs ffmpeg. Without it the app downloads the best
+  ready-to-play stream and says so, instead of failing.
 * The extension is loaded for the app's own session, not for Chrome/Edge. For
   those, load `cgc-download-manager-<version>.zip` manually.
 
@@ -427,6 +435,7 @@ scripts/                build, dev server, static server, smoke/engine/extension
 | `docs/gnome-desktop.png` | top panel, bottom dock and a live transfer |
 | `docs/desktop-effects.png` | Settings → Desktop → Desktop effects (the Plasma effect switches) |
 | `docs/windows-app.png` | the standalone Windows build (Download Manager only, no desktop shell) |
+| `docs/media-picker.png` | the link detector's format picker for a YouTube video |
 | `docs/gnome-overview.png` | Activities with window thumbnails and workspace strip |
 | `docs/gnome-lock.png` | lock screen |
 | `docs/gnome-light.png` | light theme with a second window open |

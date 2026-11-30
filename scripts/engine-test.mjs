@@ -13,6 +13,7 @@ globalThis.localStorage = {
 };
 
 import { readFileSync } from 'node:fs';
+import fs from 'node:fs';
 
 const engine = await import('../src/lib/downloadEngine.js');
 
@@ -290,6 +291,26 @@ check('a refused download ends in an explained error', () => ({
 
 stop();
 check('engine stops cleanly', () => true);
+
+// ---------------------------------------------------------------------------
+// YouTube must never reach the plain HTTP engine.
+//
+// A tab cannot fetch a YouTube stream (signed URL + po-token + CORS), so sending
+// one to addTask produced an opaque failure. These guards keep the routing in
+// place: the dialog has to offer the link detector instead, and the dialog has
+// to know which URLs are platform URLs at all.
+// ---------------------------------------------------------------------------
+const dialogSource = fs.readFileSync(new URL('../src/apps/DownloadManager.jsx', import.meta.url), 'utf8');
+const jobsSource = fs.readFileSync(new URL('../src/lib/mediaJobs.js', import.meta.url), 'utf8');
+check('the new-download dialog routes platform URLs elsewhere', () =>
+  /isPlatformUrl\(u\)/.test(dialogSource) && /onMedia\(platform\[0\]\)/.test(dialogSource));
+check('it only queues the non-platform URLs', () => /onAdd\(\{ urls: plain/.test(dialogSource));
+check('the link detector can download, not just list', () =>
+  /startMediaJob/.test(dialogSource) && /installExtractor/.test(dialogSource) && /Set up automatically/.test(dialogSource));
+check('a platform list is shared, not duplicated per component', () => {
+  const hits = (dialogSource.match(/youtube\.com\|youtu\.be/g) || []).length;
+  return hits === 0 && /SOCIAL_HOSTS/.test(jobsSource);
+});
 
 for (const r of results) console.log(`${r.ok ? '✓' : '✗'} ${r.name}${r.detail ? ` — ${r.detail}` : ''}`);
 const failed = results.filter((r) => !r.ok);

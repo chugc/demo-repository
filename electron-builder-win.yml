@@ -20,6 +20,7 @@ files:
   - dist/win/**/*
   - electron/main-windows.cjs
   - electron/preload.cjs
+  - electron/media.cjs
   - package.json
   - '!**/*.map'
 

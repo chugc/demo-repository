@@ -2,7 +2,7 @@
 /**
  * CGC Download Manager — optional local resolver bridge.
  *
- *   node scripts/bridge.mjs            # listens on 127.0.0.1:8790
+ *   node scripts/bridge.mjs            # listens on 127.0.0.1:8787
  *   npm run bridge                     # same thing
  *
  * WHY THIS EXISTS
@@ -16,15 +16,25 @@
  *   GET  /health          -> { ok, backend, version }
  *   POST /resolve { url }  -> { ok, title, duration, formats: [{url, ext, quality, kind, size}] }
  *   POST /enqueue { parts, items } -> { ok, queued }   (the extension's desktop path)
+ *   POST /media { url, format, title, id } -> NDJSON progress + { ok, path }
+ *
+ * THE PORT IS 8787 ON PURPOSE. The extension has always posted its hand-off to
+ * 127.0.0.1:8787 while this server listened on 8790, so the "desktop app is
+ * running" path could never succeed: it timed out and silently fell back to
+ * opening a web page, which is why the extension looked like it did nothing.
+ * 8790 is still accepted as a fallback so an existing saved bridgeUrl works.
+ * Override with BRIDGE_PORT.
  *
  * It refuses anything that is not http(s) and never executes a shell.
  */
 import http from 'node:http';
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
-const PORT = Number(process.env.BRIDGE_PORT) || 8790;
+const PORT = Number(process.env.BRIDGE_PORT) || 8787;
+const LEGACY_PORT = 8790; // the old default; kept alive so saved configs work
 const HOST = process.env.BRIDGE_HOST || '127.0.0.1'; // loopback only, on purpose
 const YTDLP = process.env.YTDLP_BIN || 'yt-dlp';
 const MAX_BODY = 1024 * 256;
@@ -71,6 +81,21 @@ function run(bin, args, timeout = TIMEOUT_MS) {
       resolve({ ok: !err, code: err?.code ?? 0, stdout: stdout || '', stderr: stderr || (err ? err.message : '') });
     });
   });
+}
+
+/** yt-dlp needs ffmpeg to mux separate video+audio streams (1080p on YouTube). */
+function findFfmpeg() {
+  const name = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+  const dirs = (process.env.PATH || process.env.Path || '').split(path.delimiter).filter(Boolean);
+  for (const d of dirs) {
+    const candidate = path.join(d, name);
+    try {
+      if (fs.statSync(candidate).size > 0) return candidate;
+    } catch {
+      /* not here */
+    }
+  }
+  return null;
 }
 
 /** yt-dlp's JSON -> the shape the download engine understands. */
@@ -191,11 +216,136 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, { ok: true, queued: items.length, parts });
   }
 
+  /**
+   * A real download, for the browser build / the extension.
+   *
+   * Resolution alone is not a downloader: the browser cannot fetch YouTube's
+   * signed URLs, so the bridge has to do the transfer too. Progress is streamed
+   * as NDJSON (`{"phase":"downloading","percent":12,…}` per line) and the last
+   * line says where the file went. `format` is a yt-dlp format string chosen
+   * from the offers `/resolve` returned.
+   */
+  if (req.method === 'POST' && url.pathname === '/media') {
+    let body;
+    try {
+      body = JSON.parse(await readBody(req));
+    } catch (err) {
+      return json(res, 400, { ok: false, error: err.message });
+    }
+    const target = String(body.url || '');
+    if (!/^https?:\/\//i.test(target)) return json(res, 400, { ok: false, error: 'url must be http(s)' });
+    const format = String(body.format || 'bv*+ba/b').slice(0, 120);
+
+    res.writeHead(200, {
+      'Content-Type': 'application/x-ndjson; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Access-Control-Allow-Origin': '*',
+    });
+    const say = (obj) => {
+      if (!res.writableEnded) res.write(JSON.stringify(obj) + '\n');
+    };
+
+    const dir = process.env.BRIDGE_DOWNLOAD_DIR || path.join(os.homedir(), 'Downloads');
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+    } catch {
+      /* it may already exist without being writable — yt-dlp will say so */
+    }
+
+    const args = [
+      '--newline',
+      '--no-playlist',
+      '--no-warnings',
+      '--no-check-certificates',
+      '--retries',
+      '10',
+      '--progress-template',
+      'cgc|%(progress.status)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s',
+      '-f',
+      format,
+      '-o',
+      path.join(dir, '%(title).150B [%(id)s].%(ext)s'),
+      '--print',
+      'after_move:cgc-done|%(filepath)s',
+      target,
+    ];
+    const ff = findFfmpeg();
+    if (ff) args.push('--ffmpeg-location', ff);
+    log('media', target, '→', format);
+
+    const child = spawn(YTDLP, args, { windowsHide: true, env: { ...process.env, LC_ALL: 'C' } });
+    let filePath = '';
+    let failed = '';
+    const tail = [];
+    const onLine = (raw) => {
+      const line = raw.trim();
+      if (!line) return;
+      if (line.startsWith('cgc|')) {
+        const [, status, got, tot, est, spd, eta] = line.split('|');
+        const received = Number(got) || 0;
+        const total = Number(tot) || Number(est) || 0;
+        say({
+          phase: status === 'finished' ? 'merging' : 'downloading',
+          received,
+          total,
+          speed: Number(spd) || 0,
+          eta: Number(eta) || 0,
+          percent: total ? Math.min(100, (received / total) * 100) : 0,
+        });
+        return;
+      }
+      if (line.startsWith('cgc-done|')) {
+        filePath = line.slice('cgc-done|'.length);
+        return;
+      }
+      if (/^ERROR:/i.test(line)) failed = line.replace(/^ERROR:\s*/i, '');
+      tail.push(line);
+      if (tail.length > 30) tail.shift();
+    };
+    const collect = (data) => String(data).split(/\r?\n/).forEach(onLine);
+    child.stdout.on('data', collect);
+    child.stderr.on('data', collect);
+    child.on('error', (err) => {
+      say({ ok: false, error: err.message });
+      res.end();
+    });
+    child.on('close', (code) => {
+      if (code === 0) say({ ok: true, path: filePath });
+      else say({ ok: false, error: failed || tail.filter(Boolean).pop() || `yt-dlp exited with code ${code}` });
+      res.end();
+    });
+    // If the client goes away, stop the transfer instead of orphaning it.
+    req.on('close', () => {
+      if (!res.writableEnded) {
+        try {
+          child.kill();
+        } catch {
+          /* already exited */
+        }
+      }
+    });
+    return;
+  }
+
   json(res, 404, { ok: false, error: 'unknown endpoint' });
 });
 
+/**
+ * An old saved bridgeUrl (or the docs people copied) may still say 8790. Rather
+ * than fail those requests silently, listen there too when the port is free.
+ */
+function listenLegacy() {
+  if (process.env.BRIDGE_NO_LISTEN === '1' || PORT === LEGACY_PORT) return;
+  const alias = http.createServer(server.listeners('request')[0]);
+  alias.on('error', () => {
+    /* something else owns 8790 — not our problem */
+  });
+  alias.listen(LEGACY_PORT, HOST, () => console.log(`  …and on the old port http://${HOST}:${LEGACY_PORT}`));
+}
+
 if (process.env.BRIDGE_NO_LISTEN !== '1') {
   server.listen(PORT, HOST, () => {
+    listenLegacy();
     console.log(`\n  CGC resolver bridge on http://${HOST}:${PORT}`);
     console.log(`  backend: ${YTDLP}${fs.existsSync('/usr/bin/yt-dlp') ? '' : ' (make sure it is on PATH)'}`);
     console.log('  open the app → Link detector → YouTube/Facebook links work through this.\n');

@@ -68,6 +68,9 @@ const required = [
   '/dist/win/extension/background.js',
   '/electron/main-windows.cjs',
   '/electron/preload.cjs',
+  // YouTube/Facebook downloads live here; a package without it silently loses
+  // the feature the user asked for.
+  '/electron/media.cjs',
 ];
 
 // The desktop shell and everything around it. If any of these is in the

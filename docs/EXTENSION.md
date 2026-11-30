@@ -38,6 +38,7 @@ that is the only difference.
 | The floating badge (bottom right) | shows how many videos / audio / images the page exposes; click it to open the picker |
 | Toolbar popup | same picker, works even when the page has no badge yet |
 | Right-click a video, image or link | *Download with CGC Download Manager* |
+| YouTube / Facebook / Instagram page | **Download this video** — a real download through the app's yt-dlp |
 | `Alt+Shift+M` | show/hide the overlay |
 
 Each asset gets **one card** and every quality it offers is a button — a page that
@@ -47,8 +48,14 @@ loads 360p, 720p and 1080p separately shows a single card with three buttons.
 ## Where the downloads go
 
 1. **Desktop app installed and running** — the extension POSTs the queue to its
-   local agent on `http://127.0.0.1:8787`, and the native 100-part engine
-   downloads it. Nothing leaves your machine.
+   local agent on `http://127.0.0.1:8787` (the same port the bridge listens on —
+   they disagreed once, and every hand-off silently fell back to opening a web
+   page), and the native 100-part engine downloads it. Nothing leaves your
+   machine.
+
+   For **YouTube / Facebook / Instagram**, the agent goes one step further: it
+   resolves the page with yt-dlp and downloads the video itself. The badge shows
+   the percentage while it runs.
 2. **Otherwise** — it opens the app at `…/#dm=<payload>`, which queues the same
    files in the web download manager and shows a "Captured from your browser"
    receipt. No install needed; works in any browser.

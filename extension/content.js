@@ -131,10 +131,23 @@
         ),
       );
       if (platform) {
-        const b = el('button', { className: 'cgc-go', textContent: 'Download with CGC', style: 'margin-top:8px' });
+        const b = el('button', { className: 'cgc-go', textContent: 'Download this video', style: 'margin-top:8px' });
         b.addEventListener('click', () => {
-          chrome.runtime.sendMessage({ type: 'cgc:resolve-page', url: location.href });
-          toast('Opening the app\'s link detector…');
+          // A real download: the agent resolves the page and yt-dlp fetches and
+          // muxes it. Progress comes back as cgc:progress, so the badge reports
+          // the percentage instead of the button opening a web page.
+          b.disabled = true;
+          b.textContent = 'Starting…';
+          chrome.runtime.sendMessage({ type: 'cgc:download-page', url: location.href }, (reply) => {
+            b.disabled = false;
+            if (reply?.ok) {
+              b.textContent = 'Downloading…';
+              toast('The app is downloading this video — check its Downloads list.');
+            } else {
+              b.textContent = 'Download this video';
+              toast(reply?.error ? `Could not download: ${reply.error}` : 'The desktop app is not running.');
+            }
+          });
         });
         empty.append(b);
       }

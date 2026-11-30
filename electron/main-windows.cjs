@@ -17,6 +17,9 @@ const path = require('node:path');
 const fs = require('node:fs');
 
 const ROOT = path.join(__dirname, '..');
+// The real extractor (yt-dlp): resolving and downloading YouTube/Facebook/
+// Instagram media. metadata only crosses IPC; see electron/media.cjs.
+const media = require('./media.cjs');
 const ENTRY = path.join(ROOT, 'dist', 'win', 'index.html');
 const EXTENSION_DIR = path.join(ROOT, 'dist', 'win', 'extension');
 const APP_ID = 'edu.bd.chunarughat.cgc.download-manager';
@@ -262,3 +265,51 @@ ipcMain.handle('cgc:toggle-fullscreen', () => {
   mainWindow.setFullScreen(!mainWindow.isFullScreen());
   return mainWindow.isFullScreen();
 });
+
+// ---------------------------------------------------------------------------
+// Media (YouTube / Facebook / Instagram …) — electron/media.cjs does the work.
+// ---------------------------------------------------------------------------
+
+ipcMain.handle('cgc:media-probe', () => media.probe());
+
+ipcMain.handle('cgc:media-setup', async (event) => {
+  const result = await media.setup((line) => {
+    try {
+      event.sender.send('cgc:media-setup-progress', line);
+    } catch {
+      /* window closed mid-download */
+    }
+  });
+  return result;
+});
+
+ipcMain.handle('cgc:media-resolve', (_event, url) => {
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return { ok: false, error: 'not an http(s) link' };
+  return media.resolve(url);
+});
+
+ipcMain.handle('cgc:media-start', (event, job = {}) => {
+  if (typeof job.url !== 'string' || !/^https?:\/\//i.test(job.url)) {
+    return { ok: false, error: 'not an http(s) link' };
+  }
+  const started = media.start({
+    id: String(job.id || `mj_${Date.now()}`),
+    url: job.url,
+    format: String(job.format || 'bv*+ba/b').slice(0, 120),
+    title: String(job.title || '').slice(0, 160),
+    onEvent: (payload) => {
+      try {
+        event.sender.send('cgc:media-event', payload);
+      } catch {
+        /* window closed; yt-dlp keeps writing to disk, which is correct */
+      }
+    },
+  });
+  if (!started.ok) return started;
+  // `done` is a promise; IPC serialises only its resolution.
+  return { ok: true, degraded: started.degraded, format: started.format, dir: started.dir, done: started.done };
+});
+
+ipcMain.handle('cgc:media-cancel', (_event, id) => media.cancel(String(id)));
+
+ipcMain.handle('cgc:media-update', () => media.update());

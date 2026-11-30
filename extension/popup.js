@@ -190,7 +190,9 @@ function maybeOfferResolve() {
     const hint = $('platform-hint');
     hint.style.display = 'block';
     $('resolve').addEventListener('click', () => {
-      chrome.runtime.sendMessage({ type: 'cgc:resolve-page', url: tab.url });
+      // Download, not "go and look at a web page": the agent's yt-dlp does the
+      // transfer and the popup closes, with the badge showing progress.
+      chrome.runtime.sendMessage({ type: 'cgc:download-page', url: tab.url });
       window.close();
     });
   });

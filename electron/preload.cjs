@@ -30,6 +30,34 @@ contextBridge.exposeInMainWorld('cgc', {
     ipcRenderer.on('cgc:menu', listener);
     return () => ipcRenderer.removeListener('cgc:menu', listener);
   },
+  // ---- media (YouTube / Facebook / Instagram) -----------------------------
+  // Metadata only: resolve returns the format list, start streams progress and
+  // resolves with the finished file's path. The bytes are written by yt-dlp in
+  // the main process, never sent over IPC.
+  mediaProbe: () => ipcRenderer.invoke('cgc:media-probe'),
+  mediaSetup: (cb) => {
+    const listener = (_e, line) => cb(line);
+    ipcRenderer.on('cgc:media-setup-progress', listener);
+    return ipcRenderer
+      .invoke('cgc:media-setup')
+      .then((result) => {
+        ipcRenderer.removeListener('cgc:media-setup-progress', listener);
+        return result;
+      })
+      .catch((err) => {
+        ipcRenderer.removeListener('cgc:media-setup-progress', listener);
+        throw err;
+      });
+  },
+  mediaResolve: (url) => ipcRenderer.invoke('cgc:media-resolve', url),
+  mediaStart: (job) => ipcRenderer.invoke('cgc:media-start', job),
+  mediaCancel: (id) => ipcRenderer.invoke('cgc:media-cancel', id),
+  mediaUpdate: () => ipcRenderer.invoke('cgc:media-update'),
+  onMediaJob: (cb) => {
+    const listener = (_e, event) => cb(event);
+    ipcRenderer.on('cgc:media-event', listener);
+    return () => ipcRenderer.removeListener('cgc:media-event', listener);
+  },
   onToast: (cb) => {
     const listener = (_e, toast) => cb(toast);
     ipcRenderer.on('cgc:toast', listener);
