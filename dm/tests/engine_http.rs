@@ -331,11 +331,60 @@ fn rt() -> tokio::runtime::Runtime {
 /// bug, but in CI it looks like a job that sits there for 45 minutes and says
 /// nothing; a timeout names the test instead.
 fn block_on(name: &str, body: impl std::future::Future<Output = ()>) {
-    rt().block_on(async move {
+    // One runtime for every test, created once: `winrt`/Tauri's setup hooks can
+    // panic when a second Tokio runtime is created in the same process, and a
+    // test that never runs looks exactly like a test that hangs.
+    static RT: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+    let rt = RT.get_or_init(rt);
+    rt.block_on(async move {
         match tokio::time::timeout(Duration::from_secs(90), body).await {
             Ok(()) => {}
             Err(_) => panic!("{name} did not finish within 90 s"),
         }
+    });
+}
+
+/// The fake CDN is part of the test harness, and when it is wrong every other
+/// test fails for the same opaque reason. This checks it can answer one request
+/// at all, so a broken harness is never disguised as a broken engine.
+#[test]
+fn the_fake_cdn_answers_a_request() {
+    block_on("the_fake_cdn_answers_a_request", async {
+        let _guard = serial();
+        let cdn = start_cdn(body(1024), Behaviour::default()).await;
+        let text = tokio::time::timeout(Duration::from_secs(5), async {
+            let mut socket = tokio::net::TcpStream::connect(("127.0.0.1", cdn.port)).await.expect("connect");
+            socket
+                .write_all(b"GET /probe.bin HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+                .await
+                .expect("write");
+            let mut out = Vec::new();
+            socket.read_to_end(&mut out).await.expect("read");
+            String::from_utf8_lossy(&out).to_string()
+        })
+        .await
+        .expect("the fake CDN did not answer within 5 s");
+
+        assert!(text.starts_with("HTTP/1.1 200"), "odd status line: {}", &text[..text.len().min(120)]);
+        assert!(text.contains("Content-Length: 1024"), "wrong length header");
+        assert!(text.ends_with(&String::from_utf8_lossy(&body(1024))), "wrong body");
+        cdn.stop.store(true, Ordering::Relaxed);
+    });
+}
+
+#[test]
+fn the_engine_can_reach_the_fake_cdn_with_one_request() {
+    block_on("the_engine_can_reach_the_fake_cdn_with_one_request", async {
+        let _guard = serial();
+        let cdn = start_cdn(body(2048), Behaviour::default()).await;
+        let url = cdn.url("probe.bin");
+        let probed = tokio::time::timeout(Duration::from_secs(5), engine::probe(&url))
+            .await
+            .expect("probe did not return within 5 s — the client is stuck, not the server");
+        let probed = probed.expect("probe failed");
+        assert_eq!(probed.size, 2048);
+        assert!(probed.ranges, "the fake CDN should advertise ranges");
+        cdn.stop.store(true, Ordering::Relaxed);
     });
 }
 

@@ -40,6 +40,9 @@ pub const MIN_PARTS: u32 = 1;
 /// many small ranges.
 pub fn client() -> reqwest::Client {
     static ONCE: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    // `pool_max_idle_per_host(0)` would cost a handshake per part; the pool is
+    // fine, the reason it must be idle-empty is in `probe`: a response body that
+    // is never read keeps its connection checked out until the pool times out.
     ONCE.get_or_init(|| {
         reqwest::Client::builder()
             .user_agent(concat!("download manager/", env!("CARGO_PKG_VERSION")))
@@ -165,11 +168,18 @@ pub async fn probe(url: &str) -> Result<Probe, EngineError> {
     // Some CDNs answer HEAD with 405/403 but serve GET fine; fall back before
     // deciding the link is broken.
     if !res.status().is_success() {
-        res = client
+        // Careful here: this answer is only used for its headers, so the body
+        // must be dropped *and drained*. A body left unread keeps the
+        // connection checked out of the pool, and the next request on this host
+        // then waits for it — which looks like a hang, not a slow server.
+        let mut probe_res = client
             .get(url)
             .header(reqwest::header::RANGE, "bytes=0-0")
             .send()
             .await?;
+        // One byte was asked for; anything more is discarded.
+        let _ = probe_res.chunk().await;
+        res = probe_res;
     }
     if !res.status().is_success() && res.status() != reqwest::StatusCode::PARTIAL_CONTENT {
         return Err(EngineError::Http(res.status().as_u16()));
