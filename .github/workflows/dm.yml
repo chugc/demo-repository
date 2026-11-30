@@ -122,8 +122,13 @@ jobs:
                 # The whole log for a test run: it is short, and a failing
                 # assertion is only readable with its panic message, which does
                 # not start with any pattern worth grepping for.
-                body=$( { grep -nE "^(error(\[[A-Za-z0-9]+\])?:|warning: unused|test .* FAILED)" -A12 "$f" | head -80
-                          tail -60 "$f"; } | sed 's/\x1b\[[0-9;]*m//g' )
+                # A test log is short: post all of it. The panic message is the
+                # only line that explains a failure, and it is not greppable.
+                body=$(head -200 "$f" | sed 's/\x1b\[[0-9;]*m//g')
+                if [ "$(wc -l < "$f")" -gt 200 ]; then
+                  body="$body
+...(truncated; $f has $(wc -l < "$f") lines)"
+                fi
                 if [ -n "$body" ]; then
                   echo
                   echo "<details><summary>$f</summary>"
