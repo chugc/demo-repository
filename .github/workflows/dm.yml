@@ -112,13 +112,25 @@ jobs:
             echo "### build failed"
             for f in compile.log test.log; do
               if [ -s "$f" ]; then
-                echo
-                echo "<details><summary>$f</summary>"
-                echo
-                echo '```'
-                grep -nE "^(error|warning: unused|test .* FAILED|---- |thread ')" -A8 "$f" | head -120 || tail -80 "$f"
-                echo '```'
-                echo "</details>"
+                # `Compiling ...` lines are noise; the errors are what matters.
+                body=$(grep -nE "^(error(\[[A-Za-z0-9]+\])?:|warning: unused|test .* FAILED|---- |thread '.*' panicked|assertion)" -A10 "$f" | head -100 || true)
+                if [ -n "$body" ]; then
+                  echo
+                  echo "<details><summary>$f</summary>"
+                  echo
+                  echo '```'
+                  printf '%s\n' "$body"
+                  echo '```'
+                  echo "</details>"
+                else
+                  echo
+                  echo "<details><summary>$f (no error line found — tail)</summary>"
+                  echo
+                  echo '```'
+                  tail -40 "$f"
+                  echo '```'
+                  echo "</details>"
+                fi
               fi
             done
           } > body.md
