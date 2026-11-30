@@ -116,7 +116,7 @@ jobs:
           path: |
             dm/compile.log
             dm/test.log
-            dm/tauri.log
+            dm/tauri-*.log
           if-no-files-found: ignore
 
       - name: Lint
@@ -143,14 +143,19 @@ jobs:
         # app.
         shell: bash
         run: |
-          set +e
           npm i -g @tauri-apps/cli@^2
-          tauri build 2>&1 | tee tauri.log
-          status=${PIPESTATUS[0]}
-          if [ "$status" -ne 0 ]; then
-            echo "::error title=tauri build failed::$(tail -30 tauri.log | sed ':a;N;$!ba;s/\n/%0A/g' | sed 's/\r//g')"
-          fi
-          exit "$status"
+          # `tauri build` fetches NSIS and its plugins from GitHub at build time,
+          # so it fails now and then for reasons that have nothing to do with this
+          # code. One retry turns that into a slower build instead of a red run.
+          for attempt in 1 2; do
+            if tauri build 2>&1 | tee "tauri-$attempt.log"; then
+              exit 0
+            fi
+            echo "attempt $attempt failed; retrying"
+            sleep 10
+          done
+          echo "::error title=tauri build failed::$(tail -30 tauri-2.log | sed ':a;N;$!ba;s/\n/%0A/g' | sed 's/\r//g')"
+          exit 1
 
       - name: Report the size, and the files that were produced
         id: size
@@ -225,7 +230,7 @@ jobs:
         run: |
           {
             echo "### build failed"
-            for f in compile.log test.log tauri.log; do
+            for f in compile.log test.log tauri-2.log tauri-1.log; do
               if [ -s "$f" ]; then
                 # `Compiling ...` lines are noise; the errors are what matters.
                 # The whole log for a test run: it is short, and a failing
@@ -255,6 +260,18 @@ jobs:
             done
           } > body.md
           gh pr comment "$PR" --body-file body.md --edit-last --create-if-none
+
+      - name: Keep the logs (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dm-logs-final
+          path: |
+            dm/compile.log
+            dm/test.log
+            dm/tauri-*.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - uses: actions/upload-artifact@v4
         with:
