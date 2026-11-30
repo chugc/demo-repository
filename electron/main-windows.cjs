@@ -13,6 +13,7 @@
  * the small surface below (save a file, reveal it, report versions).
  */
 const { app, BrowserWindow, Menu, shell, ipcMain, dialog, session } = require('electron');
+const { spawn } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -55,18 +56,67 @@ function writeState(patch) {
  * the user just loses the right-click "Download with CGC" capture.
  */
 async function installExtension() {
-  if (!fs.existsSync(path.join(EXTENSION_DIR, 'manifest.json'))) {
+  const manifestPath = path.join(EXTENSION_DIR, 'manifest.json');
+  if (!fs.existsSync(manifestPath)) {
     return { ok: false, reason: 'the extension folder is missing from this build' };
   }
+  let manifest = {};
+  try {
+    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  } catch (err) {
+    return { ok: false, reason: `manifest.json is unreadable: ${err.message}` };
+  }
+
   const ses = session.defaultSession;
   try {
     // Electron 38 moved this to `session.extensions` and deprecated the old
     // call; keep both so the app also runs on an older runtime.
     const api = ses.extensions?.loadExtension ? ses.extensions : ses;
     const loaded = await api.loadExtension(EXTENSION_DIR, { allowFileAccess: true });
-    return { ok: true, id: loaded.id, name: loaded.name, version: loaded.version, url: loaded.url };
+
+    // A resolved promise is not proof it is *in* the session. Read it back —
+    // "loaded: true" that the user cannot see or use is the bug we are fixing.
+    let registered = [];
+    try {
+      registered = (ses.extensions?.getAllExtensions?.() || ses.getAllExtensions?.() || []).map((e) => ({
+        id: e.id,
+        name: e.name,
+        version: e.version,
+      }));
+    } catch {
+      registered = [];
+    }
+    const present = registered.length === 0 || registered.some((e) => e.id === loaded.id);
+    return {
+      ok: present,
+      id: loaded.id,
+      name: loaded.name || manifest.name,
+      version: loaded.version || manifest.version,
+      url: loaded.url || `chrome-extension://${loaded.id}/`,
+      registered,
+      manifestPath,
+      reason: present ? '' : 'the extension loaded but the session does not list it',
+    };
   } catch (err) {
-    return { ok: false, reason: err.message };
+    // Keep the failure somewhere durable: a load that fails in a packaged app
+    // has no console anyone can see, which is how "loaded" and "not there at
+    // all" looked identical before.
+    try {
+      fs.appendFileSync(
+        path.join(app.getPath('userData'), 'extension.log'),
+        `${new Date().toISOString()} loadExtension failed: ${err.message}\n`,
+      );
+    } catch {
+      /* logging must never be the reason the app fails */
+    }
+    return {
+      ok: false,
+      reason: err.message,
+      manifestPath,
+      // Electron refuses unpacked extensions in some builds; the manual path is
+      // still one click away in the app, so say so here rather than at the end.
+      hint: 'Open the Extension panel in the app: you can copy the folder or open it in Chrome from there.',
+    };
   }
 }
 
@@ -147,7 +197,20 @@ function buildMenu() {
     },
     {
       label: '&View',
-      submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }],
+      submenu: [
+        {
+          label: 'Browser extension…',
+          accelerator: 'CmdOrCtrl+Shift+E',
+          click: () => mainWindow?.webContents.send('cgc:menu', 'extension'),
+        },
+        { type: 'separator' },
+        { role: 'reload' },
+        { role: 'toggleDevTools' },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+      ],
     },
     {
       label: '&Help',
@@ -211,6 +274,7 @@ ipcMain.handle('cgc:version', () => ({
   arch: process.arch,
   packaged: app.isPackaged,
   extension: installedExtension,
+  extensionDir: EXTENSION_DIR,
 }));
 
 ipcMain.handle('cgc:open-external', (_event, url) => {
@@ -264,6 +328,77 @@ ipcMain.handle('cgc:toggle-fullscreen', () => {
   if (!mainWindow) return false;
   mainWindow.setFullScreen(!mainWindow.isFullScreen());
   return mainWindow.isFullScreen();
+});
+
+// ---------------------------------------------------------------------------
+// The browser extension, as something the user can actually see and use.
+//
+// It is loaded into the session, but Electron has no toolbar, so a loaded
+// extension used to be completely invisible: no icon, nowhere to click, no way
+// to tell whether it worked. That is what "extension khutay" meant. The app now
+// has an Extension panel (View → Browser extension) that reports the real state
+// and hands the user the two things they need: the folder to load in Chrome and
+// the page to open once they have.
+// ---------------------------------------------------------------------------
+
+/** Copy the bundled extension somewhere the user can find again. */
+ipcMain.handle('cgc:extension-export', async () => {
+  try {
+    const name = `cgc-extension-${app.getVersion()}`;
+    const target = path.join(app.getPath('downloads'), name);
+    fs.rmSync(target, { recursive: true, force: true });
+    fs.mkdirSync(target, { recursive: true });
+    fs.cpSync(EXTENSION_DIR, target, { recursive: true });
+    return { ok: true, path: target };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('cgc:extension-open-folder', async () => {
+  try {
+    await shell.openPath(EXTENSION_DIR);
+    return { ok: true, path: EXTENSION_DIR };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+/**
+ * Open Chrome (or Edge) on its extensions page so the folder can be loaded.
+ * `--load-extension` is deliberately NOT used: Chrome ignores it in an already
+ * running browser and refuses it for unpacked code in recent versions. Walking
+ * the user to `chrome://extensions` with the folder already copied is the path
+ * that actually works.
+ */
+ipcMain.handle('cgc:extension-open-chrome', async (_event, which = 'chrome') => {
+  const urls = { chrome: 'chrome://extensions/', edge: 'edge://extensions/' };
+  const url = urls[which] || urls.chrome;
+  const exe = which === 'edge' ? 'msedge' : 'chrome';
+  // Windows blocks an app from opening a browser-internal page through the
+  // shell, and passing it on the command line is unreliable when the browser is
+  // already running. So: try to start the browser with the page, and if we
+  // cannot, say so — the panel then shows the URL to paste instead of pretending.
+  try {
+    const child = spawn(exe, ['--new-window', url], { detached: true, stdio: 'ignore', windowsHide: false });
+    const started = await new Promise((resolve) => {
+      let settled = false;
+      const done = (v) => {
+        if (!settled) {
+          settled = true;
+          resolve(v);
+        }
+      };
+      child.once('error', () => done(false));
+      // `spawn` reports errors asynchronously; a successful launch has no event,
+      // so give it a moment and treat "no error" as success.
+      setTimeout(() => done(true), 400);
+    });
+    child.unref();
+    return { ok: started, url, hint: started ? '' : `Open ${which} yourself and paste this address: ${url}` };
+  } catch (err) {
+    return { ok: false, url, error: err.message, hint: `Open ${which} yourself and paste this address: ${url}` };
+  }
 });
 
 // ---------------------------------------------------------------------------

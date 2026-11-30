@@ -145,9 +145,11 @@ What you get:
   [docs/YOUTUBE-FACEBOOK.md](docs/YOUTUBE-FACEBOOK.md);
 * **no desktop shell**: no panel, no dock, no activities overview, no virtual
   file system;
-* the **extension pre-loaded** from inside the app (`unpacked` folder shipped
-  next to the renderer), so `chrome://extensions` already has it and right-click
-  → *Download with CGC* works. About box reports whether it loaded.
+* the **extension, visible inside the app**: it is loaded into the app's own
+  session, and — because Electron has no browser toolbar — the app has a
+  **Browser extension** panel (sidebar → Tools, or **View → Browser extension**,
+  `Ctrl+Shift+E`) that says whether it loaded, shows its id, and copies the
+  folder to Downloads so Chrome/Edge can load it with *Load unpacked*.
 
 Honest limits on Windows, because they matter before you install it:
 
@@ -160,8 +162,9 @@ Honest limits on Windows, because they matter before you install it:
   Facebook video) cannot be fetched by anything legal.
 * Merging 1080p+ needs ffmpeg. Without it the app downloads the best
   ready-to-play stream and says so, instead of failing.
-* The extension is loaded for the app's own session, not for Chrome/Edge. For
-  those, load `cgc-download-manager-<version>.zip` manually.
+* The extension is loaded for the app's own session, not for Chrome/Edge. That
+  is what the panel's **Copy folder to Downloads** is for: `chrome://extensions`
+  → *Developer mode* → *Load unpacked* → the copied folder.
 
 ### The desktop shell
 

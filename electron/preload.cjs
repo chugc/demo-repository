@@ -34,6 +34,11 @@ contextBridge.exposeInMainWorld('cgc', {
   // Metadata only: resolve returns the format list, start streams progress and
   // resolves with the finished file's path. The bytes are written by yt-dlp in
   // the main process, never sent over IPC.
+  /** The bundled extension: state, where it is, and how to get it into Chrome. */
+  extensionInfo: () => ipcRenderer.invoke('cgc:version'),
+  extensionExport: () => ipcRenderer.invoke('cgc:extension-export'),
+  extensionOpenFolder: () => ipcRenderer.invoke('cgc:extension-open-folder'),
+  extensionOpenChrome: (which) => ipcRenderer.invoke('cgc:extension-open-chrome', which),
   mediaProbe: () => ipcRenderer.invoke('cgc:media-probe'),
   mediaSetup: (cb) => {
     const listener = (_e, line) => cb(line);
@@ -57,6 +62,13 @@ contextBridge.exposeInMainWorld('cgc', {
     const listener = (_e, event) => cb(event);
     ipcRenderer.on('cgc:media-event', listener);
     return () => ipcRenderer.removeListener('cgc:media-event', listener);
+  },
+  // View → Browser extension. Registered before the panel exists is fine: the
+  // button lives in the Download Manager sidebar, this just opens it.
+  onMenuCommand: (cb) => {
+    const listener = (_e, action) => cb(action);
+    ipcRenderer.on('cgc:menu', listener);
+    return () => ipcRenderer.removeListener('cgc:menu', listener);
   },
   onToast: (cb) => {
     const listener = (_e, toast) => cb(toast);
