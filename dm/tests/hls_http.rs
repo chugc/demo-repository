@@ -87,9 +87,12 @@ async fn start() -> Stage {
                         text.push_str("#EXT-X-ENDLIST\n");
                     }
                     ("200 OK", "application/vnd.apple.mpegurl", text.into_bytes())
-                } else if path.starts_with("/live/l0.ts") {
+                } else if path.starts_with("/l0.ts") {
+                    // The playlist lives at `/live.m3u8`, so `l0.ts` resolves to
+                    // `/l0.ts` — the fixture serves it there, not under a
+                    // `/live/` directory the URL never mentions.
                     ("200 OK", "video/mp2t", seg(10))
-                } else if path.starts_with("/live/l1.ts") {
+                } else if path.starts_with("/l1.ts") {
                     ("200 OK", "video/mp2t", seg(11))
                 } else if path == "/drm.m3u8" {
                     (
