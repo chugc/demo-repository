@@ -171,6 +171,8 @@ jobs:
         env:
           PUPPETEER_EXECUTABLE_PATH: C:\Program Files\Google\Chrome\Application\chrome.exe
           DM_EXT_BROWSER: '1'
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
         working-directory: .
         shell: bash
         run: |
@@ -178,6 +180,19 @@ jobs:
           node scripts/dm-extension-test.mjs 2>&1 | tee dm-extension.log
           status=${PIPESTATUS[0]}
           grep -E '^✗' dm-extension.log || true
+          if [ "$status" -ne 0 ]; then
+            # Artifacts on this repository come back as EOF, so the failing
+            # checks go where they can be read: a step summary and the PR.
+            body=$(sed -n '/✗/,$p' dm-extension.log | head -60 | cat -n)
+            {
+              echo "### the browser extension failed its own tests"
+              echo '```'
+              printf '%s\n' "$body"
+              echo '```'
+            } > ext-fail.md
+            cat ext-fail.md >> "$GITHUB_STEP_SUMMARY"
+            if [ -n "${PR:-}" ]; then gh pr comment "$PR" --body-file ext-fail.md --edit-last --create-if-none || true; fi
+          fi
           exit "$status"
 
       - name: Keep the extension's log when it fails
