@@ -244,7 +244,9 @@ pub struct Control {
 }
 
 impl Control {
-    fn stop_requested(&self) -> bool {
+    /// Shared with `hls`, which loops over segments and has to honour the same
+    /// pause/cancel flags as the ranged path.
+    pub(crate) fn stop_requested(&self) -> bool {
         self.cancelled.load(Ordering::Relaxed) || self.paused.load(Ordering::Relaxed)
     }
 }

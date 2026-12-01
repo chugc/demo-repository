@@ -26,13 +26,13 @@
 //! line-oriented text format, and pulling in a parser crate for it would be more
 //! code to trust, not less.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
-use tokio::io::AsyncWriteExt;
 
 use crate::bridge::is_public_http;
 use crate::engine::{client, friendly_http, Control, EngineError, Emit, Event};
@@ -241,7 +241,16 @@ pub async fn download(
         // A master playlist never carries `#EXT-X-ENDLIST` — that tag belongs to
         // the media playlist inside it — so "live" is decided from the file the
         // hop lands on, not from the master.
-        let text = fetch_text(&variant.url).await?;
+        let text = match fetch_text(&variant.url).await {
+            Ok(t) => t,
+            Err(err) => {
+                // A variant that cannot be fetched is the stream's own playlist
+                // failing, so the sentence names it rather than the segment count.
+                let msg = format!("the stream's playlist could not be read: {err}");
+                emit(Event::Failed { id: id.to_string(), error: msg.clone(), resumable: false });
+                return Err(EngineError::Io(std::io::Error::other(msg)));
+            }
+        };
         let was_live = playlist.live;
         playlist = parse(&variant.url, &text);
         playlist.live = was_live || !playlist.ended;
@@ -309,13 +318,16 @@ pub async fn download(
     });
 
     let mut received: u64 = 0;
-    let mut file = tokio::fs::OpenOptions::new()
+    // A plain blocking `File`, not `tokio::fs`: segments arrive as whole buffers
+    // and appended in one `write_all` each, so the write is a few hundred
+    // microseconds — cheaper than a thread-pool hop per segment. The network waits
+    // in between are still async.
+    let mut file = std::fs::OpenOptions::new()
         .create(true)
         .write(true)
         .truncate(!resuming)
         .append(resuming)
-        .open(&part_path)
-        .await?;
+        .open(&part_path)?;
     if resuming {
         received = tokio::fs::metadata(&part_path).await.map(|m| m.len()).unwrap_or(0);
     }
@@ -331,8 +343,8 @@ pub async fn download(
     loop {
         for segment in std::mem::take(&mut queue) {
             if control.stop_requested() {
-                file.flush().await?;
-                let _ = file.sync_all().await;
+                file.flush()?;
+                let _ = file.sync_all();
                 if control.cancelled.load(Ordering::Relaxed) {
                     // Cancel means "I do not want this file": the partial file goes
                     // too, the same as the ranged path.
@@ -365,7 +377,7 @@ pub async fn download(
                     }
                 }
             };
-            file.write_all(&bytes).await?;
+            file.write_all(&bytes)?;
             received += bytes.len() as u64;
             done += 1;
             // Only once the bytes are on disk: a queue that dropped a segment
@@ -451,8 +463,8 @@ pub async fn download(
         }
     }
 
-    file.flush().await?;
-    file.sync_all().await?;
+    file.flush()?;
+    file.sync_all()?;
     drop(file);
 
     emit(Event::Verifying { id: id.to_string() });

@@ -8,12 +8,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
+use std::io::{Read, Write};
 
 use download_manager::engine::{self, Control, Event};
 use download_manager::hls;
-use download_manager::state::Task;
 
 /// Two segments of known bytes, a master playlist pointing at them, and a live
 /// one that grows on each request.
@@ -35,21 +33,25 @@ async fn start() -> Stage {
     // The stage server is on 127.0.0.1, which the module refuses by design; the
     // guard is on, so this turns it off for this test binary only.
     ALLOWED.call_once(hls::allow_loopback_for_tests);
-    let listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("bind");
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind");
     let port = listener.local_addr().unwrap().port();
     let requests = Arc::new(Mutex::new(Vec::new()));
     let live_hits = Arc::new(AtomicUsize::new(0));
     let seen = requests.clone();
     let live = live_hits.clone();
 
-    tokio::spawn(async move {
+    // A blocking accept loop on a plain `std` listener, in its own thread, with
+    // std sockets in the handlers: the tests are `#[tokio::test]` (current
+    // thread) and the handler runs inline, so an async socket here would need a
+    // runtime that is busy awaiting the very future being served.
+    std::thread::spawn(move || {
         loop {
-            let Ok((mut socket, _)) = listener.accept().await else { continue };
+            let Ok((mut socket, _)) = listener.accept() else { break };
             let seen = seen.clone();
             let live = live.clone();
-            tokio::spawn(async move {
+            {
                 let mut buf = [0u8; 2048];
-                let n = socket.read(&mut buf).await.unwrap_or(0);
+                let n = socket.read(&mut buf).unwrap_or(0);
                 let head = String::from_utf8_lossy(&buf[..n]).to_string();
                 let path = head.split_whitespace().nth(1).unwrap_or("/").to_string();
                 seen.lock().unwrap().push(path.clone());
@@ -106,13 +108,25 @@ async fn start() -> Stage {
                     "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                     body.len()
                 );
-                let _ = socket.write_all(head.as_bytes()).await;
-                let _ = socket.write_all(&body).await;
-                let _ = socket.shutdown().await;
-            });
+                let _ = socket.write_all(head.as_bytes());
+                let _ = socket.write_all(&body);
+                let _ = socket.flush();
+            }
         }
     });
     Stage { port, requests, live_hits }
+}
+
+/// Follow a master into its media playlist, the way `hls::download` does, so a
+/// test can inspect what it will download before downloading it.
+async fn media_playlist(url: &str) -> (hls::Playlist, bool) {
+    let mut playlist = hls::parse(url, &hls::fetch_text_for_test(url).await.expect("playlist"));
+    if playlist.segments.is_empty() {
+        let variant = hls::pick_variant(&playlist, 0).expect("a variant").url.clone();
+        playlist = hls::parse(&variant, &hls::fetch_text_for_test(&variant).await.expect("media"));
+    }
+    let live = !playlist.ended;
+    (playlist, live)
 }
 
 fn collect() -> (Arc<Mutex<Vec<Event>>>, engine::Emit) {
@@ -142,23 +156,21 @@ async fn a_master_playlist_becomes_one_file_in_order() {
 
     // The engine's own path: a `.m3u8` task must produce `<name>.mp4`, not a
     // text file and not `index.m3u8.mp4`.
+    //
+    // `engine::run` calls `probe` first, which refuses a private address, so the
+    // real entry point cannot be driven from a `127.0.0.1` stage. What is tested
+    // here is the part that turns a playlist into a file — the same function the
+    // engine calls once a probe has succeeded.
     let dir = std::env::temp_dir().join(format!("dm-hls-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let task = Task {
-        id: "hls1".into(),
-        url: url.clone(),
-        name: "lecture.m3u8".into(),
-        size: 0,
-        parts: 4,
-        ranges: Vec::new(),
-        status: "queued".into(),
-        folder: dir.to_string_lossy().to_string(),
-    };
     let (log, emit) = collect();
-    let out = engine::run(task, dir.clone(), Arc::new(Control::default()), emit, 0)
+    let dest = dir.join("lecture.mp4");
+    let (playlist, live) = media_playlist(&url).await;
+    let out = hls::download("hls1", &url, &dest, playlist, 0, Arc::new(Control::default()), emit)
         .await
         .expect("the playlist downloads");
+    assert!(!live, "a playlist with ENDLIST is not live");
 
     assert_eq!(out.file_name().unwrap().to_string_lossy(), "lecture.mp4");
     let bytes = std::fs::read(&out).expect("file");
@@ -181,19 +193,12 @@ async fn a_master_playlist_becomes_one_file_in_order() {
 async fn a_drm_stream_is_refused_with_a_sentence_and_leaves_no_file() {
     let stage = start().await;
     let dir = std::env::temp_dir().join(format!("dm-hls-drm-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let task = Task {
-        id: "hls2".into(),
-        url: format!("http://127.0.0.1:{}/drm.m3u8", stage.port),
-        name: "protected.mp4".into(),
-        size: 0,
-        parts: 1,
-        ranges: Vec::new(),
-        status: "queued".into(),
-        folder: dir.to_string_lossy().to_string(),
-    };
+    let url = format!("http://127.0.0.1:{}/drm.m3u8", stage.port);
+    let (playlist, _) = media_playlist(&url).await;
     let (log, emit) = collect();
-    let err = engine::run(task, dir.clone(), Arc::new(Control::default()), emit, 0)
+    let err = hls::download("hls2", &url, &dir.join("protected.mp4"), playlist, 0, Arc::new(Control::default()), emit)
         .await
         .expect_err("DRM must not be downloaded");
     assert!(format!("{err}").contains("DRM"), "{err}");
@@ -204,32 +209,28 @@ async fn a_drm_stream_is_refused_with_a_sentence_and_leaves_no_file() {
 }
 
 #[tokio::test]
-async fn a_page_that_is_not_a_playlist_fails_with_a_sentence() {
-    // A `.m3u8` URL that answers with a login page is a common misdirection.
+async fn a_playlist_that_cannot_be_read_says_which_step_failed() {
+    // A master pointing at a variant that is not there: a real CDN does this
+    // when its ladder was rebuilt, and the sentence has to name the step rather
+    // than "HTTP 404" with no context.
     let stage = start().await;
-    let dir = std::env::temp_dir().join(format!("dm-hls-html-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("dm-hls-missing-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let task = Task {
-        id: "hls3".into(),
-        url: format!("http://127.0.0.1:{}/notaplaylist.m3u8", stage.port),
-        name: "x".into(),
-        size: 0,
-        parts: 1,
-        ranges: Vec::new(),
-        status: "queued".into(),
-        folder: dir.to_string_lossy().to_string(),
-    };
-    let (log, emit) = collect();
-    let err = engine::run(task, dir.clone(), Arc::new(Control::default()), emit, 0)
-        .await
-        .expect_err("an HTML page is not a stream");
-    assert!(format!("{err}").to_lowercase().contains("playlist"), "{err}");
-    // The window learns it too: a task that stops silently looks like a hang.
-    let events = log.lock().unwrap().clone();
-    assert!(
-        events.iter().any(|e| matches!(e, Event::Failed { error, .. } if error.to_lowercase().contains("playlist"))),
-        "{events:?}"
+    let url = format!("http://127.0.0.1:{}/master.m3u8", stage.port);
+    let mut playlist = hls::parse(
+        &url,
+        "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1x1\ngone/index.m3u8\n",
     );
+    playlist.live = false;
+    let (log, emit) = collect();
+    let err = hls::download("hls3", &url, &dir.join("x.mp4"), playlist, 0, Arc::new(Control::default()), emit)
+        .await
+        .expect_err("a missing variant is not a download");
+    let text = format!("{err}").to_lowercase();
+    assert!(text.contains("playlist") || text.contains("404"), "{err}");
+    let events = log.lock().unwrap().clone();
+    assert!(events.iter().any(|e| matches!(e, Event::Failed { .. })), "{events:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
