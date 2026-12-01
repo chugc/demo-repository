@@ -208,3 +208,15 @@ function lowerKeys(headers) {
 export function onceKey(details) {
   return `${details.url}\n${details.downloadId ?? ''}`.trim();
 }
+
+/**
+ * Classic-script bridge for `content.js`.
+ *
+ * A content script cannot be an ES module, and the manifest lists this file
+ * before `content.js` as a plain script — so the same functions are exposed on
+ * `window` here, and nothing is duplicated. The Node tests import the module
+ * form, which keeps a test and the browser exercising one implementation.
+ */
+if (typeof window !== 'undefined') {
+  window.DMCapture = { classifyResponse, kindOf, extensionOf, fileNameOf, fileNameFromDisposition, humanSize, FILE_EXTENSIONS };
+}

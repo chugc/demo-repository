@@ -412,3 +412,22 @@ button.icon svg { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* ── caught links ─────────────────────────────────────────────────────────────
+   A row per link the extension reported: name, a quiet line of facts, and the
+   four things a person wants to do with it. Same rhythm as a download row, so
+   the panel does not feel like a different product bolted on. */
+.caught-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  margin-bottom: 6px;
+}
+.caught-row .meta { min-width: 0; flex: 1; }
+.caught-row .name { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.caught-row .hint { font-size: 11px; color: var(--text-3); }
+button.small { padding: 4px 9px; font-size: 11.5px; }

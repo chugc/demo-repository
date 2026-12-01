@@ -199,6 +199,112 @@ fn bridge_ticket(rt: State<'_, Runtime>, url: String, name: String) -> Result<St
     Ok(bridge::ticket_url(port, &token))
 }
 
+/// What the extension has caught, newest first, plus how many are still waiting.
+/// The window asks for this on a timer while it is open; there is no push,
+/// because an event per caught link would wake the window for every range
+/// request on a page.
+/// Sleep without pulling tokio's time feature into the signature of `main`.
+async fn tokio_sleep(ms: u64) {
+    tauri::async_runtime::spawn_blocking(move || std::thread::sleep(std::time::Duration::from_millis(ms)))
+        .await
+        .ok();
+}
+
+#[tauri::command]
+fn caught_links(limit: Option<usize>) -> serde_json::Value {
+    let inbox = bridge::inbox();
+    serde_json::json!({
+        "links": inbox.links(limit.unwrap_or(60)),
+        "waiting": inbox.waiting(),
+    })
+}
+
+/// Drain links the extension queued for the app to download.
+///
+/// The bridge cannot start a download itself — it has no `AppHandle`, and giving
+/// a socket handler the power to spawn downloads is how a localhost API becomes
+/// a remote one. So it queues, and this drains the queue: on a command from the
+/// window, and on a timer after launch, so a hand-off works with the window
+/// closed and the app in the tray.
+fn drain_queue(app: &tauri::AppHandle) -> usize {
+    let queued = bridge::take_queued();
+    let n = queued.len();
+    for (url, name) in queued {
+        let rt = app.state::<Runtime>();
+        let task = state::Task {
+            id: format!("x{}", uuid::Uuid::new_v4().simple()),
+            url: url.clone(),
+            name: if name.trim().is_empty() {
+                url.split('/').next_back().unwrap_or("download").split('?').next().unwrap_or("download").to_string()
+            } else {
+                name
+            },
+            size: 0,
+            parts: 8,
+            ranges: Vec::new(),
+            status: "queued".into(),
+            folder: rt.settings.lock().unwrap().folder.clone(),
+        };
+        if let Err(err) = start(app.clone(), app.state::<Runtime>(), task, None) {
+            eprintln!("extension hand-off: {err}");
+        }
+    }
+    n
+}
+
+#[tauri::command]
+fn take_caught(app: tauri::AppHandle) -> usize {
+    drain_queue(&app)
+}
+
+#[tauri::command]
+fn forget_caught(url: Option<String>) -> serde_json::Value {
+    let inbox = bridge::inbox();
+    match url {
+        Some(url) => {
+            inbox.forget(&url);
+        }
+        None => inbox.clear(),
+    }
+    serde_json::json!({ "links": inbox.links(60), "waiting": inbox.waiting() })
+}
+
+#[cfg(test)]
+mod extension_handoff {
+    //! The parts of the hand-off that can be tested without a window: the name a
+    //! queued link gets, and that draining the queue empties it. The engine call
+    //! itself is exercised by the bridge tests.
+
+    use super::*;
+
+    fn name_for(url: &str, name: &str) -> String {
+        if name.trim().is_empty() {
+            url.split('/').next_back().unwrap_or("download").split('?').next().unwrap_or("download").to_string()
+        } else {
+            name.to_string()
+        }
+    }
+
+    #[test]
+    fn a_link_without_a_name_takes_one_from_the_url() {
+        assert_eq!(name_for("https://x/files/report.pdf?token=1", ""), "report.pdf");
+        assert_eq!(name_for("https://x/", ""), "download");
+    }
+
+    #[test]
+    fn a_given_name_wins() {
+        assert_eq!(name_for("https://x/a.mp4", "lecture 7.mp4"), "lecture 7.mp4");
+    }
+
+    #[test]
+    fn draining_empties_the_queue() {
+        bridge::push_queued("https://x/a.zip".into(), "a.zip".into());
+        let taken = bridge::take_queued();
+        assert!(taken.iter().any(|(u, _)| u == "https://x/a.zip"));
+        assert!(bridge::take_queued().is_empty());
+    }
+}
+
 #[tauri::command]
 fn open_path(path: String) -> Result<(), String> {
     let path = std::path::PathBuf::from(path);
@@ -274,6 +380,40 @@ fn main() {
                     }
                 }
             }
+
+            // Bring the bridge up on launch. The extension looks for the app on
+            // this port and nothing else, so "install the app, install the
+            // extension" has to mean "it is already listening" — a hand-off that
+            // needs the user to open a dialog first is the exact failure an
+            // earlier version shipped. A busy port is not an error here: another
+            // copy of the app (or an unrelated program) owns it, and the rest of
+            // the app still works.
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let rt = handle.state::<Runtime>();
+                if rt.bridge_port.lock().unwrap().is_some() {
+                    return;
+                }
+                let tickets = rt.tickets.clone();
+                // Only claim the port if it is free; if something else answers,
+                // leave it alone rather than failing to start.
+                if let Ok(listener) = bridge::bind(8787).await {
+                    tauri::async_runtime::spawn(bridge::serve(listener, tickets));
+                    *rt.bridge_port.lock().unwrap() = Some(8787);
+                }
+            });
+
+            // Pick up hand-offs even when the window is hidden in the tray: the
+            // extension posts a link, this starts it. One second is enough for a
+            // click to feel immediate and cheap enough to run forever.
+            let pump = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    tokio_sleep(1_000).await;
+                    // Cheap when nothing is waiting; drain_queue owns the queue.
+                    drain_queue(&pump);
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -288,6 +428,9 @@ fn main() {
             cancel,
             bridge_start,
             bridge_ticket,
+            caught_links,
+            take_caught,
+            forget_caught,
             open_path,
             pause_all
         ])

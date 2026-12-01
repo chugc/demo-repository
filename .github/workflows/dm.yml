@@ -136,6 +136,33 @@ jobs:
           grep -E '^✗' dm-ui.log || true
           exit "$status"
 
+      - name: Test the browser extension in a real Chrome
+        # The extension is half the product now: it watches downloads, takes them
+        # over, and hands them to the app over 127.0.0.1. Its classifier is
+        # tested anywhere; the part that only exists inside a browser — the
+        # service worker, the popup, the takeover — needs Chrome with extension
+        # support, which Windows has. DM_EXT_BROWSER=1 makes a Chromium that
+        # cannot load extensions a failure instead of a skip.
+        env:
+          PUPPETEER_EXECUTABLE_PATH: C:\Program Files\Google\Chrome\Application\chrome.exe
+          DM_EXT_BROWSER: '1'
+        working-directory: .
+        shell: bash
+        run: |
+          set +e
+          node scripts/dm-extension-test.mjs 2>&1 | tee dm-extension.log
+          status=${PIPESTATUS[0]}
+          grep -E '^✗' dm-extension.log || true
+          exit "$status"
+
+      - name: Keep the extension's log when it fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dm-extension-log
+          path: dm-extension.log
+          if-no-files-found: ignore
+
       - name: Build the app and the installer
         # The npm package ships a prebuilt native CLI. `cargo install
         # tauri-cli` compiles the whole tool on every run: four minutes of the

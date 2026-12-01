@@ -9,6 +9,7 @@
     "storage",
     "tabs",
     "webRequest",
+    "downloads",
     "scripting",
     "activeTab",
     "notifications"
@@ -44,11 +45,8 @@
         "<all_urls>"
       ],
       "js": [
-        "lib/scrape.js",
+        "lib/capture.js",
         "content.js"
-      ],
-      "css": [
-        "overlay.css"
       ],
       "run_at": "document_idle",
       "all_frames": false
@@ -62,17 +60,6 @@
       "description": "Show/hide the link catcher on this page"
     }
   },
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "icons/*.png",
-        "overlay.css"
-      ],
-      "matches": [
-        "<all_urls>"
-      ]
-    }
-  ],
   "minimum_chrome_version": "110",
   "browser_specific_settings": {
     "gecko": {

@@ -105,6 +105,11 @@ impl Inbox {
         self.0.lock().unwrap().clear();
     }
 
+    /// Drop one link, e.g. after the user says they do not want it.
+    pub fn forget(&self, url: &str) {
+        self.0.lock().unwrap().retain(|c| c.url != url);
+    }
+
     pub fn waiting(&self) -> usize {
         self.0.lock().unwrap().iter().filter(|c| !c.taken).count()
     }

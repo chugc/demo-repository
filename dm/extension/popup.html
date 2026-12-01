@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>download manager™</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <span class="mark"></span>
+      <div class="who">
+        <b>download manager<sup>™</sup></b>
+        <span id="state" class="state">Checking…</span>
+      </div>
+      <button id="settings-toggle" class="icon" title="Settings" aria-label="Settings">⚙</button>
+    </header>
+
+    <section id="settings" class="settings" hidden>
+      <label class="row">
+        <span>When a download starts</span>
+        <select id="mode">
+          <option value="app">Take it over (the app downloads it)</option>
+          <option value="watch">Only list it, do not interfere</option>
+        </select>
+      </label>
+      <label class="row">
+        <span>Catch video and audio too</span>
+        <input id="media" type="checkbox" />
+      </label>
+      <label class="row">
+        <span>Ignore files under</span>
+        <select id="minSize">
+          <option value="0">nothing</option>
+          <option value="131072">128 KB</option>
+          <option value="1048576">1 MB</option>
+          <option value="10485760">10 MB</option>
+        </select>
+      </label>
+      <p class="note">
+        Taking a download over needs download manager™ running. Without it the browser keeps the
+        download, and this list still works.
+      </p>
+    </section>
+
+    <nav class="tabs" id="tabs" role="tablist"></nav>
+    <main id="list" class="list"></main>
+
+    <footer>
+      <button id="catch-page" class="ghost">Catch this page</button>
+      <button id="clear" class="ghost" title="Forget the list">Clear</button>
+      <span id="foot" class="foot"></span>
+    </footer>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

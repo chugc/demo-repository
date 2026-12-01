@@ -9,9 +9,9 @@
     "storage",
     "tabs",
     "webRequest",
+    "downloads",
     "scripting",
     "activeTab",
-    "cookies",
     "notifications"
   ],
   "host_permissions": [
@@ -43,35 +43,14 @@
         "<all_urls>"
       ],
       "js": [
-        "lib/scrape.js",
+        "lib/capture.js",
         "content.js"
-      ],
-      "css": [
-        "overlay.css"
       ],
       "run_at": "document_idle",
       "all_frames": false
     }
   ],
-  "commands": {
-    "toggle-overlay": {
-      "suggested_key": {
-        "default": "Alt+Shift+D"
-      },
-      "description": "Show/hide the link catcher on this page"
-    }
-  },
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "icons/*.png",
-        "overlay.css"
-      ],
-      "matches": [
-        "<all_urls>"
-      ]
-    }
-  ],
+  "commands": {},
   "minimum_chrome_version": "110",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsJ8D3ly+0QtWORg/pvpfUEkph94HDc0BJ1hT2eaFQ0Nn5doauXBUgYSsrGZv/3dveGXU9rl44FMbEzZPOWy4xa9B4gAZAjdquwQksaJnnnfJYmd5etDdZ3/a/dCIOEEc+o/LKmGIiijtXLyTQTC3qG8LmQkNaFh5AAxJAmU7kVdVgZxyud1h1uovO2/CaEHP3OXNI77+kfuyDCrh7dNXGFsKMkhkXqDIO/5tH6Oc/40pdMEtCpQBwzRvK+S52DZxzjLWxZ0KJkW1NdAYc5EvT++42DEFAI/Kk00S6JlcyiZxFJzFec8bevEvS958onlxTexF/bk9Z/8tsvjHvBSetwIDAQAB"
 }
