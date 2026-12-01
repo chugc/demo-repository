@@ -57,8 +57,11 @@ the extension's own popup (with a stubbed `chrome.*`) and the window's own panel
 
 **Deliberately not done**
 
-- HLS/DASH streams (`.m3u8`, `.mpd`, `.ts`) are refused with a sentence rather
-  than saved as a broken 2 KB file.
+- HLS streams (`.m3u8`, including live ones) are **not** refused any more: the app
+  fetches the segments and joins them into one `.mp4`, following a live playlist
+  until it ends. A DASH manifest (`.mpd`) still is refused with a sentence,
+  because its audio and video are separate tracks and joining them needs a muxer
+  this app does not ship. So is an encrypted playlist (AES-128/DRM).
 - DRM-protected video, by design and by law.
 - `blob:` and `data:` downloads cannot be handed to the app; the browser keeps those.
 

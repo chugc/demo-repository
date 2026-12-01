@@ -77,7 +77,12 @@ function rowFor(item) {
   name.title = item.url;
   const sub = document.createElement('div');
   sub.className = 'sub';
-  sub.textContent = [item.size ? human(item.size) : '', item.pageTitle || hostOf(item.pageUrl) || 'this page']
+  // A stream has no size yet: saying "stream" is the useful fact, and "0 B"
+  // would be a lie about a file that does not need to be small.
+  sub.textContent = [
+    item.stream ? 'stream · joined by the app' : item.size ? human(item.size) : '',
+    item.pageTitle || hostOf(item.pageUrl) || 'this page',
+  ]
     .filter(Boolean)
     .join(' · ');
   meta.append(name, sub);
@@ -125,7 +130,7 @@ function renderList() {
     p.textContent =
       tab === 'file'
         ? 'Start a download, or right-click a link → Download with download manager™. A video that is playing shows up under Video once its stream starts.'
-        : 'Video that plays through a stream (HLS/DASH) is not a file this app can save; the popup will say so rather than promise a broken file.';
+        : 'A video that plays through an HLS stream is caught as a playlist and joined into one .mp4 by the app. A DASH manifest (`.mpd`) is refused with the reason, because it needs a muxer this app does not ship.';
     empty.append(b, p);
     host.append(empty);
     return;

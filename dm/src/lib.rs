@@ -6,5 +6,9 @@
 //! worth testing lives here and is `pub`.
 pub mod bridge;
 pub mod engine;
+// HLS: a playlist of segments is not a file, so it needs its own reader. See
+// `hls.rs` for what is supported (plain, AES-free, live) and what is refused
+// (DRM) with a sentence instead of a broken file.
+pub mod hls;
 pub mod paths;
 pub mod state;

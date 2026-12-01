@@ -174,15 +174,24 @@
   }
 
   function rowFor(t) {
-    const bar = el('div', { class: 'bar' });
-    const segs = t.segments && t.segments.length ? t.segments : [t.progress || 0];
-    for (const p of segs) bar.append(el('i', { style: `--p:${Math.max(0, Math.min(1, p)).toFixed(3)}` }));
+    // A live stream has no total, so a percentage would be a lie. The bar shows
+    // a moving stripe instead, and the line says "live" rather than "0 / 0".
+    const unknown = t.status === 'running' && !t.size;
+    const bar = el('div', { class: `bar ${unknown ? 'unknown' : ''}` });
+    if (unknown) {
+      bar.append(el('i', { style: '--p:0.34' }), el('i', { style: '--p:0' }), el('i', { style: '--p:0' }));
+    } else {
+      const segs = t.segments && t.segments.length ? t.segments : [t.progress || 0];
+      for (const p of segs) bar.append(el('i', { style: `--p:${Math.max(0, Math.min(1, p)).toFixed(3)}` }));
+    }
     const detail =
       t.status === 'error'
         ? t.error || 'failed'
         : t.status === 'complete'
           ? `${fmtBytes(t.size)} · ${fmtAgo(t.finishedAt)}`
-          : `${fmtBytes(t.received)}${t.size ? ` / ${fmtBytes(t.size)}` : ''}${t.speed ? ` · ${fmtSpeed(t.speed)}` : ''}`;
+          : unknown || t.stream
+            ? `${fmtBytes(t.received)} · live${t.speed ? ` · ${fmtSpeed(t.speed)}` : ''}`
+            : `${fmtBytes(t.received)}${t.size ? ` / ${fmtBytes(t.size)}` : ''}${t.speed ? ` · ${fmtSpeed(t.speed)}` : ''}`;
 
     const row = el('div', { class: `row ${t.status === 'complete' ? 'complete' : ''} ${t.status === 'error' ? 'error' : ''} ${state.selected === t.id ? 'selected' : ''}`, 'data-id': t.id }, [
       el('div', { class: 'status' }, [statusBadge(t)]),
@@ -191,8 +200,8 @@
         el('div', { style: 'margin-top:4px' }, [bar]),
         el('div', { class: 'sub', text: detail, title: t.error || '' }),
       ]),
-      el('div', { class: 'right', text: t.size ? fmtBytes(t.size) : '' }),
-      el('div', { class: 'right', text: `${t.parts || 0} parts` }),
+      el('div', { class: 'right', text: t.size ? fmtBytes(t.size) : t.status === 'running' ? 'live' : '' }),
+      el('div', { class: 'right', text: t.stream ? 'stream' : `${t.parts || 0} parts` }),
     ]);
     row.addEventListener('click', () => {
       state.selected = t.id;
@@ -350,11 +359,14 @@
     persist();
   }
 
-  async function startTask(url, { name = '', parts = 8, folder = '' } = {}) {
+  async function startTask(url, { name = '', parts = 8, folder = '', stream = false } = {}) {
     const task = {
       id: crypto.randomUUID ? crypto.randomUUID() : `t${Date.now()}${Math.random().toString(36).slice(2)}`,
       url,
       name: name || url.split('/').pop().split('?')[0] || 'download.bin',
+      // A playlist is not a file: the row must show the stripe from the first
+      // moment, not only once the engine says so.
+      stream: stream || /\.m3u8?(\?|$)/i.test(url),
       parts,
       folder: folder || state.settings.folder,
       status: 'queued',
@@ -439,6 +451,11 @@
     });
     const info = el('div', { class: 'hint', text: '' });
     const folderInput = el('input', { type: 'text', value: state.settings.folder });
+    // What Detect learned about this URL, so Start does not have to guess.
+    let detectedStream = /\.m3u8?(\?|$)/i.test(prefill);
+    urlInput.addEventListener('input', () => {
+      detectedStream = /\.m3u8?(\?|$)/i.test(urlInput.value.trim());
+    });
 
     const detect = el('button', {
       class: 'ghost',
@@ -452,7 +469,14 @@
         try {
           const p = await backend.probe(url);
           nameInput.value = p.name || '';
-          info.textContent = `${p.name} · ${fmtBytes(p.size)}${p.ranges ? ` · ${partsInput.value} parts possible` : ' · no range support, one connection'}`;
+          // A playlist has no length and no parts: the honest line says stream,
+          // not "0 B · 8 parts possible".
+          const stream = /mpegurl/i.test(p.mime || '') || /\.m3u8?(\?|$)/i.test(p.finalUrl || url) || detectedStream;
+          info.textContent = stream
+            ? `${p.name} · a stream, joined into one file as it downloads (no size to show)`
+            : `${p.name} · ${fmtBytes(p.size)}${p.ranges ? ` · ${partsInput.value} parts possible` : ' · no range support, one connection'}`;
+          detectedStream = stream;
+          partsInput.disabled = stream;
         } catch (err) {
           info.textContent = String(err);
         }
@@ -473,7 +497,7 @@
         const folder = folderInput.value.trim();
         closeDialog();
         for (const [i, url] of urls.entries()) {
-          await startTask(url, { name: i === 0 ? name : '', parts, folder });
+          await startTask(url, { name: i === 0 ? name : '', parts, folder, stream: detectedStream });
         }
       },
     }, ['Start download']);
@@ -544,16 +568,37 @@
               class: 'primary small',
               html: `${icon('down')} Download`,
               onclick: async () => {
+                // The row has to exist before the engine starts: every event
+                // looks the task up by id, and an id that is not in the list is
+                // an event that quietly goes nowhere.
+                const task = {
+                  id: `x${Date.now()}`,
+                  url: c.url,
+                  name: c.name || c.url.split('/').pop().split('?')[0] || 'download.bin',
+                  parts: Number(state.settings?.parts) || 8,
+                  folder: state.settings?.folder || 'Downloads',
+                  size: c.size || 0,
+                  status: 'queued',
+                  received: 0,
+                  segments: null,
+                  // A playlist is not a file: no size, and the row keeps the
+                  // stripe instead of a bar that pretends to know.
+                  stream: !!c.stream,
+                  startedAt: Date.now(),
+                };
+                upsert(task);
+                render();
                 try {
-                  await backend.start(
-                    { id: `x${Date.now()}`, url: c.url, name: c.name, parts: Number(state.settings?.parts) || 8, folder: state.settings?.folder || 'Downloads', size: c.size || 0, status: 'queued', received: 0, segments: null },
-                    state.settings?.folder,
-                  );
+                  await backend.start(task, task.folder);
                   await backend.forgetCaught(c.url);
-                  toast(`Added ${c.name || 'download'}`);
+                  toast(`Added ${task.name}`);
                   await load();
                   draw();
                 } catch (err) {
+                  task.status = 'error';
+                  task.error = String(err);
+                  upsert(task);
+                  render();
                   toast(String(err), 'error');
                 }
               },
@@ -710,13 +755,24 @@
         t.status = 'running';
         t.size = event.size || t.size;
         t.parts = event.parts || t.parts;
+        // A playlist the app joins reports no size until it starts; saying
+        // "stream" is more honest than showing a part count that means segments.
+        // The name is a second signal: a task started from the window knows the
+        // URL is a playlist before any event arrives.
+        if (/mpegurl/i.test(event.mime || '') || /\.m3u8?(\?|$)/i.test(t.url || '')) {
+          t.stream = true;
+          t.size = 0;
+        }
         t.name = event.name || t.name;
         t.segments = new Array(event.parts || 1).fill(0);
         break;
       case 'progress':
         t.status = 'running';
         t.received = event.received;
-        t.size = event.total || t.size;
+        // `total: 0` from a stream means "unknown", not "nothing left": keep the
+        // size unknown so the row keeps its stripe instead of a full bar.
+        if (event.total) t.size = event.total;
+        if (!event.total && (t.stream || !t.size)) t.size = 0;
         t.speed = event.speed || 0;
         if (Array.isArray(event.segments) && event.segments.length) t.segments = event.segments;
         break;
@@ -829,22 +885,39 @@
       info: async () => ({ version: 'demo', os: 'browser', arch: 'web', webview: false }),
       settings: async () => ({ folder: 'Downloads', parts: 8, maxConcurrent: 3, speedLimit: 0 }),
       saveSettings: async (s) => s,
-      probe: async (url) => ({
-        url,
-        finalUrl: url,
-        name: url.split('/').pop().split('?')[0] || 'download.bin',
-        size: 92_000_000 + Math.round(Math.random() * 400_000_000),
-        ranges: true,
-        mime: 'application/octet-stream',
-      }),
+      probe: async (url) => {
+        // A playlist is not a file and has no length. The real probe says the
+        // same thing, so the demo list looks like the app rather than better.
+        const stream = /\.m3u8?(\?|$)/i.test(url);
+        const stem = (url.split('/').pop().split('?')[0] || '').replace(/\.m3u8?$/i, '');
+        return {
+          url,
+          finalUrl: url,
+          name: stream ? `${stem || 'stream'}.mp4` : url.split('/').pop().split('?')[0] || 'download.bin',
+          size: stream ? 0 : 92_000_000 + Math.round(Math.random() * 400_000_000),
+          ranges: !stream,
+          mime: stream ? 'application/vnd.apple.mpegurl' : 'application/octet-stream',
+        };
+      },
       start: async (task) => {
-        const t = { ...task, status: 'running', size: task.size || 120_000_000 + Math.round(Math.random() * 300_000_000), received: 0 };
+        const stream = /\.m3u8?(\?|$)/i.test(task.url);
         const parts = task.parts || 8;
+        const t = { ...task, status: 'running', stream, size: stream ? 0 : task.size || 120_000_000 + Math.round(Math.random() * 300_000_000), received: 0 };
         t.segments = new Array(parts).fill(0);
-        emit({ kind: 'started', id: t.id, size: t.size, parts, ranges: true, mime: '', name: t.name, path: `${t.folder}/${t.name}` });
+        emit({ kind: 'started', id: t.id, size: t.size, parts, ranges: !stream, mime: stream ? 'application/vnd.apple.mpegurl' : '', name: t.name, path: `${t.folder}/${t.name}` });
         let done = 0;
         const timer = setInterval(() => {
           done += 1;
+          if (stream) {
+            // No total, by definition: the byte count grows and the bar stays a
+            // stripe, which is exactly what the Rust path reports.
+            emit({ kind: 'progress', id: t.id, received: done * 1_700_000, total: 0, speed: 1_800_000, segments: [0.35] });
+            if (done >= 40) {
+              clearInterval(timer);
+              emit({ kind: 'done', id: t.id, path: `${t.folder}/${t.name}`, size: done * 1_700_000, elapsed: 9 });
+            }
+            return;
+          }
           const received = Math.min(t.size, Math.round((t.size * done) / 40));
           const segs = t.segments.map((_, i) => Math.max(0, Math.min(1, (done / 40) * parts - i)));
           emit({ kind: 'progress', id: t.id, received, total: t.size, speed: 6_000_000 + Math.round(Math.random() * 5_000_000), segments: segs });

@@ -163,9 +163,18 @@ run of the [download manager workflow](../.github/workflows/dm.yml):
   turning one into a file means a video extractor that has to be updated every
   few weeks. The extension catches what such a page actually *serves* over HTTP
   (an `.mp4`, a stream's playlist); it does not pretend to resolve a page into a
-  download.
-* **No HLS/DASH assembling.** A `.m3u8`/`.mpd` is refused with a sentence instead
-  of being saved as a 2 KB text file that does not play.
+  download. YouTube is the hard case and it is worth being exact about: since
+  2025 it requires a PO Token that only its own player can mint, and its
+  `googlevideo` URLs are SABR chunk streams, so what reaches the browser is
+  neither a playlist this app can join nor a file with ranges. A YouTube `.m3u8`
+  *is* caught when the page uses one (an embedded player, a live embed); the
+  ordinary watch page is not, and no button in the window will claim it is.
+* **No DASH muxing.** An HLS playlist (`.m3u8`, live or VOD) *is* joined into one
+  `.mp4` — segments fetched in order, a master followed to its best variant, a
+  live list re-read until it ends, a pause resumable from the segments already on
+  disk. A DASH manifest (`.mpd`) is refused with a sentence, because it carries
+  audio and video as separate tracks and merging them needs a muxer this app does
+  not ship (`ffmpeg` would be several times the whole installer).
 * **No native messaging host.** It needs a manifest written into every browser
   profile at install time, which is where browser integration usually breaks. The
   loopback bridge needs nothing installed and works in every browser.
