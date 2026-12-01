@@ -165,21 +165,25 @@ jobs:
         # The extension is half the product now: it watches downloads, takes them
         # over, and hands them to the app over 127.0.0.1. Its classifier is
         # tested anywhere; the part that only exists inside a browser — the
-        # service worker, the popup, the takeover — needs Chrome with extension
-        # support, which Windows has. DM_EXT_BROWSER=1 makes a Chromium that
-        # cannot load extensions a failure instead of a skip.
+        # service worker, the popup, the takeover — needs a browser that will
+        # load an unpacked extension.
+        #
+        # Chrome for Testing, not the installed Chrome: branded Chrome 137+
+        # ignores --load-extension (it is a security measure, not a bug), so a
+        # test against it would fail for the wrong reason. CfT behaves the way the
+        # docs describe.
         env:
-          PUPPETEER_EXECUTABLE_PATH: C:\Program Files\Google\Chrome\Application\chrome.exe
           DM_EXT_BROWSER: '1'
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         working-directory: .
         shell: bash
         run: |
-          set +e
-          node scripts/dm-extension-test.mjs 2>&1 | tee dm-extension.log
+          npx --yes @puppeteer/browsers install chrome@stable --path "$RUNNER_TEMP/cft" > cft.log 2>&1
+          CHROME=$(find "$RUNNER_TEMP/cft" -name chrome.exe | head -1)
+          echo "chrome: $CHROME"
+          PUPPETEER_EXECUTABLE_PATH="$CHROME" node scripts/dm-extension-test.mjs 2>&1 | tee dm-extension.log
           status=${PIPESTATUS[0]}
-          grep -E '^✗' dm-extension.log || true
           if [ "$status" -ne 0 ]; then
             # Artifacts on this repository come back as EOF, so the failing
             # checks go where they can be read: a step summary and the PR.

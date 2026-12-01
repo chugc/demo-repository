@@ -154,7 +154,10 @@ let browser;
 try {
   browser = await puppeteer.launch({
     executablePath: fs.existsSync(chromePath) ? chromePath : undefined,
-    headless: process.env.HEADED ? false : 'shell',
+    // New headless (`true`), not 'shell': chrome-headless-shell cannot load an
+    // extension at all, and a test that silently runs without the extension is
+    // worse than no test. HEADED=1 shows the browser for a real look.
+    headless: process.env.HEADED ? false : true,
     userDataDir,
     args: [
       '--no-sandbox',
@@ -176,7 +179,11 @@ try {
  */
 let worker = null;
 try {
-  worker = await browser.waitForTarget((t) => t.type() === 'service_worker' && t.url().startsWith('chrome-extension://'), { timeout: 8000 }).then((t) => t.worker());
+  worker = await browser
+    // A worker started by a page load is the normal case; opening a tab makes
+    // sure something asks for it even if the browser is lazy about starting it.
+    .waitForTarget((t) => t.type() === 'service_worker' && t.url().startsWith('chrome-extension://'), { timeout: 15000 })
+    .then((t) => t.worker());
 } catch {
   worker = null;
 }
