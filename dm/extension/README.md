@@ -12,6 +12,7 @@ offers as a link.
 | **Watches responses** | `chrome.webRequest.onHeadersReceived` sees media, attachments and big files the page fetches itself — the thing a page's DOM never shows. That is how a `.mp4` behind a player or a `Content-Disposition` attachment gets caught. |
 | **Lists them** | The toolbar popup groups what was caught into Files / Video / Audio / Images. The number on the icon is what is still waiting. |
 | **Catches the page** | A floating badge (bottom-right, `Alt+Shift+D`) lists the files the page links to, and a right-click item catches all of them at once. |
+| **Asks for six permissions** | `contextMenus`, `storage`, `webRequest`, `downloads`, `scripting`, `activeTab` — and nothing else: no `cookies`, no `history`, no `tabs`. A download manager has no business with those, and the test fails if one creeps back in. |
 | **Still works without the app** | No app on `127.0.0.1:8787`: the browser keeps its download instead of eating it, the list still fills, and "Get" falls back to the app's loopback bridge, then to the browser's own downloader. Every step says which one happened. |
 
 What it deliberately does **not** do: HLS/DASH streams (`.m3u8`, `.mpd`, `.ts`)

@@ -21,9 +21,9 @@ const external = process.argv.includes('--external');
 const results = [];
 const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail });
 
-// Only hand-written HTML is link-checked. cgc-download-manager.html is a
-// 780 kB esbuild bundle (a minified runtime full of template strings), and the
-// screenshots under docs/e2e are generated, not edited.
+// Only hand-written HTML is link-checked: the window is built by the webview at
+// runtime from dm/ui/*, and the extension's popup is the one page with an href in
+// it. Screenshots under docs/ are generated, not edited.
 const HTML_FILES = ['dm/extension/popup.html'];
 const MD_DIRS = ['.', 'docs', 'dm/extension'];
 

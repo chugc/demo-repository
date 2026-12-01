@@ -16,6 +16,14 @@ page ──▶ extension ──▶ app (127.0.0.1:8787) ──▶ engine ──�
              └── the browser's own downloader, if the app is not there ─┘
 ```
 
+<p align="center">
+  <img src="docs/extension-popup.png" alt="The extension's popup: Files (2), Video (1), and a Get button per link" width="330">
+  <img src="docs/caught-links.png" alt="The app's Caught links panel" width="520">
+</p>
+
+Both pictures are the real UI, not a mock-up: `scripts/dm-shots.mjs` photographs
+the extension's own popup (with a stubbed `chrome.*`) and the window's own panel.
+
 ## What it does
 
 **In the browser**

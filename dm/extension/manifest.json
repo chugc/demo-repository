@@ -7,12 +7,10 @@
   "permissions": [
     "contextMenus",
     "storage",
-    "tabs",
     "webRequest",
     "downloads",
     "scripting",
-    "activeTab",
-    "notifications"
+    "activeTab"
   ],
   "host_permissions": [
     "<all_urls>"

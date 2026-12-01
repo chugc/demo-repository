@@ -94,6 +94,7 @@ check('every file it names exists', (() => {
 })());
 check('the shared logic is loaded before the content script', manifest.content_scripts[0].js[0] === 'lib/capture.js');
 check('it asks for the permissions it actually uses', ['downloads', 'webRequest', 'storage', 'contextMenus'].every((p) => manifest.permissions.includes(p)));
+check('and for nothing it does not use', !manifest.permissions.some((p) => ['cookies', 'notifications', 'history', 'tabs'].includes(p)), JSON.stringify(manifest.permissions));
 check('the Firefox manifest is the same add-on', (() => {
   const ff = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.firefox.json'), 'utf8'));
   return ff.browser_specific_settings.gecko.id && ff.background.scripts.length === 1;
@@ -324,9 +325,13 @@ if (!worker) {
   check('the on-page catcher is a fixed badge, not a block of text', badge && badge.fixed === 'fixed', JSON.stringify(badge));
   check('the badge offers the page’s own file links', badge && /file/i.test(badge.text), badge?.text?.slice(0, 80));
 
-  // Without the app, a download must still happen (in the browser).
+  // Without the app, a download must still happen (in the browser). Closing the
+  // listener is not enough on its own: a keep-alive socket left open by an
+  // earlier ping still answers, and the extension then "reaches" an app that is
+  // gone. `closeAllConnections` is what makes the app actually absent.
   fakeApp.close();
-  await new Promise((r) => setTimeout(r, 300));
+  fakeApp.closeAllConnections?.();
+  await new Promise((r) => setTimeout(r, 500));
   const fallback = await ask(async (url) => chrome.runtime.sendMessage({ type: 'dm:download', item: { url, name: 'fallback.zip' } }), `http://127.0.0.1:${stagePort}/archive.zip`);
   check('with no app running, the browser still saves the file', fallback?.ok && ['bridge', 'browser'].includes(fallback.via), JSON.stringify(fallback));
   check('and it says which path it took', typeof fallback?.text === 'string' && fallback.text.length > 0);
@@ -336,6 +341,7 @@ await browser.close();
 stage.close();
 try {
   fakeApp.close();
+  fakeApp.closeAllConnections?.();
 } catch {
   /* already closed */
 }
