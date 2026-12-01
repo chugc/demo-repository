@@ -258,12 +258,13 @@ chrome.downloads.onCreated.addListener(async (item) => {
     // download: leave it alone or the two would bounce it back and forth.
     if (isBridgeLink(item.url, settings)) return;
 
+    // A download the browser has already started is a download by definition —
+    // the user asked for it, or a page did. The classifier cannot help here: at
+    // `onCreated` there are no response headers yet, and a URL like `/getfile`
+    // says nothing. So everything the browser downloads is taken over, which is
+    // also what IDM does; "watch only" is the setting for people who disagree.
     const verdict = classifyResponse({ url: item.url, headers: {}, method: 'GET' });
     const name = item.filename?.split(/[\\/]/).pop() || verdict.name;
-    // A download the browser already started is a download by definition; the
-    // classifier's extension check only decides whether it is worth listing.
-    const worthIt = verdict.download || item.fileSize > 0 || item.totalBytes > 0;
-    if (!worthIt) return;
 
     const caught = await remember({
       url: item.url,
