@@ -304,23 +304,23 @@ mod extension_handoff {
     }
 
     #[test]
-    fn draining_empties_the_queue() {
-        // These run in the same process as the lib's tests, so drain first: the
-        // queue is a process-wide static and another test may have pushed.
+    fn a_pushed_link_is_what_the_drain_returns() {
+        // One test, not two: the queue is a process-wide static and cargo runs
+        // tests in parallel threads, so two tests that push and drain the same
+        // queue would race and fail each other at random.
         let _ = bridge::take_queued();
         bridge::push_queued("https://x/a.zip".into(), "a.zip".into());
-        let taken = bridge::take_queued();
-        assert_eq!(taken, vec![("https://x/a.zip".to_string(), "a.zip".to_string())]);
-        assert!(bridge::take_queued().is_empty());
-    }
-
-    #[test]
-    fn a_queued_link_is_the_queue_that_gets_drained() {
-        // The bug this guards: a `static` inside `push` and another inside `take`
-        // are two different queues, so a hand-off would never arrive.
-        let _ = bridge::take_queued();
         bridge::push_queued("https://x/b.mp4".into(), "b.mp4".into());
-        assert_eq!(bridge::take_queued().len(), 1);
+        let taken = bridge::take_queued();
+        assert_eq!(
+            taken,
+            vec![
+                ("https://x/a.zip".to_string(), "a.zip".to_string()),
+                ("https://x/b.mp4".to_string(), "b.mp4".to_string()),
+            ],
+            "the queue the bridge pushes into must be the one the app drains"
+        );
+        assert!(bridge::take_queued().is_empty(), "a drain must empty it");
     }
 }
 
