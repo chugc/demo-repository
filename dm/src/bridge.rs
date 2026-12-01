@@ -17,6 +17,98 @@
 //!
 //! The bridge is opt-in: the app starts it when the setting is on, and the UI
 //! shows the exact URL to copy.
+//!
+//! ## The extension's half of it
+//!
+//! A browser extension cannot call a native app directly, and native-messaging
+//! hosts need a per-browser manifest written into a per-browser profile, which is
+//! where browser integration usually dies. So the extension talks to the same
+//! loopback server over plain HTTP:
+//!
+//! ```text
+//! GET  /extension/ping             -> {"ok":true,"app":"download-manager","version":"1.0.0"}
+//! GET  /extension/links?limit=100  -> {"links":[{url,name,kind,size,pageUrl,seenAt}]}
+//! POST /extension/fetch            -> {"token":"…","url":"http://127.0.0.1:8787/d/…"}
+//! POST /extension/download         -> saves a link in the app itself, returns its id
+//! ```
+//!
+//! Three rules make that safe to expose to any page on the machine:
+//!
+//! * **CORS is granted narrowly.** `chrome-extension://` origins and this app's
+//!   own window only, never `*` — a web page cannot read or push links just by
+//!   being open in a tab. `POST` is a preflighted request, and the preflight is
+//!   where this is enforced.
+//! * **`/extension/fetch` is a bearer capability.** It returns a ticket that the
+//!   browser redeems once; without the ticket there is nothing to proxy.
+//! * **Every URL still goes through `is_public_http`**, so the bridge cannot be
+//!   pointed at a router, a printer or a local service.
+
+use std::sync::OnceLock;
+
+/// The links the extension has caught, newest first, bounded.
+#[derive(Default)]
+pub struct Inbox(Mutex<Vec<Caught>>);
+
+/// One caught link, as the extension saw it.
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Caught {
+    pub url: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub size: u64,
+    #[serde(default)]
+    pub page_url: String,
+    /// Milliseconds since the epoch, so the list can say how long ago.
+    #[serde(default)]
+    pub seen_at: u64,
+    /// Set by the app when the link has been queued for download.
+    #[serde(default)]
+    pub taken: bool,
+}
+
+const MAX_CAUGHT: usize = 200;
+
+impl Inbox {
+    /// Add a link, or move it to the front if it is already known. Returns how
+    /// many are still waiting, which the toolbar badge shows.
+    pub fn push(&self, mut item: Caught) -> usize {
+        let mut list = self.0.lock().unwrap();
+        if item.seen_at == 0 {
+            item.seen_at = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+        }
+        item.taken = false;
+        list.retain(|existing| existing.url != item.url);
+        list.insert(0, item);
+        list.truncate(MAX_CAUGHT);
+        list.iter().filter(|c| !c.taken).count()
+    }
+
+    pub fn links(&self, limit: usize) -> Vec<Caught> {
+        let list = self.0.lock().unwrap();
+        list.iter().take(limit.clamp(1, MAX_CAUGHT)).cloned().collect()
+    }
+
+    pub fn mark_taken(&self, url: &str) {
+        if let Some(item) = self.0.lock().unwrap().iter_mut().find(|c| c.url == url) {
+            item.taken = true;
+        }
+    }
+
+    pub fn clear(&self) {
+        self.0.lock().unwrap().clear();
+    }
+
+    pub fn waiting(&self) -> usize {
+        self.0.lock().unwrap().iter().filter(|c| !c.taken).count()
+    }
+}
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -124,6 +216,21 @@ pub fn is_public_http(url: &str) -> bool {
     true
 }
 
+/// Links the extension has queued, drained by the app's own service loop so a
+/// caught link becomes a normal download in the list.
+pub fn take_queued() -> Vec<(String, String)> {
+    static QUEUED: OnceLock<Mutex<Vec<(String, String)>>> = OnceLock::new();
+    let queue = QUEUED.get_or_init(|| Mutex::new(Vec::new()));
+    let mut queue = queue.lock().unwrap();
+    std::mem::take(&mut *queue)
+}
+
+pub fn push_queued(url: String, name: String) {
+    static QUEUED: OnceLock<Mutex<Vec<(String, String)>>> = OnceLock::new();
+    let queue = QUEUED.get_or_init(|| Mutex::new(Vec::new()));
+    queue.lock().unwrap().push((url, name));
+}
+
 pub fn ticket_url(port: u16, token: &str) -> String {
     format!("http://127.0.0.1:{port}/d/{token}")
 }
@@ -137,18 +244,62 @@ pub async fn bind(port: u16) -> std::io::Result<TcpListener> {
 
 /// Serve the bridge until the task is dropped.
 pub async fn serve(listener: TcpListener, tickets: std::sync::Arc<Tickets>) {
+    let inbox = inbox();
     loop {
         let Ok((socket, _peer)) = listener.accept().await else { continue };
         let tickets = tickets.clone();
+        let inbox = inbox.clone();
         tokio::spawn(async move {
-            let _ = handle(socket, tickets).await;
+            let _ = handle(socket, tickets, inbox).await;
         });
     }
 }
 
-async fn handle(mut socket: TcpStream, tickets: std::sync::Arc<Tickets>) -> std::io::Result<()> {
+/// The inbox the extension fills. Created on first use so `main` can read it for
+/// the badge without owning the listener.
+pub fn inbox() -> std::sync::Arc<Inbox> {
+    static INBOX: OnceLock<std::sync::Arc<Inbox>> = OnceLock::new();
+    INBOX.get_or_init(|| std::sync::Arc::new(Inbox::default())).clone()
+}
+
+/// Whether a request may read or write the extension endpoints. A web page must
+/// not: `chrome-extension://` origins and this app's own window only.
+pub fn allowed_origin(origin: &str) -> bool {
+    let o = origin.trim().to_ascii_lowercase();
+    if o.is_empty() {
+        // No Origin at all: this app's own UI (a webview request), curl, or a
+        // test. Those are already on the machine and are not a web page.
+        return true;
+    }
+    o.starts_with("chrome-extension://")
+        || o.starts_with("moz-extension://")
+        || o == "tauri://localhost"
+        || o == "http://tauri.localhost"
+        || o == "https://tauri.localhost"
+}
+
+/// The CORS headers for an allowed extension origin; `None` means "refuse".
+pub fn cors_headers(origin: &str) -> Option<String> {
+    if !allowed_origin(origin) {
+        return None;
+    }
+    Some(format!(
+        "Access-Control-Allow-Origin: {origin}\r\n\
+         Access-Control-Allow-Headers: Content-Type\r\n\
+         Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n\
+         Access-Control-Max-Age: 600\r\n\
+         Vary: Origin\r\n"
+    ))
+}
+
+async fn handle(
+    mut socket: TcpStream,
+    tickets: std::sync::Arc<Tickets>,
+    inbox: std::sync::Arc<Inbox>,
+) -> std::io::Result<()> {
     // Read the request head only. A download manager has no business buffering
-    // a body, and a header bigger than 16 KiB is not a download request.
+    // a body, and a header bigger than 16 KiB is not a download request. The
+    // extension's JSON bodies are read on top of this, bounded, below.
     let mut buf = Vec::with_capacity(2048);
     let mut chunk = [0u8; 1024];
     loop {
@@ -157,35 +308,75 @@ async fn handle(mut socket: TcpStream, tickets: std::sync::Arc<Tickets>) -> std:
             return Ok(());
         }
         buf.extend_from_slice(&chunk[..n]);
-        if buf.windows(4).any(|w| w == b"\r\n\r\n") {
+        if let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            // Keep any body bytes that arrived with the head.
+            let body_tail = buf.split_off(end + 4);
+            buf.extend_from_slice(&body_tail);
             break;
         }
         if buf.len() > 16 * 1024 {
             return respond(&mut socket, 431, "text/plain", b"request too large", None).await;
         }
     }
-    let head = String::from_utf8_lossy(&buf);
+    let head_end = buf.windows(4).position(|w| w == b"\r\n\r\n").map(|i| i + 4).unwrap_or(buf.len());
+    let head = String::from_utf8_lossy(&buf[..head_end]).to_string();
+    let mut body = buf[head_end..].to_vec();
+
     let mut lines = head.split("\r\n");
     let Some(request_line) = lines.next() else {
         return respond(&mut socket, 400, "text/plain", b"bad request", None).await;
     };
     let mut parts = request_line.split_whitespace();
-    let method = parts.next().unwrap_or("");
-    let path = parts.next().unwrap_or("/");
+    let method = parts.next().unwrap_or("").to_string();
+    let path = parts.next().unwrap_or("/").to_string();
     let mut range_header: Option<String> = None;
+    let mut origin = String::new();
+    let mut content_length = 0usize;
     for line in lines {
         if let Some((k, v)) = line.split_once(':') {
+            let (k, v) = (k.trim(), v.trim());
             if k.eq_ignore_ascii_case("range") {
-                range_header = Some(v.trim().to_string());
+                range_header = Some(v.to_string());
+            } else if k.eq_ignore_ascii_case("origin") {
+                origin = v.to_string();
+            } else if k.eq_ignore_ascii_case("content-length") {
+                content_length = v.parse().unwrap_or(0);
             }
         }
+    }
+    // A JSON body, bounded: 1 MiB is thousands of links.
+    if method == "POST" && content_length > body.len() && content_length <= 1024 * 1024 {
+        let mut rest = vec![0u8; content_length - body.len()];
+        socket.read_exact(&mut rest).await?;
+        body.extend_from_slice(&rest);
+    }
+    let body = if body.len() > 1024 * 1024 { Vec::new() } else { body };
+
+    // ---------------------------------------------------------- extension API
+    if let Some(route) = path.strip_prefix("/extension/") {
+        let cors = cors_headers(&origin);
+        if method == "OPTIONS" {
+            return match cors {
+                Some(headers) => {
+                    let head = format!("HTTP/1.1 204 No Content\r\n{headers}Content-Length: 0\r\nConnection: close\r\n\r\n");
+                    socket.write_all(head.as_bytes()).await?;
+                    let _ = socket.shutdown().await;
+                    Ok(())
+                }
+                None => respond(&mut socket, 403, "text/plain", b"a web page cannot use this", None).await,
+            };
+        }
+        let Some(cors) = cors else {
+            return respond(&mut socket, 403, "text/plain", b"a web page cannot use this", None).await;
+        };
+        return extension_api(&mut socket, route, &method, &body, &tickets, &inbox, &cors).await;
     }
 
     if path == "/health" {
         return respond(&mut socket, 200, "application/json", br#"{"ok":true}"#, None).await;
     }
 
-    let token = path.strip_prefix("/d/").unwrap_or("");
+    let token = path.split(['?', '#']).next().unwrap_or("").strip_prefix("/d/").unwrap_or("");
     if token.is_empty() {
         return respond(&mut socket, 404, "text/plain", b"not found", None).await;
     }
@@ -277,9 +468,157 @@ async fn handle(mut socket: TcpStream, tickets: std::sync::Arc<Tickets>) -> std:
     Ok(())
 }
 
+/// The extension's endpoints. Kept in one function so the surface is auditable:
+/// four routes, all of them read-mostly, all of them behind `allowed_origin`.
+async fn extension_api(
+    socket: &mut TcpStream,
+    route: &str,
+    method: &str,
+    body: &[u8],
+    tickets: &std::sync::Arc<Tickets>,
+    inbox: &std::sync::Arc<Inbox>,
+    cors: &str,
+) -> std::io::Result<()> {
+    let json = |status: u16, value: serde_json::Value| {
+        let text = value.to_string();
+        (status, text)
+    };
+
+    match (route, method) {
+        ("ping", "GET") | ("ping", "HEAD") => {
+            let (status, text) = json(
+                200,
+                serde_json::json!({
+                    "ok": true,
+                    "app": "download manager",
+                    "version": env!("CARGO_PKG_VERSION"),
+                    "inbox": inbox.waiting(),
+                }),
+            );
+            respond_cors(socket, status, "application/json", text.as_bytes(), cors).await
+        }
+
+        ("links", "GET") => {
+            let (status, text) = json(200, serde_json::json!({ "links": inbox.links(MAX_CAUGHT) }));
+            respond_cors(socket, status, "application/json", text.as_bytes(), cors).await
+        }
+
+        // The extension pushes everything it caught in one request; duplicates
+        // are merged by URL, so a page that downloads the same file twice does
+        // not fill the list.
+        ("links", "POST") => {
+            #[derive(serde::Deserialize)]
+            struct Push {
+                #[serde(default)]
+                links: Vec<Caught>,
+            }
+            let Ok(push) = serde_json::from_slice::<Push>(body) else {
+                return respond_cors(socket, 400, "application/json", br#"{"ok":false,"error":"expected {links:[...]}"}"#, cors).await;
+            };
+            let mut accepted = 0usize;
+            let mut refused = Vec::new();
+            for mut link in push.links.into_iter().take(MAX_CAUGHT) {
+                // The same rule as everywhere else: only public http(s), and a
+                // name that is a name rather than a path.
+                if !is_public_http(&link.url) {
+                    refused.push(link.url);
+                    continue;
+                }
+                link.name = crate::engine::sanitize(&link.name);
+                inbox.push(link);
+                accepted += 1;
+            }
+            let (status, text) = json(
+                200,
+                serde_json::json!({ "ok": true, "accepted": accepted, "refused": refused, "waiting": inbox.waiting() }),
+            );
+            respond_cors(socket, status, "application/json", text.as_bytes(), cors).await
+        }
+
+        // Hand the browser a one-use link for a URL it cannot fetch itself (no
+        // CORS, a redirect chain, a cookie it lacks). The browser then saves
+        // through the normal download path.
+        ("fetch", "POST") => {
+            #[derive(serde::Deserialize)]
+            struct Ask {
+                url: String,
+                #[serde(default)]
+                name: String,
+            }
+            let Ok(ask) = serde_json::from_slice::<Ask>(body) else {
+                return respond_cors(socket, 400, "application/json", br#"{"ok":false,"error":"expected {url}"}"#, cors).await;
+            };
+            if !is_public_http(&ask.url) {
+                return respond_cors(socket, 403, "application/json", br#"{"ok":false,"error":"that address is not allowed"}"#, cors).await;
+            }
+            let name = if ask.name.trim().is_empty() {
+                crate::engine::name_from(&reqwest::header::HeaderMap::new(), &ask.url)
+            } else {
+                crate::engine::sanitize(&ask.name)
+            };
+            let token = tickets.issue(ask.url.clone(), name);
+            let (status, text) = json(
+                200,
+                serde_json::json!({ "ok": true, "token": token, "url": format!("/d/{token}") }),
+            );
+            respond_cors(socket, status, "application/json", text.as_bytes(), cors).await
+        }
+
+        // Queue a link in the app itself.
+        ("download", "POST") => {
+            #[derive(serde::Deserialize)]
+            struct Ask {
+                url: String,
+                #[serde(default)]
+                name: String,
+            }
+            let Ok(ask) = serde_json::from_slice::<Ask>(body) else {
+                return respond_cors(socket, 400, "application/json", br#"{"ok":false,"error":"expected {url}"}"#, cors).await;
+            };
+            if !is_public_http(&ask.url) {
+                return respond_cors(socket, 403, "application/json", br#"{"ok":false,"error":"that address is not allowed"}"#, cors).await;
+            }
+            let name = if ask.name.trim().is_empty() {
+                crate::engine::name_from(&reqwest::header::HeaderMap::new(), &ask.url)
+            } else {
+                crate::engine::sanitize(&ask.name)
+            };
+            let queued = crate::engine::queue_from_extension(ask.url.clone(), name);
+            inbox.mark_taken(&ask.url);
+            let (status, text) = json(200, serde_json::json!({ "ok": queued }));
+            respond_cors(socket, status, "application/json", text.as_bytes(), cors).await
+        }
+
+        _ => respond_cors(socket, 404, "application/json", br#"{"ok":false,"error":"no such endpoint"}"#, cors).await,
+    }
+}
+
+async fn respond_cors(
+    socket: &mut TcpStream,
+    status: u16,
+    content_type: &str,
+    body: &[u8],
+    cors: &str,
+) -> std::io::Result<()> {
+    let head = format!(
+        "HTTP/1.1 {status} {}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n{cors}Cache-Control: no-store\r\nConnection: close\r\n\r\n",
+        reason(status),
+        body.len()
+    );
+    socket.write_all(head.as_bytes()).await?;
+    socket.write_all(body).await?;
+    let _ = socket.shutdown().await;
+    Ok(())
+}
+
 fn reason(code: u16) -> &'static str {
     match code {
         200 => "OK",
+        204 => "No Content",
+        405 => "Method Not Allowed",
+        410 => "Gone",
+        413 => "Payload Too Large",
+        431 => "Request Header Fields Too Large",
         206 => "Partial Content",
         301 => "Moved Permanently",
         302 => "Found",
