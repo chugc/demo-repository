@@ -207,21 +207,40 @@ if (!worker) {
 } else {
   const extId = new URL(worker.url()).host;
   check('the extension loads in Chromium', !!extId);
-  check('its id is the one in the manifest', await worker.evaluate(async () => chrome.runtime.id).then((id) => id.length === 32), '');
+  check('its id is the one fixed by the manifest key', extId.length === 32, extId);
 
-  // The popup, as a page.
-  const popup = await browser.newPage();
+  /**
+   * Everything is driven from the popup, not from the service worker: a worker
+   * target's execution context has no `chrome.*` in it (it is a raw CDP
+   * context), while the popup is a real extension page — and it is what a user
+   * actually clicks. `ask` runs one snippet in a fresh popup, so a reload of the
+   * real popup below cannot invalidate a handle.
+   */
+  const openPopup = async () => {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 392, height: 560 });
+    await page.goto(`chrome-extension://${extId}/popup.html`, { waitUntil: 'load' });
+    await new Promise((r) => setTimeout(r, 500));
+    return page;
+  };
+  const ask = async (fn, arg) => {
+    const page = await openPopup();
+    try {
+      return await page.evaluate(fn, arg);
+    } finally {
+      await page.close();
+    }
+  };
+
+  const popup = await openPopup();
   const errors = [];
   popup.on('pageerror', (e) => errors.push(e.message));
-  await popup.setViewport({ width: 392, height: 560 });
-  await popup.goto(`chrome-extension://${extId}/popup.html`, { waitUntil: 'load' });
-  await new Promise((r) => setTimeout(r, 700));
 
   check('the popup renders its own header and sections', await popup.evaluate(() => {
     const text = document.body.innerText;
     return text.includes('download manager') && text.includes('Files (') && text.includes('Catch this page');
   }), await popup.evaluate(() => document.body.innerText.slice(0, 160)));
-  check('the popup shows whether the app is running', (await popup.evaluate(() => document.getElementById('state').textContent)).includes('127.0.0.1'));
+  check('the popup says whether the app is running', (await popup.evaluate(() => document.getElementById('state').textContent)).includes('127.0.0.1'));
   check('the popup is styled, not a default HTML page', await popup.evaluate(() => {
     const s = getComputedStyle(document.body);
     return s.backgroundColor === 'rgb(11, 14, 20)' && getComputedStyle(document.querySelector('header .mark')).backgroundImage.includes('gradient');
@@ -235,40 +254,46 @@ if (!worker) {
   // Open a page that has a real zip, a real attachment and a real video.
   const page = await browser.newPage();
   await page.goto(`http://127.0.0.1:${stagePort}/`, { waitUntil: 'load' });
-  await new Promise((r) => setTimeout(r, 1200));
+  await new Promise((r) => setTimeout(r, 800));
   // Let the video actually request its bytes, so the network observer sees it.
   await page.evaluate(() => document.getElementById('video').play().catch(() => {}));
   await new Promise((r) => setTimeout(r, 1200));
 
-  const caught = await worker.evaluate(async () => (await chrome.storage.local.get('dm.caught'))['dm.caught'] || []);
+  const caught = await ask(async () => (await chrome.storage.local.get('dm.caught'))['dm.caught'] || []);
   const urls = caught.map((c) => c.url);
   const pageUrl = `http://127.0.0.1:${stagePort}/`;
   check('the network observer caught the attachment', urls.some((u) => u.includes('/getfile')), urls.join(' '));
   check('it did not offer the page itself', !urls.includes(pageUrl), urls.join(' '));
   check('nor the video that is merely playing', !urls.some((u) => u.endsWith('/movie.mp4')), urls.join(' '));
 
-  // A download the *page* starts (a click on a link) — the case a person
-  // actually hits. The stage server's ZIP is a real file, so this is the whole
-  // chain: click → downloads.onCreated → app → the browser stops downloading.
+  // A download the page starts (a click on a link) — the case a person hits.
   const zipsBefore = appHits.filter((h) => h.includes('/extension/download')).length;
   await page.click('#zip').catch(() => {});
-  await new Promise((r) => setTimeout(r, 1800));
-  const takenOver = appHits.filter((h) => h.includes('/extension/download')).length > zipsBefore;
-  check('clicking a file link sends it to the app', takenOver, appHits.join(' '));
+  await new Promise((r) => setTimeout(r, 2000));
+  check(
+    'clicking a file link sends it to the app',
+    appHits.filter((h) => h.includes('/extension/download')).length > zipsBefore,
+    appHits.join(' '),
+  );
 
-  // A browser download is taken over by the app too, even when started
-  // programmatically (an extension-to-extension hand-off looks like this).
-  const before = appHits.length;
-  await worker.evaluate(async (url) => {
-    await chrome.downloads.download({ url, filename: 'stage.zip' });
-  }, `http://127.0.0.1:${stagePort}/archive.zip`).catch(() => {});
-  await new Promise((r) => setTimeout(r, 1500));
-  check('a caught download is handed to the app', appHits.slice(before).some((h) => h.includes('/extension/download')), appHits.slice(before).join(' '));
+  // And a download started through the API, which is what another extension or
+  // a page's own script looks like.
+  const before = appHits.filter((h) => h.includes('/extension/download')).length;
+  await ask(async (url) => chrome.downloads.download({ url, filename: 'stage.zip' }), `http://127.0.0.1:${stagePort}/archive.zip`).catch(() => {});
+  await new Promise((r) => setTimeout(r, 2000));
+  check(
+    'a download started by script is handed to the app too',
+    appHits.filter((h) => h.includes('/extension/download')).length > before,
+    appHits.join(' '),
+  );
 
-  // The popup agrees with the worker.
+  // The popup agrees with what was caught.
   await popup.reload({ waitUntil: 'load' });
-  await new Promise((r) => setTimeout(r, 600));
-  check('the popup lists what the worker caught', await popup.evaluate(() => document.querySelectorAll('.row-card').length > 0 || document.querySelector('.empty') !== null));
+  await new Promise((r) => setTimeout(r, 700));
+  check(
+    'the popup lists what the worker caught, or says why not',
+    await popup.evaluate(() => document.querySelectorAll('.row-card').length > 0 || document.querySelector('.empty') !== null),
+  );
 
   // The on-page badge exists and lists the page's files.
   const badge = await page.evaluate(() => {
@@ -280,11 +305,8 @@ if (!worker) {
 
   // Without the app, a download must still happen (in the browser).
   fakeApp.close();
-  await new Promise((r) => setTimeout(r, 200));
-  const fallback = await worker.evaluate(async (url) => {
-    const res = await chrome.runtime.sendMessage({ type: 'dm:download', item: { url, name: 'fallback.zip' } });
-    return res;
-  }, `http://127.0.0.1:${stagePort}/archive.zip`);
+  await new Promise((r) => setTimeout(r, 300));
+  const fallback = await ask(async (url) => chrome.runtime.sendMessage({ type: 'dm:download', item: { url, name: 'fallback.zip' } }), `http://127.0.0.1:${stagePort}/archive.zip`);
   check('with no app running, the browser still saves the file', fallback?.ok && ['bridge', 'browser'].includes(fallback.via), JSON.stringify(fallback));
   check('and it says which path it took', typeof fallback?.text === 'string' && fallback.text.length > 0);
 }
