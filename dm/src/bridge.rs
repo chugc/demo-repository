@@ -313,10 +313,10 @@ async fn handle(
             return Ok(());
         }
         buf.extend_from_slice(&chunk[..n]);
-        if let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-            // Keep any body bytes that arrived with the head.
-            let body_tail = buf.split_off(end + 4);
-            buf.extend_from_slice(&body_tail);
+        if buf.windows(4).any(|w| w == b"\r\n\r\n") {
+            // Everything stays in `buf`; the head is separated from the body
+            // below. (An earlier version split and re-appended here, which put
+            // the delimiter back into the body and broke every POST.)
             break;
         }
         if buf.len() > 16 * 1024 {
@@ -723,5 +723,68 @@ mod tests {
     fn the_ticket_url_is_loopback_only() {
         let url = ticket_url(8787, "abc");
         assert!(url.starts_with("http://127.0.0.1:8787/d/"));
+    }
+
+    #[test]
+    fn only_an_extension_may_touch_the_extension_api() {
+        // What the browser sends.
+        for ok in [
+            "chrome-extension://jmjopbpfmnfidaglpebafdpoojgckcli",
+            "moz-extension://5a0e1a2b-1111-4a2b-9c3d-1234567890ab",
+            "tauri://localhost",
+            "http://tauri.localhost",
+            // No Origin: the app's own webview, curl, a test.
+            "",
+        ] {
+            assert!(allowed_origin(ok), "{ok:?} should be allowed");
+            if ok.is_empty() {
+                assert!(cors_headers(ok).is_some());
+            }
+        }
+        // What a web page sends. This is the whole reason the bridge is safe to
+        // leave listening: a page cannot read the list or queue a download.
+        for bad in [
+            "https://evil.example",
+            "http://localhost:3000",
+            "http://127.0.0.1:8787",
+            "chrome-extension://",
+            "null",
+            "HTTPS://EVIL.EXAMPLE",
+        ] {
+            assert!(!allowed_origin(bad), "{bad:?} must be refused");
+            assert!(cors_headers(bad).is_none(), "{bad:?} must get no CORS grant");
+        }
+    }
+
+    #[test]
+    fn the_inbox_keeps_one_row_per_url_and_a_bounded_list() {
+        let inbox = Inbox::default();
+        for i in 0..(MAX_CAUGHT + 25) {
+            inbox.push(Caught {
+                url: format!("https://x/{i}.zip"),
+                name: format!("{i}.zip"),
+                ..Default::default()
+            });
+        }
+        assert_eq!(inbox.links(MAX_CAUGHT + 50).len(), MAX_CAUGHT);
+
+        // The same URL twice moves to the front instead of appearing twice.
+        inbox.push(Caught { url: "https://x/same.zip".into(), name: "same.zip".into(), ..Default::default() });
+        inbox.push(Caught { url: "https://x/same.zip".into(), name: "same.zip".into(), ..Default::default() });
+        let twice = inbox.links(MAX_CAUGHT).into_iter().filter(|c| c.url == "https://x/same.zip").count();
+        assert_eq!(twice, 1, "a repeated URL must not be listed twice");
+    }
+
+    #[test]
+    fn waiting_counts_only_what_has_not_been_taken() {
+        let inbox = Inbox::default();
+        inbox.push(Caught { url: "https://x/a.zip".into(), ..Default::default() });
+        inbox.push(Caught { url: "https://x/b.zip".into(), ..Default::default() });
+        assert_eq!(inbox.waiting(), 2);
+        inbox.mark_taken("https://x/a.zip");
+        assert_eq!(inbox.waiting(), 1);
+        inbox.forget("https://x/b.zip");
+        assert_eq!(inbox.waiting(), 0);
+        assert!(inbox.links(10).is_empty());
     }
 }

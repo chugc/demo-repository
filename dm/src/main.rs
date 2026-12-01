@@ -226,7 +226,7 @@ fn caught_links(limit: Option<usize>) -> serde_json::Value {
 /// a remote one. So it queues, and this drains the queue: on a command from the
 /// window, and on a timer after launch, so a hand-off works with the window
 /// closed and the app in the tray.
-fn drain_queue(app: &tauri::AppHandle) -> usize {
+async fn drain_queue(app: &tauri::AppHandle) -> usize {
     let queued = bridge::take_queued();
     let n = queued.len();
     for (url, name) in queued {
@@ -245,7 +245,9 @@ fn drain_queue(app: &tauri::AppHandle) -> usize {
             status: "queued".into(),
             folder: rt.settings.lock().unwrap().folder.clone(),
         };
-        if let Err(err) = start(app.clone(), app.state::<Runtime>(), task, None) {
+        // `start` only sets up the transfer and spawns it, so awaiting it is a
+        // short wait, not the download.
+        if let Err(err) = start(app.clone(), app.state::<Runtime>(), task, None).await {
             eprintln!("extension hand-off: {err}");
         }
     }
@@ -253,8 +255,8 @@ fn drain_queue(app: &tauri::AppHandle) -> usize {
 }
 
 #[tauri::command]
-fn take_caught(app: tauri::AppHandle) -> usize {
-    drain_queue(&app)
+async fn take_caught(app: tauri::AppHandle) -> usize {
+    drain_queue(&app).await
 }
 
 #[tauri::command]
@@ -411,7 +413,7 @@ fn main() {
                 loop {
                     tokio_sleep(1_000).await;
                     // Cheap when nothing is waiting; drain_queue owns the queue.
-                    drain_queue(&pump);
+                    drain_queue(&pump).await;
                 }
             });
             Ok(())
