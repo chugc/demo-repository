@@ -276,8 +276,10 @@ pub fn allowed_origin(origin: &str) -> bool {
         // test. Those are already on the machine and are not a web page.
         return true;
     }
-    o.starts_with("chrome-extension://")
-        || o.starts_with("moz-extension://")
+    // A scheme with nothing after it is not an origin any browser sends, and
+    // accepting it would mean accepting a prefix rather than an address.
+    (o.starts_with("chrome-extension://") && o.len() > "chrome-extension://".len())
+        || (o.starts_with("moz-extension://") && o.len() > "moz-extension://".len())
         || o == "tauri://localhost"
         || o == "http://tauri.localhost"
         || o == "https://tauri.localhost"
@@ -785,6 +787,11 @@ mod tests {
         assert_eq!(inbox.waiting(), 1);
         inbox.forget("https://x/b.zip");
         assert_eq!(inbox.waiting(), 0);
+        // The taken link stays in the list — the window shows it as taken, and
+        // dropping it the moment it is queued would make the list flicker
+        // empty while the download is still starting.
+        assert_eq!(inbox.links(10).len(), 1);
+        inbox.clear();
         assert!(inbox.links(10).is_empty());
     }
 }
