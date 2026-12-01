@@ -3,12 +3,15 @@
  *
  *   node scripts/make-dm-icons.mjs   ->  dm/build/icons/{16..256}.png + icon.ico
  *
- * The artwork is a rounded tile, black-to-graphite with a mint-to-cyan accent,
- * and a bold down arrow with a progress bar under it — the same shape as the
- * tray mark in the UI so the taskbar and the window match.
+ * The artwork is the app's own mark, not a dark tile: the mint→cyan gradient
+ * that `dm/ui/style.css` uses for `.brand .mark` and the extension's popup mark,
+ * with a deep-ink down arrow and a bar under it. The first version put that
+ * arrow on a graphite tile, which made the icon a dark square on the taskbar and
+ * on the extension's toolbar; the brand is the gradient, so the gradient is the
+ * tile. The arrow is drawn in `--accent-ink` (#04231d) for the same reason it is
+ * in the UI: white on mint is thin, ink on mint is legible at 16 px.
  *
- * No native image library: the PNG encoder and the supersampling are here, the
- * same technique scripts/make-icons.mjs uses for the other app.
+ * No native image library: the PNG encoder and the supersampling are here.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -66,12 +69,12 @@ function encodePng(w, h, rgba) {
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
-// Palette: graphite tile, mint→cyan accent (matches dm/ui/style.css).
-const TILE_A = [24, 29, 39];
-const TILE_B = [13, 16, 22];
-const ACCENT_A = [99, 241, 199];
-const ACCENT_B = [56, 189, 248];
-const FG = [236, 242, 255];
+// Palette: the brand gradient as the tile, deep ink for the mark
+// (dm/ui/style.css: --accent #63f1c7, --accent-2 #38bdf8, --accent-ink #04231d).
+const TILE_A = [99, 241, 199];
+const TILE_B = [56, 189, 248];
+const INK = [4, 35, 29];
+const WHITE = [255, 255, 255];
 
 function renderIcon(size) {
   const px = Buffer.alloc(size * size * 4);
@@ -110,13 +113,18 @@ function renderIcon(size) {
           const alpha = clamp01(0.5 - d);
           const u = fx / size;
           const v = fy / size;
-          // background: diagonal graphite gradient with a soft top glow
-          let col = mix(TILE_A, TILE_B, clamp01(u * 0.4 + v * 0.75));
-          col = mix(col, [70, 90, 120], clamp01(1 - v / 0.5) * 0.13);
-          // the arrow, in the accent gradient
-          if (inShaft(u, v) || inHead(u, v)) col = mix(ACCENT_A, ACCENT_B, clamp01(u * 0.5 + v * 0.5));
-          // the progress bar under it
-          if (inBar(u, v)) col = mix(FG, ACCENT_B, clamp01((u - 0.26) / 0.48));
+          // background: the mint→cyan gradient, lit from the top-left exactly as
+          // the CSS `linear-gradient(150deg, …)` next to the name
+          let col = mix(TILE_A, TILE_B, clamp01(u * 0.42 + v * 0.58));
+          col = mix(col, WHITE, clamp01(1 - v / 0.6) * 0.10);
+          // the arrow, in ink
+          const onArrow = inShaft(u, v) || inHead(u, v);
+          if (onArrow) col = INK;
+          // the bar under it, ink with a quiet centre so it reads as progress
+          if (inBar(u, v)) {
+            const t = clamp01((u - 0.26) / 0.48);
+            col = mix(INK, mix(INK, WHITE, 0.35), Math.sin(t * Math.PI) * 0.55);
+          }
           r += col[0] * alpha;
           g += col[1] * alpha;
           b += col[2] * alpha;
@@ -163,5 +171,15 @@ const pngs = SIZES.map((size) => {
   return { size, data };
 });
 fs.copyFileSync(path.join(OUT, '256x256.png'), path.join(OUT, 'icon.png'));
+
+// The extension is a self-contained folder — Chrome loads icons from it, not
+// from dm/build — so the same artwork is mirrored there. Keeping two copies by
+// hand is how the toolbar ends up showing last month's icon.
+const EXT = path.join(ROOT, 'dm', 'extension', 'icons');
+fs.mkdirSync(EXT, { recursive: true });
+for (const size of [16, 32, 48, 128]) {
+  fs.copyFileSync(path.join(OUT, `${size}x${size}.png`), path.join(EXT, `${size}.png`));
+}
 fs.writeFileSync(path.join(ROOT, 'dm', 'build', 'icon.ico'), icoFromPngs(pngs.filter((p) => p.size >= 32 || p.size === 16)));
 console.log(`wrote ${SIZES.length} PNGs and a ${pngs.length}-size .ico to dm/build`);
+console.log('wrote 4 icons to dm/extension/icons (16, 32, 48, 128 px)');

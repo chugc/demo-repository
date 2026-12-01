@@ -21,6 +21,7 @@
  * Nothing here needs the Rust app or the network.
  */
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -95,6 +96,21 @@ check('every file it names exists', (() => {
 check('the shared logic is loaded before the content script', manifest.content_scripts[0].js[0] === 'lib/capture.js');
 check('it asks for the permissions it actually uses', ['downloads', 'webRequest', 'storage', 'contextMenus'].every((p) => manifest.permissions.includes(p)));
 check('and for nothing it does not use', !manifest.permissions.some((p) => ['cookies', 'notifications', 'history', 'tabs'].includes(p)), JSON.stringify(manifest.permissions));
+check('the toolbar icon is the brand gradient, not a dark square', (() => {
+  // The first version of the artwork put a mint arrow on a graphite tile, which
+  // read as a black square on a light toolbar. The corner pixel of the 128 px
+  // icon is the gradient's mint/cyan; if it is dark, the tile came back.
+  const png = fs.readFileSync(path.join(EXT, 'icons/128.png'));
+  // IHDR at byte 16, IDAT payload decompressed: the first pixel of row 0.
+  const idatAt = png.indexOf(Buffer.from('IDAT', 'ascii'));
+  const len = png.readUInt32BE(idatAt - 4);
+  const raw = zlib.inflateSync(png.subarray(idatAt + 4, idatAt + 4 + len));
+  // filter byte, then RGBA: sample a row inside the tile, not the transparent edge
+  const row = Math.floor((128 * 4 + 1) * 20) + 1;
+  const [r, g, b] = [raw[row], raw[row + 1], raw[row + 2]];
+  const bright = r + g + b > 380;
+  return bright ? true : { ok: false, detail: `corner pixel is rgb(${r},${g},${b})` };
+})());
 check('the Firefox manifest is the same add-on', (() => {
   const ff = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.firefox.json'), 'utf8'));
   return ff.browser_specific_settings.gecko.id && ff.background.scripts.length === 1;
