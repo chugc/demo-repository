@@ -88,6 +88,9 @@ jobs:
             echo "::error title=Rust compile failed::$message"
             exit "$status"
           fi
+        # The step itself cannot be rerun on its own, so the log it leaves is the
+        # only way to read an error (artifacts on this repository come back EOF,
+        # and the job log has the same problem). It is uploaded and posted below.
 
       - name: Test the engine, the bridge and the state store
         # Unit tests plus the HTTP-level ones. No network: everything the engine
@@ -104,6 +107,28 @@ jobs:
             echo "::error title=Failing tests: $fails::$body"
             exit "$status"
           fi
+
+      - name: Post a compile error before the build stops
+        # Only the compile step is worth this early exit: tauri build would print
+        # the same error 30 lines into its own log. Posting it here means a red
+        # run has its reason attached, even though logs cannot be fetched.
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        working-directory: dm
+        run: |
+          body=$(tail -50 compile.log 2>/dev/null | cat -n | sed 's/\x1b\[[0-9;]*m//g')
+          [ -n "$body" ] || exit 0
+          {
+            echo "### Rust compile failed"
+            echo '```'
+            printf '%s\n' "$body"
+            echo '```'
+          } > ../compile-annotated.md
+          cat ../compile-annotated.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$PR" ]; then gh pr comment "$PR" --body-file ../compile-annotated.md --edit-last --create-if-none; fi
 
       - name: Keep the logs when something fails
         # The job log is not reliably downloadable (the API returns EOF), and a
