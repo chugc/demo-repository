@@ -267,26 +267,19 @@ fn forget_caught(url: Option<String>) -> serde_json::Value {
     serde_json::json!({ "links": inbox.links(60), "waiting": inbox.waiting() })
 }
 
-/// The name a queued link gets: the one the extension sent, else the last path
-/// segment, else a literal. An empty name would put a file called nothing into
-/// the download folder.
+/// The name a queued link gets.
+///
+/// The extension's name wins when it has one; otherwise this is the engine's own
+/// rule (`name_from` with no headers: content-disposition, then the last path
+/// segment, percent-decoded, sanitized, then the host, then `download.bin`). Not
+/// a second copy of that rule — a hand-off that names a file differently from
+/// the app's own download is a file the user cannot find.
 fn name_for(url: &str, name: &str) -> String {
-    if !name.trim().is_empty() {
-        return name.to_string();
+    let given = crate::engine::sanitize(name);
+    if !given.trim().is_empty() && given != "download.bin" {
+        return given;
     }
-    let last = url
-        .split(['?', '#'])
-        .next()
-        .unwrap_or("")
-        .trim_end_matches('/')
-        .rsplit('/')
-        .next()
-        .unwrap_or("");
-    if last.is_empty() || last.contains(':') {
-        // The bare host (`https://x/`) or something URL-shaped: not a name.
-        return "download".to_string();
-    }
-    crate::engine::sanitize(last)
+    crate::engine::name_from(&reqwest::header::HeaderMap::new(), url)
 }
 
 #[cfg(test)]
@@ -300,7 +293,9 @@ mod extension_handoff {
     #[test]
     fn a_link_without_a_name_takes_one_from_the_url() {
         assert_eq!(name_for("https://x/files/report.pdf?token=1", ""), "report.pdf");
-        assert_eq!(name_for("https://x/", ""), "download");
+        // A bare host has no file name, so it falls back to the host, which is
+        // what the engine does for a direct download of the same URL.
+        assert_eq!(name_for("https://x/", ""), "x");
     }
 
     #[test]
