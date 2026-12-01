@@ -297,7 +297,9 @@ jobs:
         run: |
           {
             echo "### build failed"
-            for f in compile.log test.log tauri-2.log tauri-1.log; do
+            # The extension's log is written at the repository root (the step
+            # runs from there), so it needs a `../` like nothing else here.
+            for f in compile.log test.log tauri-2.log tauri-1.log ../dm-extension.log ../dm-ui.log; do
               if [ -s "$f" ]; then
                 # `Compiling ...` lines are noise; the errors are what matters.
                 # The whole log for a test run: it is short, and a failing
