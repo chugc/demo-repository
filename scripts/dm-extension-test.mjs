@@ -271,6 +271,10 @@ if (!worker) {
   check('nor the video that is merely playing', !urls.some((u) => u.endsWith('/movie.mp4')), urls.join(' '));
 
   // A download the page starts (a click on a link) — the case a person hits.
+  // The observer fires on headers, before the takeover has decided anything, so
+  // it needs more than the click: a pushed link is proof it saw the response.
+  check('the observer pushed the clicked file to the app', appHits.includes('POST /extension/links'), appHits.join(' '));
+
   const zipsBefore = appHits.filter((h) => h.includes('/extension/download')).length;
   await page.click('#zip').catch(() => {});
   await new Promise((r) => setTimeout(r, 2000));
@@ -280,10 +284,11 @@ if (!worker) {
     appHits.join(' '),
   );
 
-  // And a download started through the API, which is what another extension or
-  // a page's own script looks like.
+  // A second file, started through the API — what another extension or a page's
+  // own script looks like. A different URL on purpose: the same one twice is
+  // deduplicated, which is correct behaviour and would make this flaky.
   const before = appHits.filter((h) => h.includes('/extension/download')).length;
-  await ask(async (url) => chrome.downloads.download({ url, filename: 'stage.zip' }), `http://127.0.0.1:${stagePort}/archive.zip`).catch(() => {});
+  await ask(async (url) => chrome.downloads.download({ url, filename: 'paper.txt' }), `http://127.0.0.1:${stagePort}/getfile`).catch(() => {});
   await new Promise((r) => setTimeout(r, 2000));
   check(
     'a download started by script is handed to the app too',

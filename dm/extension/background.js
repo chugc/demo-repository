@@ -234,14 +234,25 @@ async function noteHandoff(entry) {
  * response headers are not available until it starts. The interceptor below
  * does the header-level decision for anything the page fetches itself.
  */
-const handled = new Set();
+/**
+ * URLs taken over in the last few seconds. Not a permanent blacklist: the same
+ * file downloaded again a minute later is a new download and must be taken
+ * over again, but the browser sometimes reports one download twice.
+ */
+const recent = new Map();
+const RECENT_MS = 10_000;
+function recentlyHandled(url) {
+  const now = Date.now();
+  for (const [key, at] of recent) if (now - at > RECENT_MS) recent.delete(key);
+  return recent.has(url);
+}
 
 chrome.downloads.onCreated.addListener(async (item) => {
   try {
     const settings = await getSettings();
     if (settings.mode === 'watch') return;
     if (!/^https?:/i.test(item.url || '')) return; // blob:, data:, chrome-extension:
-    if (handled.has(item.url)) return;
+    if (recentlyHandled(item.url)) return;
 
     // A link the app itself handed the browser (the bridge ticket), not a
     // download: leave it alone or the two would bounce it back and forth.
@@ -276,7 +287,7 @@ chrome.downloads.onCreated.addListener(async (item) => {
       return;
     }
 
-    handled.add(item.url);
+    recent.set(item.url, Date.now());
     await chrome.downloads.cancel(item.id).catch(() => {});
     await chrome.downloads.erase({ id: item.id }).catch(() => {});
     try {
