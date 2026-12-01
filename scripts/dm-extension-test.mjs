@@ -325,9 +325,13 @@ if (!worker) {
   check('the on-page catcher is a fixed badge, not a block of text', badge && badge.fixed === 'fixed', JSON.stringify(badge));
   check('the badge offers the page’s own file links', badge && /file/i.test(badge.text), badge?.text?.slice(0, 80));
 
-  // Without the app, a download must still happen (in the browser).
+  // Without the app, a download must still happen (in the browser). Closing the
+  // listener is not enough on its own: a keep-alive socket left open by an
+  // earlier ping still answers, and the extension then "reaches" an app that is
+  // gone. `closeAllConnections` is what makes the app actually absent.
   fakeApp.close();
-  await new Promise((r) => setTimeout(r, 300));
+  fakeApp.closeAllConnections?.();
+  await new Promise((r) => setTimeout(r, 500));
   const fallback = await ask(async (url) => chrome.runtime.sendMessage({ type: 'dm:download', item: { url, name: 'fallback.zip' } }), `http://127.0.0.1:${stagePort}/archive.zip`);
   check('with no app running, the browser still saves the file', fallback?.ok && ['bridge', 'browser'].includes(fallback.via), JSON.stringify(fallback));
   check('and it says which path it took', typeof fallback?.text === 'string' && fallback.text.length > 0);
@@ -337,6 +341,7 @@ await browser.close();
 stage.close();
 try {
   fakeApp.close();
+  fakeApp.closeAllConnections?.();
 } catch {
   /* already closed */
 }
