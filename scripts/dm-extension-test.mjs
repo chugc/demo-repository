@@ -254,7 +254,11 @@ if (!worker) {
   // Open a page that has a real zip, a real attachment and a real video.
   const page = await browser.newPage();
   await page.goto(`http://127.0.0.1:${stagePort}/`, { waitUntil: 'load' });
-  await new Promise((r) => setTimeout(r, 800));
+  // Request the attachment the way a page does (a fetch that the user does not
+  // see). Nothing on this page links to it, so this is the only way it exists:
+  // exactly the case `chrome.webRequest` is here for.
+  await page.evaluate((url) => fetch(url, { credentials: 'include' }).then((r) => r.arrayBuffer()).catch(() => null), `http://127.0.0.1:${stagePort}/getfile`);
+  await new Promise((r) => setTimeout(r, 1200));
   // Let the video actually request its bytes, so the network observer sees it.
   await page.evaluate(() => document.getElementById('video').play().catch(() => {}));
   await new Promise((r) => setTimeout(r, 1200));

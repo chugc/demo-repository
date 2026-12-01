@@ -44,11 +44,29 @@ const DEFAULT_SETTINGS = {
   confirm: false,
   /** Files smaller than this are ignored (avatar images, tracking pixels). */
   minSize: 128 * 1024,
-  /** The app's own roots, so the extension never fights itself. */
-  appOrigins: ['127.0.0.1', 'localhost'],
+  /** The app's own roots, so the extension never fights itself. Only the app's
+   *  exact origin is skipped: a file served by a local dev server is still a
+   *  file the user asked for. */
+  appOrigins: [`127.0.0.1:${APP_PORT}`, `localhost:${APP_PORT}`],
 };
 
 const MAX_CAUGHT = 200;
+
+/**
+ * A URL pointing at the app's own bridge. Not "everything on 127.0.0.1": a file
+ * on a local dev server is an ordinary download, and an earlier version skipped
+ * every loopback URL, which silently broke exactly that case.
+ */
+function isBridgeLink(url, settings) {
+  const hosts = settings?.appOrigins?.length ? settings.appOrigins : [`127.0.0.1:${APP_PORT}`, `localhost:${APP_PORT}`];
+  try {
+    const parsed = new URL(url);
+    if (!/^https?:$/.test(parsed.protocol)) return false;
+    return hosts.some((host) => parsed.host === host);
+  } catch {
+    return false;
+  }
+}
 
 // ---------------------------------------------------------------- storage
 async function getSettings() {
@@ -225,8 +243,9 @@ chrome.downloads.onCreated.addListener(async (item) => {
     if (!/^https?:/i.test(item.url || '')) return; // blob:, data:, chrome-extension:
     if (handled.has(item.url)) return;
 
-    // Already one of ours (a bridge link) or a file the app is fetching: leave it.
-    if (settings.appOrigins.some((host) => item.url.includes(host))) return;
+    // A link the app itself handed the browser (the bridge ticket), not a
+    // download: leave it alone or the two would bounce it back and forth.
+    if (isBridgeLink(item.url, settings)) return;
 
     const verdict = classifyResponse({ url: item.url, headers: {}, method: 'GET' });
     const name = item.filename?.split(/[\\/]/).pop() || verdict.name;
@@ -302,7 +321,7 @@ chrome.webRequest.onHeadersReceived.addListener(
       if (headers['content-length'] && Number(headers['content-length']) < settings.minSize) return;
 
       const url = details.url;
-      if (settings.appOrigins.some((host) => url.includes(host))) return;
+      if (isBridgeLink(url, settings)) return;
 
       const type = (headers['content-type'] || '').toLowerCase();
       // Cheap rejection first: most responses are scripts and images.
