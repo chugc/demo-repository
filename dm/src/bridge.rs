@@ -223,17 +223,28 @@ pub fn is_public_http(url: &str) -> bool {
 
 /// Links the extension has queued, drained by the app's own service loop so a
 /// caught link becomes a normal download in the list.
-pub fn take_queued() -> Vec<(String, String)> {
+///
+/// The static lives at module scope on purpose: a `static` declared inside each
+/// function is a *different* static per function, so `push` and `take` would
+/// have their own queues and a hand-off would silently never arrive. A test
+/// caught exactly that.
+fn queued_links() -> &'static Mutex<Vec<(String, String)>> {
     static QUEUED: OnceLock<Mutex<Vec<(String, String)>>> = OnceLock::new();
-    let queue = QUEUED.get_or_init(|| Mutex::new(Vec::new()));
-    let mut queue = queue.lock().unwrap();
+    QUEUED.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+pub fn take_queued() -> Vec<(String, String)> {
+    let mut queue = queued_links().lock().unwrap();
     std::mem::take(&mut *queue)
 }
 
 pub fn push_queued(url: String, name: String) {
-    static QUEUED: OnceLock<Mutex<Vec<(String, String)>>> = OnceLock::new();
-    let queue = QUEUED.get_or_init(|| Mutex::new(Vec::new()));
-    queue.lock().unwrap().push((url, name));
+    let mut queue = queued_links().lock().unwrap();
+    // Bounded: a page that fires a thousand hand-offs must not grow this
+    // without limit while the app is busy downloading something else.
+    if queue.len() < 200 {
+        queue.push((url, name));
+    }
 }
 
 pub fn ticket_url(port: u16, token: &str) -> String {

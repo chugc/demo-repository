@@ -234,11 +234,7 @@ async fn drain_queue(app: &tauri::AppHandle) -> usize {
         let task = state::Task {
             id: format!("x{}", uuid::Uuid::new_v4().simple()),
             url: url.clone(),
-            name: if name.trim().is_empty() {
-                url.split('/').next_back().unwrap_or("download").split('?').next().unwrap_or("download").to_string()
-            } else {
-                name
-            },
+            name: name_for(&url, &name),
             size: 0,
             parts: 8,
             ranges: Vec::new(),
@@ -279,12 +275,19 @@ mod extension_handoff {
 
     use super::*;
 
+    /// The name a queued link gets: the one the extension sent, else the last
+    /// path segment, else a literal. An empty name would put a file called
+    /// nothing into the download folder.
     fn name_for(url: &str, name: &str) -> String {
-        if name.trim().is_empty() {
-            url.split('/').next_back().unwrap_or("download").split('?').next().unwrap_or("download").to_string()
-        } else {
-            name.to_string()
+        if !name.trim().is_empty() {
+            return name.to_string();
         }
+        let last = url.split(['?', '#']).next().unwrap_or("").trim_end_matches('/').rsplit('/').next().unwrap_or("");
+        if last.is_empty() || last.contains(':') {
+            // The bare host (`https://x/`) or something URL-shaped: not a name.
+            return "download".to_string();
+        }
+        crate::engine::sanitize(last)
     }
 
     #[test]
@@ -300,10 +303,31 @@ mod extension_handoff {
 
     #[test]
     fn draining_empties_the_queue() {
+        // These run in the same process as the lib's tests, so drain first: the
+        // queue is a process-wide static and another test may have pushed.
+        let _ = bridge::take_queued();
         bridge::push_queued("https://x/a.zip".into(), "a.zip".into());
         let taken = bridge::take_queued();
-        assert!(taken.iter().any(|(u, _)| u == "https://x/a.zip"));
+        assert_eq!(taken, vec![("https://x/a.zip".to_string(), "a.zip".to_string())]);
         assert!(bridge::take_queued().is_empty());
+    }
+
+    #[test]
+    fn a_queued_link_is_the_queue_that_gets_drained() {
+        // The bug this guards: a `static` inside `push` and another inside `take`
+        // are two different queues, so a hand-off would never arrive.
+        let _ = bridge::take_queued();
+        bridge::push_queued("https://x/b.mp4".into(), "b.mp4".into());
+        assert_eq!(bridge::take_queued().len(), 1);
+    }
+
+    #[test]
+    fn a_queued_link_is_the_same_queue_that_is_drained() {
+        // The bug this guards: a `static` inside `push` and another inside `take`
+        // are two different queues, so a hand-off never arrives.
+        let _ = bridge::take_queued();
+        bridge::push_queued("https://x/b.mp4".into(), "b.mp4".into());
+        assert!(!bridge::take_queued().is_empty());
     }
 }
 
