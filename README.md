@@ -21,6 +21,10 @@ page ──▶ extension ──▶ app (127.0.0.1:8787) ──▶ engine ──�
   <img src="docs/caught-links.png" alt="The app's Caught links panel" width="520">
 </p>
 
+The window itself, photographed from `dm/ui/index.html?live=1`:
+
+![the app window](dm/docs-screenshot.png)
+
 Both pictures are the real UI, not a mock-up: `scripts/dm-shots.mjs` photographs
 the extension's own popup (with a stubbed `chrome.*`) and the window's own panel.
 
