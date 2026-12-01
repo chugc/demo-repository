@@ -177,6 +177,58 @@ check('the rail folds away on a narrow window', await page.evaluate(() => getCom
 check('no row overflows the window on a narrow one', await page.evaluate(() =>
   [...document.querySelectorAll('.row')].every((r) => r.getBoundingClientRect().right <= window.innerWidth + 1)));
 
+// ---------------------------------------------------------------- live stream
+// A playlist is the case the app used to get wrong (a 2 KB text file). What the
+// row must show: no invented total, a moving stripe, and the word stream.
+await page.click('.list-head button.primary');
+await page.waitForSelector('.dialog');
+await page.type('.dialog input[type="text"]', 'https://media.example.org/live/class-7/index.m3u8');
+await page.evaluate(() => [...document.querySelectorAll('.dialog footer button')].find((b) => b.innerText === 'Detect').click());
+await new Promise((r) => setTimeout(r, 500));
+const hint = await text('.dialog .hint');
+check('Detect names a playlist .mp4, not .m3u8', /(index|class-7)\.mp4/.test(hint), hint);
+check('Detect says it is a stream with no size, not "0 B"', /stream/.test(hint) && !/0 B/.test(hint), hint);
+check('the parts slider is off for a stream', await page.evaluate(() => document.querySelector('.dialog input[type="range"]')?.disabled === true));
+await page.evaluate(() => document.querySelector('.dialog footer .primary').click());
+await new Promise((r) => setTimeout(r, 800));
+const liveRow = await page.evaluate(() => {
+  const rows = [...document.querySelectorAll('.row')];
+  const row = rows.find((r) => /class-7|index\.mp4/.test(r.innerHTML));
+  if (!row) return null;
+  return {
+    stripe: !!row.querySelector('.bar.unknown'),
+    sub: row.querySelector('.sub')?.innerText || '',
+    all: row.innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
+  };
+});
+check('a stream row is there', !!liveRow, JSON.stringify(liveRow));
+check('it shows a stripe, not a percentage bar', !!liveRow?.stripe, JSON.stringify(liveRow));
+check('and says live instead of a total it does not have', /live/.test(liveRow?.sub || ''), liveRow?.sub);
+check('the kind column says stream', /stream/.test(liveRow?.all || ''), JSON.stringify(liveRow?.all));
+
+// ------------------------------------------ a caught playlist, added from the panel
+// What the browser hands over is a link, not a file: the row has to know it is a
+// stream from the click, before any event from the engine arrives.
+await page.evaluate(() => {
+  const btn = [...document.querySelectorAll('.rail button')].find((b) => /Caught links/.test(b.innerText));
+  btn?.click();
+});
+await page.waitForSelector('.dialog');
+await new Promise((r) => setTimeout(r, 300));
+const listed = await page.evaluate(() => [...document.querySelectorAll('.caught-row')].map((r) => r.innerText));
+check('the caught-links panel lists the extension\'s links', listed.length >= 1, listed.join(' | '));
+await page.evaluate(() => {
+  const row = [...document.querySelectorAll('.caught-row')].find((r) => /week-7/.test(r.innerText));
+  [...row.querySelectorAll('button')].find((b) => /download/i.test(b.innerText))?.click();
+});
+await new Promise((r) => setTimeout(r, 1000));
+const caughtRow = await page.evaluate(() => {
+  // The dialog sits over the list; read the list, not the overlay.
+  const r = [...document.querySelectorAll('.row')].find((x) => /week-7/.test(x.innerHTML));
+  return r ? r.innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : null;
+});
+check('a caught link becomes a row with its real name', /week-7\.mp4/.test(caughtRow || ''), caughtRow);
+
 check('nothing threw in the console', errors.length === 0, errors.slice(0, 3).join(' | '));
 
 await browser.close();

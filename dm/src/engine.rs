@@ -80,6 +80,11 @@ pub enum EngineError {
     UnknownSize,
     #[error("cancelled")]
     Cancelled,
+    /// A format this app will not fake: DRM, an encrypted playlist with no key,
+    /// a stream that is not a file. The message is already a sentence for the
+    /// window, so it is not wrapped again.
+    #[error("{0}")]
+    Refused(String),
 }
 
 /// Filename from `Content-Disposition`, else the URL's last path segment.
@@ -432,6 +437,50 @@ async fn fetch_part(
 ///
 /// Every branch ends with exactly one terminal event (`Done`, `Paused` or
 /// `Failed`), so the window never shows a spinner that will not stop.
+/// Fetch a URL that might be an HLS playlist and parse it. `None` means "this is
+/// an ordinary file, carry on"; an error means the playlist was fetched but is
+/// not usable, and the caller stops with a sentence.
+async fn fetch_playlist(url: &str) -> Result<Option<crate::hls::Playlist>, EngineError> {
+    // The cheap test first: only `.m3u8` (with or without a query) and the two
+    // playlist MIME types. A GET on every download to see whether it is a
+    // playlist would double the requests for every file.
+    let looks_like = {
+        let path = url::Url::parse(url).map(|u| u.path().to_ascii_lowercase()).unwrap_or_default();
+        path.ends_with(".m3u8") || path.ends_with(".m3u")
+    };
+    if !looks_like {
+        return Ok(None);
+    }
+    let res = client()
+        .get(url)
+        .header(reqwest::header::ACCEPT, "application/vnd.apple.mpegurl,application/x-mpegurl,*/*")
+        .send()
+        .await
+        .map_err(EngineError::Net)?;
+    if !res.status().is_success() {
+        return Err(EngineError::Http(res.status().as_u16()));
+    }
+    let body = res.text().await.map_err(EngineError::Net)?;
+    // Some servers serve a login page or a JSON error with a `.m3u8` name.
+    if !body.trim_start().starts_with("#EXTM3U") {
+        return Err(EngineError::Refused(
+            "that address does not serve a video playlist (the server sent something else)".into(),
+        ));
+    }
+    Ok(Some(crate::hls::parse(url, &body)))
+}
+
+/// A `.m3u8` should become a `.mp4`, not a file no player opens.
+fn hls_name(name: &str, url: &str) -> String {
+    let base = if name.is_empty() || name == "download.bin" {
+        crate::engine::name_from(&reqwest::header::HeaderMap::new(), url)
+    } else {
+        name.to_string()
+    };
+    let stem = base.rsplit_once('.').map(|(s, _)| s).unwrap_or(&base);
+    format!("{stem}.mp4")
+}
+
 pub async fn run(
     task: Task,
     folder: PathBuf,
@@ -447,6 +496,8 @@ pub async fn run(
             return Err(EngineError::Http(code));
         }
         Err(err) => {
+            // `Refused` already holds a sentence ("this stream is protected…"),
+            // so it is shown as is rather than wrapped.
             emit(Event::Failed { id, error: err.to_string(), resumable: false });
             return Err(err);
         }
@@ -454,6 +505,29 @@ pub async fn run(
 
     let name = if task.name.is_empty() { probe.name.clone() } else { sanitize(&task.name) };
     tokio::fs::create_dir_all(&folder).await?;
+
+    // A playlist is a list of segments, not a file with a length: it has to be
+    // read and each segment fetched in order. Doing that here, before the sized
+    // path, is what turns a `.m3u8` from "a 2 KB text file that does not play"
+    // into a video.
+    // A playlist that is not a playlist (a login page served with an `.m3u8`
+    // name) is a refusal with a sentence, and the window has to hear it — a task
+    // that stops without an event would sit there looking busy.
+    let playlist = match fetch_playlist(&probe.final_url).await {
+        Ok(p) => p,
+        Err(err) => {
+            emit(Event::Failed { id: id.clone(), error: err.to_string(), resumable: false });
+            return Err(err);
+        }
+    };
+    if let Some(mut playlist) = playlist {
+        let dest = unique_path(&folder, &hls_name(&name, &probe.final_url));
+        // A media playlist with no ENDLIST is still being appended to, i.e. a
+        // live stream. That is the only signal the format gives, so `live` is
+        // decided here rather than inside the parser.
+        playlist.live = !playlist.ended && !playlist.segments.is_empty();
+        return crate::hls::download(&id, &probe.final_url, &dest, playlist, 0, control, emit).await;
+    }
 
     // No size or no ranges: one stream straight to the file. Slower, but honest
     // — and it works on the many servers that answer `Accept-Ranges: none`.
@@ -663,7 +737,7 @@ pub async fn run(
     Ok(dest)
 }
 
-fn friendly_http(code: u16) -> String {
+pub(crate) fn friendly_http(code: u16) -> String {
     match code {
         401 | 403 => "The server refused the request (403). It may need a sign-in, or it blocks this app.".into(),
         404 => "The file is not there any more (404).".into(),
@@ -851,9 +925,32 @@ pub fn queue_from_extension(url: String, name: String) -> bool {
 pub async fn probe_for_ui(url: &str) -> Result<Probe, String> {
     match probe(url).await {
         Ok(p) => Ok(p),
+        // A playlist has no Content-Length worth showing and is not a file the
+        // window should offer to split into parts: the dialog shows "stream",
+        // the row shows a stripe, and the extension names it `<stem>.mp4`.
         Err(EngineError::Http(code)) => Err(friendly_http(code)),
+        Err(EngineError::Refused(why)) => Err(why),
         Err(err) => Err(err.to_string()),
     }
+}
+
+/// What the new-download dialog should say about a URL, before anything is
+/// downloaded: the real probe when it works, and for a playlist the honest
+/// "no size, this is a stream" answer instead of a 200 OK with `size: 0` that
+/// looks like a broken link.
+pub async fn describe_for_ui(url: &str) -> Result<Probe, String> {
+    let mut probe = probe_for_ui(url).await?;
+    let is_playlist = {
+        let path = url::Url::parse(url).map(|u| u.path().to_ascii_lowercase()).unwrap_or_default();
+        path.ends_with(".m3u8") || path.ends_with(".m3u")
+    };
+    if is_playlist {
+        probe.name = hls_name(&probe.name, &probe.final_url);
+        probe.size = 0;
+        probe.ranges = false;
+        probe.mime = "application/vnd.apple.mpegurl".to_string();
+    }
+    Ok(probe)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -919,6 +1016,20 @@ mod tests {
         // written past its own end.
         let clamped = resume_plan(300, 3, &[(0, 99, 999), (100, 199, 0), (200, 299, 0)]);
         assert_eq!(clamped[0].2, 100);
+    }
+
+    #[test]
+    fn a_playlist_is_saved_as_an_mp4() {
+        // The obvious case, and the one the extension produces: it names the
+        // stream `<stem>.mp4` itself, and that must not become `index.mp4.mp4`.
+        assert_eq!(hls_name("lecture.mp4", "https://x/index.m3u8"), "lecture.mp4");
+        assert_eq!(hls_name("lecture.m3u8", "https://x/index.m3u8"), "lecture.mp4");
+        // No name at all falls back to the URL, with the playlist suffix swapped.
+        assert_eq!(hls_name("", "https://x/live/index.m3u8"), "index.mp4");
+        // A name with no extension keeps its text and gains one.
+        assert_eq!(hls_name("class-7", "https://x/a.m3u8"), "class-7.mp4");
+        // A dotted stem only loses the last part.
+        assert_eq!(hls_name("week.7.lecture", "https://x/a.m3u8"), "week.7.mp4");
     }
 
     #[test]

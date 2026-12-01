@@ -101,11 +101,14 @@ async function remember(item) {
     existing.at = at;
     existing.taken = false;
     if (item.size) existing.size = item.size;
+    if (item.stream) existing.stream = true;
   } else {
     list.unshift({
       url,
       name: item.name || '',
       kind: item.kind || 'file',
+      // A stream playlist is joined by the app, not saved as a text file.
+      stream: !!item.stream,
       size: item.size || 0,
       pageUrl: item.pageUrl || '',
       pageTitle: item.pageTitle || '',
@@ -270,6 +273,8 @@ chrome.downloads.onCreated.addListener(async (item) => {
       url: item.url,
       name,
       kind: verdict.kind,
+      // A playlist is not a file with a size; the app knows what to do with it.
+      stream: !!verdict.stream,
       size: item.totalBytes || item.fileSize || verdict.size,
       pageUrl: item.referrer || '',
       pageTitle: '',
@@ -339,6 +344,8 @@ chrome.webRequest.onHeadersReceived.addListener(
       // Cheap rejection first: most responses are scripts and images.
       const interesting =
         /^(video|audio)\//.test(type) ||
+        /mpegurl/i.test(type) ||
+        /\.m3u8?(\?|$)/i.test(url) ||
         /attachment/i.test(headers['content-disposition'] || '') ||
         /\.(zip|rar|7z|iso|exe|msi|dmg|pkg|deb|rpm|apk|pdf|mkv|mp4|mp3|flac|epub|docx?|xlsx?|pptx?)(\?|$)/i.test(url);
       if (!interesting) return;
@@ -358,6 +365,7 @@ chrome.webRequest.onHeadersReceived.addListener(
         url,
         name,
         kind: verdict.kind,
+        stream: !!verdict.stream,
         size: Number(headers['content-length']) || 0,
         pageUrl: details.initiator || '',
       });

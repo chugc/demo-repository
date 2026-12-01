@@ -99,7 +99,9 @@ fn save_tasks(tasks: Vec<serde_json::Value>) -> Result<(), String> {
 /// size before anything is written to disk.
 #[tauri::command]
 async fn probe(url: String) -> Result<engine::Probe, String> {
-    engine::probe_for_ui(&url).await
+    // Describes a playlist as what it is (a stream with no size), rather than as
+    // a 2 KB file the dialog would offer to download in 8 parts.
+    engine::describe_for_ui(&url).await
 }
 
 /// Start (or resume) a task. Progress arrives as `dm://event` messages.
@@ -231,16 +233,8 @@ async fn drain_queue(app: &tauri::AppHandle) -> usize {
     let n = queued.len();
     for (url, name) in queued {
         let rt = app.state::<Runtime>();
-        let task = state::Task {
-            id: format!("x{}", uuid::Uuid::new_v4().simple()),
-            url: url.clone(),
-            name: name_for(&url, &name),
-            size: 0,
-            parts: 8,
-            ranges: Vec::new(),
-            status: "queued".into(),
-            folder: rt.settings.lock().unwrap().folder.clone(),
-        };
+        let folder = rt.settings.lock().unwrap().folder.clone();
+        let task = task_for_handoff(url, name, folder);
         // `start` only sets up the transfer and spawns it, so awaiting it is a
         // short wait, not the download.
         if let Err(err) = start(app.clone(), app.state::<Runtime>(), task, None).await {
@@ -282,6 +276,22 @@ fn name_for(url: &str, name: &str) -> String {
     crate::engine::name_from(&reqwest::header::HeaderMap::new(), url)
 }
 
+/// The same app command the window uses, for a link the extension queued: the
+/// URL goes through the same public-address check and the same engine, so a
+/// hand-off cannot become a way to download `127.0.0.1`.
+fn task_for_handoff(url: String, name: String, folder: String) -> state::Task {
+    state::Task {
+        id: format!("x{}", uuid::Uuid::new_v4().simple()),
+        name: name_for(&url, &name),
+        url,
+        size: 0,
+        parts: 8,
+        ranges: Vec::new(),
+        status: "queued".into(),
+        folder,
+    }
+}
+
 #[cfg(test)]
 mod extension_handoff {
     //! The parts of the hand-off that can be tested without a window: the name a
@@ -301,6 +311,21 @@ mod extension_handoff {
     #[test]
     fn a_given_name_wins() {
         assert_eq!(name_for("https://x/a.mp4", "lecture 7.mp4"), "lecture 7.mp4");
+    }
+
+    #[test]
+    fn a_playlist_link_is_queued_as_the_video_it_will_become() {
+        // The extension names the stream `<stem>.mp4`; the app must not add a
+        // second suffix, and a bare `.m3u8` name must become `.mp4` too.
+        let task = task_for_handoff("https://x/live/index.m3u8".into(), "class-7.mp4".into(), "D".into());
+        assert_eq!(task.name, "class-7.mp4");
+        assert_eq!(task.size, 0);
+        // With no name the URL's own last segment is used; the `.m3u8` → `.mp4`
+        // rename is the engine's job (it is what opens the file), not the
+        // queue's, so the name here is still the playlist's.
+        let task = task_for_handoff("https://x/live/index.m3u8".into(), "".into(), "D".into());
+        assert_eq!(task.name, "index.m3u8");
+        assert!(task.id.starts_with('x'));
     }
 
     #[test]

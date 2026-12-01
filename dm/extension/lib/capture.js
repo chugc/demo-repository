@@ -17,10 +17,21 @@
  *     even when the server calls them `application/octet-stream`.
  *  4. **A media type we know is a download** when the browser cannot play it
  *     inline anyway (`application/zip`, `font/*`, `application/vnd.*`).
- *  5. **Everything else is ignored**, including streams (HLS/DASH). A `.m3u8`
- *     is a playlist of a hundred segments; handing it to a byte-range engine
- *     produces a file that no player opens. That belongs to a video downloader,
- *     not here, and the UI says so rather than pretending.
+ *  5. **A media file fetched as a file *is* a download.** Rule 2 rejects a
+ *     playing `<video>`, but a site that hands out its own `.mp4` as an
+ *     attachment — an API that returns a video, a download button that streams
+ *     the file out of the same path as the player — is a download. So a
+ *     `video/`/`audio/` response whose URL names a real file (or says
+ *     `attachment`) is offered, and the one that is merely *playing* is not.
+ *  6. **A stream playlist is a download now, but a different kind of one.**
+ *     An `.m3u8` is not a file: it is a list of segments, and the app has an HLS
+ *     reader (`dm/src/hls.rs`) that joins them. So it is offered as `stream`
+ *     rather than refused — the extension only has to pass the playlist's URL
+ *     and let the app do the work. DASH (`.mpd`) is still refused: joining
+ *     separate audio and video tracks needs a muxer the app does not ship. So is
+ *     a `googlevideo` chunk: YouTube's URLs are SABR ranges bound to a PO Token
+ *     the page mints, so re-fetching one would produce an unplayable stub. That
+ *     refusal is in one place, with the sentence the UI shows.
  *
  * Kept dependency-free and synchronous: this runs in the network event and in
  * the service worker, where a slow or throwing classifier loses the download.
@@ -118,6 +129,18 @@ export function humanSize(bytes) {
  * @returns {{download: boolean, why: string, name: string, kind: string, size: number}}
  *   `why` is a short sentence used in the UI and in the tests, never for logic.
  */
+/** A playlist the app can join into one file. */
+export function isStreamPlaylist(url, type = '') {
+  const t = String(type).toLowerCase();
+  const ext = extensionOf(url);
+  return ext === 'm3u8' || t === 'application/vnd.apple.mpegurl' || t === 'application/x-mpegurl' || t === 'audio/mpegurl';
+}
+
+/** A host whose `mime=`/`type=` parameter describes a chunk, not a file. */
+export function isChunkEndpoint(host) {
+  return /(^|\.)googlevideo\.com$/i.test(String(host || ''));
+}
+
 export function classifyResponse(response) {
   const url = String(response?.url || '');
   const headers = lowerKeys(response?.headers || {});
@@ -150,12 +173,37 @@ export function classifyResponse(response) {
   } catch {
     pathname = '';
   }
-  if (response?.fromMediaElement) return none('playing on the page');
-  if (PLAYABLE.test(type) && (looksFetchLike(url) || !looksLikeFile(pathname))) return none('played in the browser');
-  if (type === 'application/vnd.apple.mpegurl' || type === 'application/x-mpegurl' || type === 'application/dash+xml') {
-    return none('a stream, not a file');
+  // 2a. A stream playlist before the media-element rule: a `<video>` playing an
+  //     `.m3u8` is exactly the case this is for, and the app can join it.
+  //     Exception: YouTube's `googlevideo` URLs. The `mime=` query parameter
+  //     names a type, it does not make the request a file — what comes back is a
+  //     SABR chunk range that needs the page's PO Token to be re-fetched at all,
+  //     so offering it would produce an unplayable stub. Refusing with the reason
+  //     is the honest answer, and it is done here, in one place.
+  if (isStreamPlaylist(url, type)) {
+    const streamName = (fileNameFromDisposition(disposition) || fileNameOf(url) || 'stream').replace(/\.m3u8?$/i, '') + '.mp4';
+    return { download: true, why: 'a stream playlist; the app joins the segments', name: streamName, kind: 'video', size: 0, stream: true };
   }
-  if (ext === 'm3u8' || ext === 'mpd' || ext === 'ts') return none('a stream, not a file');
+  if (type === 'application/dash+xml' || ext === 'mpd') {
+    return none('a DASH stream: separate audio and video tracks need a muxer the app does not ship');
+  }
+  if (ext === 'ts' || type === 'video/mp2t') return none('a stream segment, not the stream');
+  if (response?.fromMediaElement) return none('playing on the page');
+  // 2b. A chunk endpoint is never a file, whatever its `mime=` parameter says.
+  let host = '';
+  try {
+    host = new URL(url).host;
+  } catch {
+    host = '';
+  }
+  if (isChunkEndpoint(host)) {
+    return none(`a YouTube chunk request: it needs the page's own token, so it cannot be fetched again`);
+  }
+  if (PLAYABLE.test(type) && (looksFetchLike(url) || !looksLikeFile(pathname))) return none('played in the browser');
+  // 2c. The media type *and* a real filename: a video handed out as a file.
+  if (PLAYABLE.test(type) && looksLikeFile(pathname) && !looksFetchLike(url)) {
+    return { download: true, why: `a ${type} file, not a player request`, name, kind: kindOf(type, ext), size };
+  }
 
   // 3. A known file extension.
   if (FILE_EXTENSIONS.has(ext)) {
@@ -218,5 +266,15 @@ export function onceKey(details) {
  * form, which keeps a test and the browser exercising one implementation.
  */
 if (typeof window !== 'undefined') {
-  window.DMCapture = { classifyResponse, kindOf, extensionOf, fileNameOf, fileNameFromDisposition, humanSize, FILE_EXTENSIONS };
+  window.DMCapture = {
+    classifyResponse,
+    isStreamPlaylist,
+    isChunkEndpoint,
+    kindOf,
+    extensionOf,
+    fileNameOf,
+    fileNameFromDisposition,
+    humanSize,
+    FILE_EXTENSIONS,
+  };
 }

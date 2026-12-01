@@ -288,6 +288,29 @@ button.icon svg { margin: 0; }
 .row.complete .bar i::after { width: 100%; }
 .row.error .bar i::after { width: 0; }
 
+/* A live stream has no total, so there is no honest percentage. Instead of a
+   fake bar, a short stripe travels across: motion that means "still arriving"
+   without claiming to know how much is left. It stops for a paused row, and
+   the animation is off entirely under prefers-reduced-motion (see the bottom). */
+.bar.unknown { overflow: hidden; border-radius: 3px; }
+.bar.unknown i { background: var(--surface-3); }
+.bar.unknown i:first-child {
+  flex: 0 0 34%;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  animation: scanning 1.6s ease-in-out infinite;
+}
+.bar.unknown i:not(:first-child) { display: none; }
+@keyframes scanning {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+/* A paused or finished stream must not keep moving. */
+.row:has(.badge.paused) .bar.unknown i:first-child,
+.row.complete .bar.unknown i:first-child,
+.row.error .bar.unknown i:first-child {
+  animation: none;
+}
+
 .badge {
   display: inline-flex;
   align-items: center;

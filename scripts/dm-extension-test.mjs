@@ -54,12 +54,41 @@ check('a CSS file is not', !classify('https://x/style.css', 'text/css').download
 check('an image shown in a page is not', !classify('https://x/logo.png', 'image/png').download);
 check('an <video> that is playing is not a download', !classify('https://x/media/clip.mp4', 'video/mp4', {}, { fromMediaElement: true }).download);
 check('a .mp4 the page fetches is a download', classify('https://x/files/clip.mp4', 'video/mp4').download);
-check('an HLS playlist is refused, with a reason', (() => {
+// The change this round is here: a playlist used to be refused, and now it is a
+// download the app joins. A DASH manifest and a bare segment still are not.
+check('an HLS playlist is offered as a stream the app can join', (() => {
   const v = classify('https://x/hls/master.m3u8', 'application/vnd.apple.mpegurl');
-  return !v.download && /stream/.test(v.why);
+  return v.download && v.stream === true && v.kind === 'video' && v.name.endsWith('.mp4');
 })());
-check('a DASH manifest is refused too', !classify('https://x/stream.mpd', 'application/dash+xml').download);
+check('a playlist with no extension but the right type is caught too', (() => {
+  const v = classify('https://x/live/index?token=1', 'application/x-mpegurl');
+  return v.download && v.stream === true;
+})());
+check('a DASH manifest is still refused, with the reason', (() => {
+  const v = classify('https://x/stream.mpd', 'application/dash+xml');
+  return !v.download && /DASH|muxer/.test(v.why);
+})());
 check('a .ts segment is not offered as a file', !classify('https://x/seg-12.ts', 'video/mp2t').download);
+// The other half of "catch video": a site that hands out its own `.mp4` as a
+// file, rather than playing it in a `<video>`.
+check('an .mp4 the site hands out as a file is a download', (() => {
+  const v = classify('https://media.example.org/downloads/movie.mp4', 'video/mp4');
+  return v.download && v.kind === 'video';
+})());
+check('and so is one behind a player path with a real filename', classify('https://cdn.example.org/watch/trailer.mp4?autoplay=1', 'video/mp4').download);
+check('a player request with no filename is still not', !classify('https://cdn.example.org/play?id=7', 'video/mp4').download);
+// YouTube: the honest line. The page's own chunk URLs cannot be re-fetched
+// (they need its PO Token), so they are refused with that reason; a playlist
+// YouTube does serve is still caught, because the app can join it.
+check('a googlevideo chunk is refused with the real reason', (() => {
+  const v = classify('https://rr3---sn-x.googlevideo.com/videoplayback?mime=video%2Fmp4&itag=137', 'video/mp4');
+  return !v.download && /token/.test(v.why);
+})());
+check('and it does not matter what the mime= parameter claims', !classify('https://rr3---sn-x.googlevideo.com/videoplayback?mime=video%2Fmp4', 'video/mp4').download);
+check('a YouTube HLS playlist is still a stream', (() => {
+  const v = classify('https://manifest.googlevideo.com/api/manifest/hls_variant/expire/1/id/abc/index.m3u8', 'application/vnd.apple.mpegurl');
+  return v.download && v.stream === true;
+})());
 check('a non-GET is not a download', !classify('https://x/a.zip', 'application/octet-stream', {}, { method: 'POST' }).download);
 check('a 404 is not a download', !classify('https://x/a.zip', 'application/zip', {}, { status: 404 }).download);
 check('a redirect is not a download', !classify('https://x/a.zip', 'application/zip', {}, { status: 302 }).download);
@@ -128,6 +157,10 @@ const stage = http.createServer((req, res) => {
   if (u.pathname === '/movie.mp4') {
     res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': MP4.length });
     return res.end(MP4);
+  }
+  if (u.pathname === '/live.m3u8') {
+    res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' });
+    return res.end('#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\nseg0.ts\n#EXTINF:4.0,\nseg1.ts\n');
   }
   if (u.pathname === '/getfile') {
     res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="paper.pdf"' });
@@ -287,6 +320,14 @@ if (!worker) {
   // see). Nothing on this page links to it, so this is the only way it exists:
   // exactly the case `chrome.webRequest` is here for.
   await page.evaluate((url) => fetch(url, { credentials: 'include' }).then((r) => r.arrayBuffer()).catch(() => null), `http://127.0.0.1:${stagePort}/getfile`);
+  // The stream case: a player asking for a playlist is the request that used to
+  // be thrown away, and is now the one worth catching.
+  await page.evaluate(async (base) => {
+    const video = document.createElement('video');
+    video.id = 'stream';
+    document.body.append(video);
+    await fetch(`${base}/live.m3u8`, { headers: { Accept: 'application/vnd.apple.mpegurl' } }).then((r) => r.text()).catch(() => null);
+  }, `http://127.0.0.1:${stagePort}`);
   await new Promise((r) => setTimeout(r, 1200));
   // Let the video actually request its bytes, so the network observer sees it.
   await page.evaluate(() => document.getElementById('video').play().catch(() => {}));
@@ -298,6 +339,10 @@ if (!worker) {
   check('the network observer caught the attachment', urls.some((u) => u.includes('/getfile')), urls.join(' '));
   check('it did not offer the page itself', !urls.includes(pageUrl), urls.join(' '));
   check('nor the video that is merely playing', !urls.some((u) => u.endsWith('/movie.mp4')), urls.join(' '));
+  check('a live playlist is caught and marked as a stream', (() => {
+    const hit = caught.find((c) => c.url.includes('/live.m3u8'));
+    return !!hit && hit.stream === true;
+  })(), JSON.stringify(caught.filter((c) => c.stream)));
 
   // A download the page starts (a click on a link) — the case a person hits.
   // The observer fires on headers, before the takeover has decided anything, so

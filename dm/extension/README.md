@@ -15,9 +15,10 @@ offers as a link.
 | **Asks for six permissions** | `contextMenus`, `storage`, `webRequest`, `downloads`, `scripting`, `activeTab` — and nothing else: no `cookies`, no `history`, no `tabs`. A download manager has no business with those, and the test fails if one creeps back in. |
 | **Still works without the app** | No app on `127.0.0.1:8787`: the browser keeps its download instead of eating it, the list still fills, and "Get" falls back to the app's loopback bridge, then to the browser's own downloader. Every step says which one happened. |
 
-What it deliberately does **not** do: HLS/DASH streams (`.m3u8`, `.mpd`, `.ts`)
-are listed as *not* downloadable rather than saved as a broken 2 KB file, and a
-video that is merely playing is not offered as a download.
+| **Catches streams, including live** | An HLS playlist (`.m3u8`, or any response the player labels `mpegurl`) is caught as a stream and listed as `name.mp4`: the app fetches the segments and joins them, so a live stream is a real download rather than a 2 KB text file. A DASH manifest (`.mpd`) and a bare `.ts` segment are still refused, with the reason — DASH needs a separate audio track muxed in, which the app does not ship. |
+
+A video that is merely *playing* is not offered: the extension watches the
+responses the player asks for, which for HLS is the playlist it keeps re-reading.
 
 ## Install (Chrome, Edge, Brave, Opera)
 

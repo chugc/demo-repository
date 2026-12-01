@@ -68,6 +68,11 @@ pub struct Caught {
     /// Set by the app when the link has been queued for download.
     #[serde(default)]
     pub taken: bool,
+    /// A playlist the app has to join (HLS), not a file to save as it stands.
+    /// Carried through the inbox so the window can show a stream row from the
+    /// first click, before any progress event arrives.
+    #[serde(default)]
+    pub stream: bool,
 }
 
 const MAX_CAUGHT: usize = 200;
