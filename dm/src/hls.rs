@@ -151,7 +151,11 @@ pub fn parse(base: &str, text: &str) -> Playlist {
                 out.ended = true;
                 continue;
             }
-            if let Some(rest) = tag.strip_prefix("-X-INF:") {
+            // `#EXTINF` is the one tag without an `-X-` in it: stripping `#EXT`
+            // leaves `INF:6.0,`, so a `-X-INF:` prefix matches nothing and every
+            // duration silently reads 0.0 (which the live-wait then treats as
+            // the 4 s fallback). Accept both spellings so a typo cannot return.
+            if let Some(rest) = tag.strip_prefix("INF:").or_else(|| tag.strip_prefix("-X-INF:")) {
                 // `#EXTINF:<seconds>,<title>` — the title is optional and unused.
                 pending_duration = rest.split(',').next().unwrap_or("").trim().parse().unwrap_or(0.0);
                 continue;
@@ -636,6 +640,22 @@ high/index.m3u8
         assert_eq!(p.segments[2].url, "https://cdn.example.com/v/master/sub/seg2.ts");
         assert!(p.ended, "ENDLIST means it is finished");
         assert_eq!(p.target_duration, 6.0);
+    }
+
+    #[test]
+    fn every_duration_is_read_so_the_live_wait_is_not_a_guess() {
+        // The bug this pins down: `strip_prefix("-X-INF:")` never matched
+        // `#EXTINF:`, so all three durations were 0.0 and the live loop waited
+        // the 4 s fallback for a 6 s playlist. The total is the number the
+        // re-read interval is derived from, so it is worth asserting directly.
+        let p = parse("https://x/a.m3u8", MEDIA);
+        let total: f64 = p.segments.iter().map(|s| s.duration).sum();
+        assert!((total - 17.5).abs() < 0.001, "durations must add up, got {total}");
+        assert_eq!(p.segments[2].duration, 6.0);
+        // A title after the comma and a BOM before the tag must not change it.
+        let p = parse("https://x/a.m3u8", "\u{feff}#EXTM3U\n#EXTINF:2.5,My Title\na.ts\n#EXT-X-ENDLIST\n");
+        assert_eq!(p.segments[0].duration, 2.5);
+        assert_eq!(p.segments[0].url, "https://x/a.ts");
     }
 
     #[test]
