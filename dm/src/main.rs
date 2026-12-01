@@ -267,6 +267,28 @@ fn forget_caught(url: Option<String>) -> serde_json::Value {
     serde_json::json!({ "links": inbox.links(60), "waiting": inbox.waiting() })
 }
 
+/// The name a queued link gets: the one the extension sent, else the last path
+/// segment, else a literal. An empty name would put a file called nothing into
+/// the download folder.
+fn name_for(url: &str, name: &str) -> String {
+    if !name.trim().is_empty() {
+        return name.to_string();
+    }
+    let last = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("")
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or("");
+    if last.is_empty() || last.contains(':') {
+        // The bare host (`https://x/`) or something URL-shaped: not a name.
+        return "download".to_string();
+    }
+    crate::engine::sanitize(last)
+}
+
 #[cfg(test)]
 mod extension_handoff {
     //! The parts of the hand-off that can be tested without a window: the name a
@@ -274,21 +296,6 @@ mod extension_handoff {
     //! itself is exercised by the bridge tests.
 
     use super::*;
-
-    /// The name a queued link gets: the one the extension sent, else the last
-    /// path segment, else a literal. An empty name would put a file called
-    /// nothing into the download folder.
-    fn name_for(url: &str, name: &str) -> String {
-        if !name.trim().is_empty() {
-            return name.to_string();
-        }
-        let last = url.split(['?', '#']).next().unwrap_or("").trim_end_matches('/').rsplit('/').next().unwrap_or("");
-        if last.is_empty() || last.contains(':') {
-            // The bare host (`https://x/`) or something URL-shaped: not a name.
-            return "download".to_string();
-        }
-        crate::engine::sanitize(last)
-    }
 
     #[test]
     fn a_link_without_a_name_takes_one_from_the_url() {
@@ -319,15 +326,6 @@ mod extension_handoff {
         let _ = bridge::take_queued();
         bridge::push_queued("https://x/b.mp4".into(), "b.mp4".into());
         assert_eq!(bridge::take_queued().len(), 1);
-    }
-
-    #[test]
-    fn a_queued_link_is_the_same_queue_that_is_drained() {
-        // The bug this guards: a `static` inside `push` and another inside `take`
-        // are two different queues, so a hand-off never arrives.
-        let _ = bridge::take_queued();
-        bridge::push_queued("https://x/b.mp4".into(), "b.mp4".into());
-        assert!(!bridge::take_queued().is_empty());
     }
 }
 
