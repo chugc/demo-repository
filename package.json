@@ -1,51 +1,18 @@
 {
-  "name": "cgc-download-manager",
-  "version": "1.5.4",
+  "name": "download-manager",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "CGC Download Manager \u2014 an IDM-style download manager with a GNOME-flavoured desktop (web + native shell) for Chunarughat Govt. College",
+  "description": "download manager™ — a Rust + Tauri download manager for Windows and its browser extension. The npm half of this repository is the tests that need a browser; the app itself is built with cargo and tauri.",
   "scripts": {
-    "dev": "node scripts/dev.mjs",
-    "build": "node scripts/build.mjs",
-    "start": "node scripts/serve.mjs",
-    "smoke": "node scripts/build.mjs && node scripts/smoke.mjs",
-    "test:engine": "node scripts/engine-test.mjs",
+    "test": "npm run test:extension && npm run test:dm && npm run test:docs",
     "test:extension": "node scripts/dm-extension-test.mjs",
-    "test:links": "node scripts/link-test.mjs",
-    "test:bridge": "node scripts/bridge-test.mjs",
+    "test:dm": "node scripts/dm-ui-test.mjs",
     "test:docs": "node scripts/link-check.mjs",
-    "package": "node scripts/build.mjs && node scripts/package.mjs",
-    "electron": "npm run build && electron .",
-    "dist": "npm run build && node scripts/make-icons.mjs && electron-builder --linux && npm run checksums",
-    "dist:deb": "npm run build && node scripts/make-icons.mjs && electron-builder --linux deb",
-    "dist:rpm": "npm run build && node scripts/make-icons.mjs && electron-builder --linux rpm",
-    "dist:appimage": "npm run build && node scripts/make-icons.mjs && electron-builder --linux AppImage",
-    "dist:dir": "npm run build && node scripts/make-icons.mjs && electron-builder --linux dir",
-    "build:win": "node scripts/make-icons.mjs && node scripts/build-windows.mjs",
-    "dist:win": "node scripts/make-icons.mjs && node scripts/build-windows.mjs --installer",
-    "electron:win": "node scripts/build-windows.mjs && electron electron/main-windows.cjs",
-    "test:win": "node scripts/build-windows.mjs && node scripts/windows-test.mjs && node scripts/check-package.mjs --selftest",
-    "checksums": "node scripts/checksums.mjs release",
-    "test": "npm run test:engine && npm run test:extension && npm run test:links && npm run test:bridge && npm run test:media && npm run smoke",
-    "e2e": "node scripts/build.mjs && node scripts/e2e.mjs",
-    "pack:extension": "node scripts/make-icons.mjs && node scripts/pack-extension.mjs",
-    "bridge": "node scripts/bridge.mjs",
-    "dist:arch": "npm run build && node scripts/make-icons.mjs && node scripts/pack-arch.mjs",
-    "test:flatpak": "node scripts/check-flatpak-manifest.mjs",
-    "test:arch": "node scripts/pack-arch.mjs --out release/pacman",
-    "test:media": "node scripts/media-test.mjs",
-    "test:dm": "node scripts/dm-ui-test.mjs"
-  },
-  "dependencies": {
-    "lucide-react": "^1.82.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "icons": "node scripts/make-dm-icons.mjs"
   },
   "devDependencies": {
-    "electron": "^38.2.2",
-    "electron-builder": "^26.0.12",
-    "esbuild": "^0.28.2",
-    "jsdom": "^31.0.1"
+    "puppeteer-core": "^23.0.0"
   },
   "license": "MIT",
   "author": {
@@ -53,104 +20,6 @@
     "email": "info@cgc.edu.bd"
   },
   "homepage": "https://github.com/chugc/demo-repository",
-  "main": "electron/main.cjs",
-  "build": {
-    "appId": "edu.bd.chunarughat.cgc",
-    "productName": "CGC Download Manager",
-    "copyright": "Copyright \u00a9 2026 Chunarughat Govt. College",
-    "directories": {
-      "output": "release",
-      "buildResources": "build"
-    },
-    "files": [
-      "index.html",
-      "dist/**/*",
-      "public/**/*",
-      "electron/**/*",
-      "package.json",
-      "!**/*.map"
-    ],
-    "linux": {
-      "target": [
-        {
-          "target": "AppImage",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "deb",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "rpm",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "tar.gz",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "category": "Utility",
-      "synopsis": "IDM-style download manager with a desktop shell",
-      "description": "CGC Download Manager fetches files over HTTP with up to 100 parallel parts, pause/resume, queues and a link detector, and ships a GNOME/COSMIC-flavoured desktop to run it in. It is a demo environment for Chunarughat Govt. College, not a kernel-level OS.",
-      "desktop": {
-        "entry": {
-          "Name": "CGC Download Manager",
-          "GenericName": "Desktop Environment",
-          "Comment": "A GNOME-style desktop and IDM-style download manager",
-          "Categories": "Utility;Network;FileTransfer;",
-          "Keywords": "download;desktop;manager;idm;gnome;",
-          "StartupWMClass": "CGC Download Manager",
-          "Terminal": "false"
-        }
-      },
-      "icon": "build/icons",
-      "executableName": "cgc-download-manager"
-    },
-    "deb": {
-      "depends": [
-        "libgtk-3-0",
-        "libnotify4",
-        "libnss3",
-        "libxss1",
-        "libxtst6",
-        "xdg-utils",
-        "libatspi2.0-0",
-        "libuuid1",
-        "libsecret-1-0"
-      ],
-      "recommends": [
-        "libappindicator3-1"
-      ],
-      "synopsis": "IDM-style download manager with a desktop shell (CGC)",
-      "priority": "optional",
-      "category": "utils"
-    },
-    "rpm": {
-      "depends": [
-        "gtk3",
-        "libnotify",
-        "nss",
-        "libXScrnSaver",
-        "xdg-utils",
-        "at-spi2-core",
-        "libsecret"
-      ],
-      "synopsis": "IDM-style download manager with a desktop shell (CGC)",
-      "category": "Applications/Internet"
-    },
-    "appImage": {
-      "license": "LICENSE",
-      "synopsis": "GNOME-style desktop environment with an IDM-inspired download manager"
-    }
-  },
   "repository": {
     "type": "git",
     "url": "https://github.com/chugc/demo-repository.git"
@@ -159,16 +28,11 @@
     "url": "https://github.com/chugc/demo-repository/issues"
   },
   "keywords": [
-    "linux",
-    "desktop-environment",
-    "gnome",
     "download-manager",
     "idm",
-    "electron",
-    "react",
-    "appimage",
-    "deb",
-    "rpm",
-    "arch-linux"
+    "rust",
+    "tauri",
+    "browser-extension",
+    "windows"
   ]
 }

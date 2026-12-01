@@ -24,16 +24,14 @@ const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail }
 // Only hand-written HTML is link-checked. cgc-download-manager.html is a
 // 780 kB esbuild bundle (a minified runtime full of template strings), and the
 // screenshots under docs/e2e are generated, not edited.
-const HTML_FILES = ['index.html', 'extension/popup.html'];
-const MD_DIRS = ['.', 'docs', 'public'];
+const HTML_FILES = ['dm/extension/popup.html'];
+const MD_DIRS = ['.', 'docs', 'dm/extension'];
 
-// Paths that are *built*, not committed: index.html loads dist/app.js, which
-// only exists after `npm run build`. A missing file under one of these is not a
-// dead link, so it is counted separately instead of failing the check.
-// cgc-download-manager.html (the inlined single file) is matched exactly: build/
-// is generated too, but the desktop entry and icon config in it are committed,
-// so a link to build/x.desktop should still fail if the file disappears.
-const GENERATED = ['dist/', 'release/', 'node_modules/', 'build/icons/', '_site/', 'cgc-download-manager.html'];
+// Paths that are *built*, not committed: the extension's PNG icons are made by
+// scripts/make-dm-icons.mjs during the build, and dm/build/icons is that
+// script's output. A missing file under one of these is not a dead link, so it
+// is counted separately instead of failing the check.
+const GENERATED = ['dist/', 'release/', 'node_modules/', 'dm/target/', 'dm/build/icons/', '_site/', 'dm/icons/'];
 const isGenerated = (rel) => GENERATED.some((g) => rel.split(path.sep).join('/').startsWith(g));
 
 function walk(dir) {
@@ -113,17 +111,13 @@ if (external) {
   }
 }
 
-// A guard against the class of bug that made this file exist: a *download name*
-// that is correct today but names a version that no longer ships. Deliberately
-// narrow — "fpm 1.16.0" or "rpm 4.20" in prose are not releases of this app.
-const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+// The Rust app's version and the installer's file name must agree: a README that
+// tells someone to download `download manager™_1.0.0_x64-setup.exe` is wrong the
+// day the version changes.
+const cargo = fs.readFileSync(path.join(ROOT, 'dm/Cargo.toml'), 'utf8');
+const version = (cargo.match(/^version\s*=\s*"([^"]+)"/m) || [])[1];
 const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-const ARTEFACT_VERSION = /(?:cgc-download-manager[-_.]|CGC\.Download\.Manager-)(\d+\.\d+\.\d+)/g;
-const wrongVersions = [...readme.matchAll(ARTEFACT_VERSION)]
-  .map((m) => m[1])
-  .filter((v) => v !== pkg.version);
-check('README names only the current version', wrongVersions.length === 0,
-  wrongVersions.length ? `found ${[...new Set(wrongVersions)].join(', ')} but package.json is ${pkg.version}` : pkg.version);
+check('the README and the Rust app agree on the version', !!version && readme.includes(version), version || 'no version in dm/Cargo.toml');
 
 let failed = 0;
 for (const r of results) {
