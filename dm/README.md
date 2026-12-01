@@ -5,6 +5,10 @@ the WebView2 that ships with Windows 10/11 instead of a bundled browser.
 
 ![download manager™](docs-screenshot.png)
 
+The extension, photographed from its own popup by `scripts/dm-shots.mjs`:
+
+![the extension's popup](../docs/extension-popup.png)
+
 Why this exists: the previous Windows edition was an Electron app, and Electron
 means shipping a whole Chromium. That is where its 176 MB installer came from,
 and no amount of tree-shaking gets that below about 90 MB, because the browser
@@ -47,10 +51,30 @@ would mean something got bundled that should not be. The full Windows artifact
   `Content-Disposition: attachment` — so the browser's Save dialog works. Loopback,
   link-local and private addresses are refused, so the bridge cannot be turned
   into a way to read a local service from a web page.
+* **The extension.** `dm/extension` watches the browser (`chrome.downloads`,
+  `chrome.webRequest`), takes a download over by asking the app on
+  `127.0.0.1:8787`, falls back to the browser if the app is closed, and lists
+  what it caught in the window's **Caught links** panel. The app's `/extension/*`
+  endpoints grant CORS to extension origins only — never `*` — and the bridge is
+  started on launch. See [extension/README.md](extension/README.md).
 * **A quiet, modern UI.** A rail (All / Active / Queued / Completed / Failed),
   a list whose bars are divided into one cell per part so parallelism is visible
   rather than decorative, a detail pane, search, and settings. No framework, no
   icon font, no build step: `dm/ui` is three files.
+
+## Test
+
+```bash
+cargo test --all                       # 15 unit + 12 engine HTTP + 7 extension HTTP
+node ../scripts/dm-ui-test.mjs         # 33 checks on the window in Chromium
+node ../scripts/dm-extension-test.mjs  # the extension: classifier here, browser in CI
+```
+
+The window test opens `ui/index.html?live=1` with a demo backend, so it runs
+without building Rust; the Rust half is tested at the HTTP level against a local
+server that misbehaves on purpose. CI (`.github/workflows/dm.yml`) is where the
+binary is built and started, and where the extension is loaded into Chrome for
+Testing.
 
 ## Layout
 
@@ -61,13 +85,16 @@ dm/
   capabilities/         the one permission the window has: core:default
   build.rs              tauri-build (icons are generated, not committed binaries)
   src/lib.rs            engine + bridge + state, as a library so tests can use it
-  src/main.rs           the window: commands, settings, the bridge's lifetime
+  src/main.rs           the window: commands, settings, the bridge, the hand-off queue
   src/engine.rs         probe, plan, fetch ranges, resume, verify, single stream
-  src/bridge.rs         loopback proxy with single-use tickets
+  src/bridge.rs         loopback proxy with single-use tickets; /extension/* for the
+                        extension, behind a CORS grant that only extension origins get
   src/state.rs          task list + atomic resume records
   src/paths.rs          %LOCALAPPDATA%\download-manager
-  ui/                   index.html, style.css, app.js
+  ui/                   index.html, style.css, app.js  (Caught links lives here)
+  extension/            the browser extension — manifest, worker, popup, page badge
   tests/engine_http.rs  the engine against a real socket, including a bad server
+  tests/extension_http.rs  the extension's endpoints: preflight, refusal, hand-off
 ```
 
 ## Build
@@ -88,7 +115,7 @@ The window's own tests need no Rust at all:
 
 ```sh
 npm i puppeteer-core
-node scripts/dm-ui-test.mjs        # 33 checks, drives dm/ui in Chromium
+node ../scripts/dm-ui-test.mjs     # 33 checks, drives dm/ui in Chromium
 ```
 
 Opening `dm/ui/index.html` directly in a browser also works — the file ships a
@@ -97,7 +124,7 @@ build. Add `?live=1` to see the simulated transfer moving.
 
 ## What the tests cover
 
-`cargo test` runs three things:
+`cargo test` and the two Node scripts cover four things:
 
 * **unit** — the range planner covers every byte exactly once, resume never
   double-counts, filenames are Windows-safe (`CON`, `../../etc/passwd`, trailing
@@ -108,9 +135,16 @@ build. Add `?live=1` to see the simulated transfer moving.
   or not answer at all. A split download is compared byte-for-byte, a pause is
   taken mid-transfer and the resumed file must still match, a cancel must leave
   nothing behind, and an unreachable host must fail with a sentence;
+* **the extension's endpoints** (`tests/extension_http.rs`) — a preflight gets
+  its CORS grant (without it the browser never sends the POST), a web page is
+  refused, a loopback URL is never listed, a fetch ticket is issued for public
+  addresses only, and a queued hand-off is still there for the app to take;
 * **the window** (`scripts/dm-ui-test.mjs`, in Chromium) — 33 assertions about
   what is actually on screen, including that a paused row does not move and that
-  the bridge link is on loopback.
+  the bridge link is on loopback;
+* **the extension** (`scripts/dm-extension-test.mjs`) — the classifier anywhere,
+  and in CI a real Chrome with the unpacked extension: the popup, the takeover of
+  a download, the on-page badge, and the fallback when the app is not running.
 
 ## Trying it without building anything
 
@@ -125,13 +159,18 @@ run of the [download manager workflow](../.github/workflows/dm.yml):
 
 ## What is deliberately not here
 
-* **No media site scraping.** YouTube/Facebook resolution stays in the other
-  edition, which drives `yt-dlp`. Bundling a video extractor here would mean
-  shipping a large dependency that needs updating every few weeks — the exact
-  trade this app is trying to avoid.
-* **No extension.** The bridge is the small, honest 90% of what a browser
-  extension was being used for. A native messaging host would add an installer
-  step that users get wrong.
+* **No media site scraping.** A YouTube or Facebook page is not a file, and
+  turning one into a file means a video extractor that has to be updated every
+  few weeks. The extension catches what such a page actually *serves* over HTTP
+  (an `.mp4`, a stream's playlist); it does not pretend to resolve a page into a
+  download.
+* **No HLS/DASH assembling.** A `.m3u8`/`.mpd` is refused with a sentence instead
+  of being saved as a 2 KB text file that does not play.
+* **No native messaging host.** It needs a manifest written into every browser
+  profile at install time, which is where browser integration usually breaks. The
+  loopback bridge needs nothing installed and works in every browser.
+* **No store listing.** The extension is unpacked: signing and review are outside
+  what this repository can do.
 * **No accounts, no telemetry, no update pings.** It downloads files.
 
 ## Licence

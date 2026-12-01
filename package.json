@@ -3,13 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "download manager™ — a Rust + Tauri download manager for Windows and its browser extension. The npm half of this repository is the tests that need a browser; the app itself is built with cargo and tauri.",
+  "description": "download manager\u2122 \u2014 a Rust + Tauri download manager for Windows and its browser extension. The npm half of this repository is the tests that need a browser; the app itself is built with cargo and tauri.",
   "scripts": {
     "test": "npm run test:extension && npm run test:dm && npm run test:docs",
     "test:extension": "node scripts/dm-extension-test.mjs",
     "test:dm": "node scripts/dm-ui-test.mjs",
     "test:docs": "node scripts/link-check.mjs",
-    "icons": "node scripts/make-dm-icons.mjs"
+    "icons": "node scripts/make-dm-icons.mjs",
+    "shots": "node scripts/dm-shots.mjs"
   },
   "devDependencies": {
     "puppeteer-core": "^23.0.0"

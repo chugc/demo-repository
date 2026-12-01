@@ -94,6 +94,7 @@ check('every file it names exists', (() => {
 })());
 check('the shared logic is loaded before the content script', manifest.content_scripts[0].js[0] === 'lib/capture.js');
 check('it asks for the permissions it actually uses', ['downloads', 'webRequest', 'storage', 'contextMenus'].every((p) => manifest.permissions.includes(p)));
+check('and for nothing it does not use', !manifest.permissions.some((p) => ['cookies', 'notifications', 'history', 'tabs'].includes(p)), JSON.stringify(manifest.permissions));
 check('the Firefox manifest is the same add-on', (() => {
   const ff = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.firefox.json'), 'utf8'));
   return ff.browser_specific_settings.gecko.id && ff.background.scripts.length === 1;
