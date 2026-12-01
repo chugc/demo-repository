@@ -1,0 +1,222 @@
+/**
+ * download manager™ — what counts as a download.
+ *
+ * One question, asked of every response the browser receives: *if I had been a
+ * download manager instead of a browser, would I describe this as a file to
+ * save?* Getting that wrong is the whole difference between an extension that
+ * is useful and one that offers to download the page's own analytics.
+ *
+ * The rules, in the order they matter:
+ *
+ *  1. **A file attachment is never a question.** `Content-Disposition:
+ *     attachment` means the server intends this to be saved.
+ *  2. **A media element's own source is not a download.** An `<mp4>` playing on
+ *     the page has a media type on the same origin and no filename; it is being
+ *     watched, not saved. Offering it on every page with a video is noise.
+ *  3. **Extensions we know are downloads** (`zip`, `exe`, `pdf`, `iso`, …) —
+ *     even when the server calls them `application/octet-stream`.
+ *  4. **A media type we know is a download** when the browser cannot play it
+ *     inline anyway (`application/zip`, `font/*`, `application/vnd.*`).
+ *  5. **Everything else is ignored**, including streams (HLS/DASH). A `.m3u8`
+ *     is a playlist of a hundred segments; handing it to a byte-range engine
+ *     produces a file that no player opens. That belongs to a video downloader,
+ *     not here, and the UI says so rather than pretending.
+ *
+ * Kept dependency-free and synchronous: this runs in the network event and in
+ * the service worker, where a slow or throwing classifier loses the download.
+ */
+
+/** A URL that is one file's address: a real path, not a request endpoint. */
+function looksFetchLike(pathname) {
+  return /\/(api|graphql|ajax|rpc|rest|gql|_next\/data|assets\/api)(\/|$)/i.test(pathname) || /[?&](q|query|search|action|callback)=/i.test(pathname);
+}
+
+/** A path whose last segment has an extension — `/a/movie.mp4`, not `/watch`. */
+function looksLikeFile(pathname) {
+  const last = String(pathname).split('/').filter(Boolean).pop() || '';
+  return /\.[a-z0-9]{2,5}$/i.test(last);
+}
+
+/** Things a browser shows inline when it can, and therefore are not downloads. */
+const INLINE = /^(text\/html|application\/xhtml\+xml|text\/css|application\/javascript|text\/javascript|image\/(png|jpeg|gif|webp|avif|svg\+xml)|font\/|application\/font-|application\/json)/i;
+
+/** Media the browser plays in a tab. A download manager should not chase it. */
+const PLAYABLE = /^(video\/|audio\/)/i;
+
+/** Files whose *extension* is enough, whatever the server claims. */
+export const FILE_EXTENSIONS = new Set([
+  'zip', 'rar', '7z', 'tar', 'gz', 'tgz', 'bz2', 'xz', 'zst', 'iso', 'img',
+  'exe', 'msi', 'msix', 'appx', 'dmg', 'pkg', 'deb', 'rpm', 'apk', 'ipa',
+  'pdf', 'epub', 'mobi', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods',
+  'mp4', 'mkv', 'avi', 'mov', 'webm', 'flv', 'wmv', 'mp3', 'flac', 'wav', 'm4a', 'opus', 'aac',
+  'bin', 'dat', 'torrent', 'jar', 'crx', 'xpi', 'psd', 'ai', 'sketch', 'blend',
+]);
+
+/** Media types the browser hands over instead of displaying. */
+const ATTACHMENT_TYPES = /^(application\/(zip|x-7z-compressed|x-rar-compressed|x-tar|x-gzip|x-bzip2|x-xz|x-iso9660-image|x-msdownload|x-msi|x-apple-diskimage|vnd\.(android\.package-archive|mozilla\.x-xpinstall)|octet-stream|pdf|epub\+zip|vnd\.openxmlformats-officedocument\.)|font\/|application\/x-font)/i;
+
+/** A URL's own filename, if it has one: `/files/report.pdf?token=…` -> `report.pdf`. */
+export function fileNameOf(url) {
+  let path = url;
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    path = String(url).split(/[?#]/)[0];
+  }
+  const last = path.split('/').filter(Boolean).pop() || '';
+  try {
+    return decodeURIComponent(last);
+  } catch {
+    return last;
+  }
+}
+
+/** The extension of a URL, lower-case, without the dot. `''` when there is none. */
+export function extensionOf(url) {
+  const name = fileNameOf(url);
+  const dot = name.lastIndexOf('.');
+  if (dot <= 0 || dot === name.length - 1) return '';
+  // A "extension" longer than a filename is not one.
+  return name.length - dot <= 12 ? name.slice(dot + 1).toLowerCase() : '';
+}
+
+/** `attachment; filename="report.pdf"` / `filename*=UTF-8''…` -> `report.pdf`. */
+export function fileNameFromDisposition(value) {
+  if (!value) return '';
+  const star = value.match(/filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/);
+  if (star) {
+    try {
+      return decodeURIComponent(star[1].trim().replace(/^"|"$/g, ''));
+    } catch {
+      /* fall through to the plain form */
+    }
+  }
+  const plain = value.match(/filename\s*=\s*("([^"]*)"|[^;]+)/i);
+  if (plain) return (plain[2] ?? plain[1] ?? '').trim();
+  return '';
+}
+
+/** Bytes as a short string, for the details a list wants to show. */
+export function humanSize(bytes) {
+  const n = Number(bytes) || 0;
+  if (n <= 0) return '';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  let v = n;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i += 1;
+  }
+  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+}
+
+/**
+ * Decide whether a response is a download.
+ *
+ * @param {{url: string, headers?: Record<string,string>, status?: number, method?: string,
+ *          type?: string, fromMediaElement?: boolean, initiator?: string}} response
+ * @returns {{download: boolean, why: string, name: string, kind: string, size: number}}
+ *   `why` is a short sentence used in the UI and in the tests, never for logic.
+ */
+export function classifyResponse(response) {
+  const url = String(response?.url || '');
+  const headers = lowerKeys(response?.headers || {});
+  const type = (response?.type || headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  const disposition = headers['content-disposition'] || '';
+  const status = Number(response?.status || 200);
+  const ext = extensionOf(url);
+  const name = fileNameFromDisposition(disposition) || fileNameOf(url) || 'download.bin';
+  const size = Number(headers['content-length'] || 0);
+  const none = (why) => ({ download: false, why, name, kind: kindOf(type, ext), size });
+
+  // A redirect, a 204 or a failed request never carries a file.
+  if (status >= 300 && status < 400) return none('redirect');
+  if (status === 204 || status === 304) return none('no body');
+  if (status >= 400) return none('request failed');
+  if (!/^https?:/i.test(url)) return none('not http');
+  if (response?.method && String(response.method).toUpperCase() !== 'GET') return none('not a GET');
+
+  // 1. The server said "save this".
+  if (/(^|;)\s*attachment/i.test(disposition)) {
+    return { download: true, why: 'the server sent it as an attachment', name, kind: kindOf(type, ext), size };
+  }
+
+  // 2. A `<video>`/`<audio>` source being played is not a download. The element
+  //    check comes first because a `.mp4` on a page is almost always playing,
+  //    while a `.mp4` from an API endpoint is almost always being fetched.
+  let pathname = '';
+  try {
+    pathname = new URL(url).pathname;
+  } catch {
+    pathname = '';
+  }
+  if (response?.fromMediaElement) return none('playing on the page');
+  if (PLAYABLE.test(type) && (looksFetchLike(url) || !looksLikeFile(pathname))) return none('played in the browser');
+  if (type === 'application/vnd.apple.mpegurl' || type === 'application/x-mpegurl' || type === 'application/dash+xml') {
+    return none('a stream, not a file');
+  }
+  if (ext === 'm3u8' || ext === 'mpd' || ext === 'ts') return none('a stream, not a file');
+
+  // 3. A known file extension.
+  if (FILE_EXTENSIONS.has(ext)) {
+    return { download: true, why: `the URL names a .${ext} file`, name, kind: kindOf(type, ext), size };
+  }
+
+  // 4. A known attachment type.
+  if (ATTACHMENT_TYPES.test(type)) {
+    return { download: true, why: `the server sent ${type}`, name, kind: kindOf(type, ext), size };
+  }
+
+  // 5. An inline document (an HTML page, an image in an <img>, JSON) is not.
+  if (INLINE.test(type) || PLAYABLE.test(type)) return none(type ? `${type} is shown in the browser` : 'shown in the browser');
+  if (!type) return none('no type and no known extension');
+  return none(`not a file type we save (${type})`);
+}
+
+/** `video`, `audio`, `image`, `document`, `archive`, `program`, `font`, or `file`. */
+export function kindOf(type = '', ext = '') {
+  const t = String(type).toLowerCase();
+  if (t.startsWith('video/')) return 'video';
+  if (t.startsWith('audio/')) return 'audio';
+  if (t.startsWith('image/')) return 'image';
+  if (/^font\/|font-/.test(t)) return 'font';
+  if (['mp4', 'mkv', 'avi', 'mov', 'webm', 'flv', 'wmv'].includes(ext)) return 'video';
+  if (['mp3', 'flac', 'wav', 'm4a', 'opus', 'aac', 'ogg'].includes(ext)) return 'audio';
+  if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg'].includes(ext)) return 'image';
+  if (['zip', 'rar', '7z', 'tar', 'gz', 'tgz', 'bz2', 'xz', 'zst'].includes(ext)) return 'archive';
+  if (['exe', 'msi', 'msix', 'appx', 'dmg', 'pkg', 'deb', 'rpm', 'apk', 'ipa'].includes(ext)) return 'program';
+  if (['pdf', 'epub', 'mobi', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods'].includes(ext)) return 'document';
+  return 'file';
+}
+
+function lowerKeys(headers) {
+  const out = {};
+  for (const [k, v] of Object.entries(headers || {})) {
+    if (v == null) continue;
+    out[String(k).toLowerCase()] = Array.isArray(v) ? v[0] : String(v);
+  }
+  return out;
+}
+
+/**
+ * The first browser download the extension has taken over for a given URL is
+ * the one it must not let through twice: the interceptor cancels the browser's
+ * own download and either saves it here or hands it to the app. Everything
+ * about "did we already handle this" lives in one place so a retry, a range
+ * request or a duplicate event cannot create two files.
+ */
+export function onceKey(details) {
+  return `${details.url}\n${details.downloadId ?? ''}`.trim();
+}
+
+/**
+ * Classic-script bridge for `content.js`.
+ *
+ * A content script cannot be an ES module, and the manifest lists this file
+ * before `content.js` as a plain script — so the same functions are exposed on
+ * `window` here, and nothing is duplicated. The Node tests import the module
+ * form, which keeps a test and the browser exercising one implementation.
+ */
+if (typeof window !== 'undefined') {
+  window.DMCapture = { classifyResponse, kindOf, extensionOf, fileNameOf, fileNameFromDisposition, humanSize, FILE_EXTENSIONS };
+}

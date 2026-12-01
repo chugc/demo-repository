@@ -1,0 +1,242 @@
+/**
+ * download manager™ — toolbar popup.
+ *
+ * One screen, one job: show what this page (and the browser) has offered, and
+ * put the chosen file where the user expects it. The download logic is in the
+ * service worker (`dm:download`), so there is exactly one place that decides
+ * "app, then bridge, then browser" — the popup only reports which happened.
+ *
+ * Everything is rendered with `textContent`, never `innerHTML`: the list is
+ * filled with strings taken from a web page, and a filename is not a place to
+ * trust.
+ */
+const send = (msg) => chrome.runtime.sendMessage(msg).catch((err) => ({ ok: false, error: String(err) }));
+
+const $ = (id) => document.getElementById(id);
+let state = { list: [], settings: {}, app: { up: false }, tabUrl: '' };
+let tab = 'file';
+let scanning = false;
+
+const KIND_LABEL = {
+  file: 'file', video: 'vid', audio: 'aud', image: 'img',
+  archive: 'zip', program: 'exe', document: 'doc', font: 'ttf',
+};
+
+/** Group a list into the tabs the popup shows; an empty group is still shown so
+ *  the user can see that the page has no images rather than wonder. */
+function groups(list) {
+  return {
+    file: list.filter((x) => ['file', 'archive', 'program', 'document'].includes(x.kind)),
+    video: list.filter((x) => x.kind === 'video'),
+    audio: list.filter((x) => x.kind === 'audio'),
+    image: list.filter((x) => x.kind === 'image'),
+  };
+}
+
+function renderState() {
+  const el = $('state');
+  el.classList.toggle('up', !!state.app.up);
+  el.classList.toggle('down', !state.app.up);
+  el.textContent = state.app.up
+    ? `App connected on 127.0.0.1:${state.app.port || 8787}`
+    : `App not running — the browser will save files`;
+}
+
+function renderTabs() {
+  const g = groups(state.list);
+  const host = $('tabs');
+  host.textContent = '';
+  for (const [kind, label] of [['file', 'Files'], ['video', 'Video'], ['audio', 'Audio'], ['image', 'Images']]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(tab === kind));
+    b.textContent = `${label} (${g[kind].length})`;
+    b.addEventListener('click', () => {
+      tab = kind;
+      renderTabs();
+      renderList();
+    });
+    host.append(b);
+  }
+}
+
+function rowFor(item) {
+  const card = document.createElement('div');
+  card.className = `row-card${item.taken ? ' taken' : ''}`;
+
+  const tag = document.createElement('span');
+  tag.className = `tag ${item.kind || 'file'}`;
+  tag.textContent = KIND_LABEL[item.kind] || 'file';
+
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  const name = document.createElement('div');
+  name.className = 'name';
+  name.textContent = item.name || 'download';
+  name.title = item.url;
+  const sub = document.createElement('div');
+  sub.className = 'sub';
+  sub.textContent = [item.size ? human(item.size) : '', item.pageTitle || hostOf(item.pageUrl) || 'this page']
+    .filter(Boolean)
+    .join(' · ');
+  meta.append(name, sub);
+
+  const get = document.createElement('button');
+  get.type = 'button';
+  get.className = 'get';
+  get.textContent = item.taken ? 'Done' : 'Get';
+  get.disabled = !!item.taken;
+  get.addEventListener('click', async () => {
+    get.disabled = true;
+    get.textContent = '…';
+    const res = await send({ type: 'dm:download', item });
+    if (res?.ok) {
+      get.className = `get ${res.via === 'app' ? 'done' : ''}`;
+      get.textContent = res.via === 'app' ? 'Sent' : 'Saved';
+      item.taken = true;
+      $('foot').textContent = res.text || '';
+      setTimeout(() => {
+        get.textContent = 'Done';
+      }, 1500);
+    } else {
+      get.className = 'get failed';
+      get.textContent = 'Retry';
+      get.disabled = false;
+      $('foot').textContent = res?.text || 'Could not download that.';
+    }
+  });
+
+  card.append(tag, meta, get);
+  return card;
+}
+
+function renderList() {
+  const g = groups(state.list);
+  const host = $('list');
+  host.textContent = '';
+  const items = g[tab] || [];
+  if (!items.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    const b = document.createElement('b');
+    b.textContent = tab === 'file' ? 'Nothing caught on this page yet' : `No ${tab} caught`;
+    const p = document.createElement('span');
+    p.textContent =
+      tab === 'file'
+        ? 'Start a download, or right-click a link → Download with download manager™. A video that is playing shows up under Video once its stream starts.'
+        : 'Video that plays through a stream (HLS/DASH) is not a file this app can save; the popup will say so rather than promise a broken file.';
+    empty.append(b, p);
+    host.append(empty);
+    return;
+  }
+  for (const item of items) host.append(rowFor(item));
+}
+
+function renderSettings() {
+  const s = state.settings || {};
+  $('mode').value = s.mode || 'app';
+  $('media').checked = s.media !== false;
+  $('minSize').value = String(s.minSize ?? 131072);
+}
+
+async function refresh() {
+  const res = await send({ type: 'dm:state' });
+  if (!res?.ok) {
+    $('state').textContent = 'The extension’s worker is not answering — reload it from chrome://extensions';
+    return;
+  }
+  state = { ...state, ...res, list: res.list || [], settings: res.settings || {} };
+  renderState();
+  renderTabs();
+  renderList();
+  renderSettings();
+}
+
+/** The page's own files are scraped in the page, then pushed here. */
+async function catchPage() {
+  if (scanning) return;
+  scanning = true;
+  const button = $('catch-page');
+  button.disabled = true;
+  button.textContent = 'Scanning…';
+  try {
+    const [result] = await chrome.scripting.executeScript({
+      target: { tabId: (await chrome.tabs.query({ active: true, currentWindow: true }))[0].id },
+      func: () => {
+        const out = [];
+        const seen = new Set();
+        const add = (url) => {
+          if (!url || seen.has(url) || !/^https?:/i.test(url)) return;
+          if (!/\.(zip|rar|7z|tar|gz|iso|img|exe|msi|dmg|pkg|deb|rpm|apk|pdf|epub|mkv|mp4|avi|mov|webm|mp3|flac|wav|m4a|docx?|xlsx?|pptx?)(\?|#|$)/i.test(url)) return;
+          seen.add(url);
+          out.push(url);
+        };
+        for (const a of document.querySelectorAll('a[href]')) add(a.href);
+        for (const el of document.querySelectorAll('video, audio, source')) add(el.currentSrc || el.src);
+        for (const entry of performance.getEntriesByType('resource') || []) add(entry.name);
+        return { urls: out.slice(0, 100), title: document.title };
+      },
+    });
+    const urls = result?.result?.urls || [];
+    for (const url of urls) {
+      await send({ type: 'dm:remember', item: { url, name: url.split('/').pop().split('?')[0] } });
+    }
+    $('foot').textContent = urls.length ? `Found ${urls.length} file${urls.length === 1 ? '' : 's'}` : 'No file links on this page';
+    await refresh();
+    if (urls.length) $('list').scrollTo({ top: 0 });
+  } catch (err) {
+    $('foot').textContent = `Could not read this page (${err?.message || err})`;
+  } finally {
+    scanning = false;
+    button.disabled = false;
+    button.textContent = 'Catch this page';
+  }
+}
+
+function human(bytes) {
+  const n = Number(bytes) || 0;
+  if (n <= 0) return '';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let i = 0;
+  let v = n;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i += 1;
+  }
+  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+}
+
+function hostOf(url) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return '';
+  }
+}
+
+// ------------------------------------------------------------------- wiring
+$('settings-toggle').addEventListener('click', () => {
+  const box = $('settings');
+  box.hidden = !box.hidden;
+});
+
+$('mode').addEventListener('change', async (e) => {
+  await send({ type: 'dm:settings', patch: { mode: e.target.value } });
+  await refresh();
+});
+$('media').addEventListener('change', async (e) => {
+  await send({ type: 'dm:settings', patch: { media: e.target.checked } });
+  await refresh();
+});
+$('minSize').addEventListener('change', async (e) => {
+  await send({ type: 'dm:settings', patch: { minSize: Number(e.target.value) } });
+  await refresh();
+});
+$('catch-page').addEventListener('click', catchPage);
+$('clear').addEventListener('click', async () => {
+  await send({ type: 'dm:clear' });
+  await refresh();
+});
+
+refresh();

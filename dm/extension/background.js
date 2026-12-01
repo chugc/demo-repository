@@ -1,0 +1,522 @@
+/**
+ * download manager™ — service worker.
+ *
+ * Three jobs, in order of how much they matter:
+ *
+ *  1. **Notice downloads.** `chrome.downloads` sees every download the browser
+ *     starts, and `chrome.webRequest` sees media and attachments that never
+ *     become a browser download at all. Both feed the same list.
+ *  2. **Take the download over.** Unless the user asked to only watch, a caught
+ *     download is cancelled in the browser and handed to the app — which is the
+ *     one thing an ordinary extension cannot do: fetch a link that the page
+ *     could not, because it has no cookie jar, no CORS exemption and no
+ *     referrer.
+ *  3. **Keep working when the app is not there.** No app: the link is still
+ *     offered, saved in the extension, and can be fetched by the browser
+ *     through the app's loopback bridge *if* the app is running, or downloaded
+ *     by the browser itself as a last resort. A dead hand-off must never look
+ *     like a dead extension.
+ *
+ * Everything here is event-driven and must survive being killed every 30
+ * seconds; nothing may live only in a module variable.
+ */
+import { classifyResponse, fileNameFromDisposition, humanSize } from './lib/capture.js';
+
+/** Where the app listens. The app's bridge and this must agree — a mismatch here
+ *  was, in an earlier version, the reason a hand-off silently never happened. */
+const APP_PORT = 8787;
+const APP = `http://127.0.0.1:${APP_PORT}`;
+
+const KEY = {
+  settings: 'dm.settings',
+  caught: 'dm.caught',
+  seenApp: 'dm.seenApp',
+  handoffs: 'dm.handoffs',
+};
+
+/** Defaults that make the extension useful the moment it is installed. */
+const DEFAULT_SETTINGS = {
+  /** 'app' = hand to download manager, 'watch' = list only, ask nothing. */
+  mode: 'app',
+  /** Catch media (video/audio) responses, not just browser downloads. */
+  media: true,
+  /** Ask before taking over a download the user started. */
+  confirm: false,
+  /** Files smaller than this are ignored (avatar images, tracking pixels). */
+  minSize: 128 * 1024,
+  /** The app's own roots, so the extension never fights itself. Only the app's
+   *  exact origin is skipped: a file served by a local dev server is still a
+   *  file the user asked for. */
+  appOrigins: [`127.0.0.1:${APP_PORT}`, `localhost:${APP_PORT}`],
+};
+
+const MAX_CAUGHT = 200;
+
+/**
+ * A URL pointing at the app's own bridge. Not "everything on 127.0.0.1": a file
+ * on a local dev server is an ordinary download, and an earlier version skipped
+ * every loopback URL, which silently broke exactly that case.
+ */
+function isBridgeLink(url, settings) {
+  const hosts = settings?.appOrigins?.length ? settings.appOrigins : [`127.0.0.1:${APP_PORT}`, `localhost:${APP_PORT}`];
+  try {
+    const parsed = new URL(url);
+    if (!/^https?:$/.test(parsed.protocol)) return false;
+    return hosts.some((host) => parsed.host === host);
+  } catch {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------- storage
+async function getSettings() {
+  const stored = await chrome.storage.local.get(KEY.settings);
+  return { ...DEFAULT_SETTINGS, ...(stored[KEY.settings] || {}) };
+}
+
+async function setSettings(patch) {
+  const next = { ...(await getSettings()), ...patch };
+  await chrome.storage.local.set({ [KEY.settings]: next });
+  await updateBadge();
+  return next;
+}
+
+async function getCaught() {
+  const stored = await chrome.storage.local.get(KEY.caught);
+  return Array.isArray(stored[KEY.caught]) ? stored[KEY.caught] : [];
+}
+
+/**
+ * Add a caught link. One row per URL: a page that requests the same file twice
+ * (a range retry, a lazy reload) must not fill the list with copies.
+ * Returns the list after the change.
+ */
+async function remember(item) {
+  const list = await getCaught();
+  const url = String(item.url || '');
+  if (!/^https?:/i.test(url)) return list;
+  const at = Date.now();
+  const existing = list.find((x) => x.url === url);
+  if (existing) {
+    existing.at = at;
+    existing.taken = false;
+    if (item.size) existing.size = item.size;
+  } else {
+    list.unshift({
+      url,
+      name: item.name || '',
+      kind: item.kind || 'file',
+      size: item.size || 0,
+      pageUrl: item.pageUrl || '',
+      pageTitle: item.pageTitle || '',
+      at,
+      taken: false,
+    });
+    if (list.length > MAX_CAUGHT) list.length = MAX_CAUGHT;
+  }
+  await chrome.storage.local.set({ [KEY.caught]: list });
+  await updateBadge();
+  // Push to the app in the background; a failure is normal when it is closed.
+  pushToApp().catch(() => {});
+  return list;
+}
+
+async function forget(url) {
+  const list = (await getCaught()).filter((x) => x.url !== url);
+  await chrome.storage.local.set({ [KEY.caught]: list });
+  await updateBadge();
+  return list;
+}
+
+async function markTaken(url) {
+  const list = await getCaught();
+  const hit = list.find((x) => x.url === url);
+  if (hit) hit.taken = true;
+  await chrome.storage.local.set({ [KEY.caught]: list });
+  await updateBadge();
+}
+
+/** The number on the toolbar icon: links waiting to be downloaded. */
+async function updateBadge() {
+  const list = await getCaught();
+  const waiting = list.filter((x) => !x.taken).length;
+  await chrome.action.setBadgeBackgroundColor({ color: waiting ? '#63f1c7' : '#3a4453' }).catch(() => {});
+  await chrome.action.setBadgeTextColor?.({ color: '#04231d' }).catch(() => {});
+  await chrome.action.setBadgeText({ text: waiting ? String(waiting > 99 ? '99+' : waiting) : '' }).catch(() => {});
+}
+
+// ------------------------------------------------------------- the app
+let appAlive = false;
+let appCheckedAt = 0;
+
+/** Is the app there? Cached for a second so a page full of files asks once. */
+async function appPresent(force = false) {
+  if (!force && Date.now() - appCheckedAt < 1000) return appAlive;
+  appCheckedAt = Date.now();
+  try {
+    const res = await fetchWithTimeout(`${APP}/extension/ping`, { method: 'GET' }, 700);
+    if (!res.ok) throw new Error(`ping ${res.status}`);
+    const body = await res.json();
+    appAlive = !!body?.ok;
+    if (appAlive) await chrome.storage.local.set({ [KEY.seenApp]: { version: body.version, at: Date.now() } });
+  } catch {
+    appAlive = false;
+  }
+  return appAlive;
+}
+
+function fetchWithTimeout(url, options, ms) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  return fetch(url, { ...options, signal: ctrl.signal }).finally(() => clearTimeout(timer));
+}
+
+/** Everything caught since the last successful push. Bounded, and quiet. */
+async function pushToApp() {
+  if (!(await appPresent())) return { ok: false, reason: 'the app is not running' };
+  const list = await getCaught();
+  const fresh = list.slice(0, 60).map((x) => ({
+    url: x.url,
+    name: x.name,
+    kind: x.kind,
+    size: x.size,
+    pageUrl: x.pageUrl,
+    seenAt: x.at,
+  }));
+  if (!fresh.length) return { ok: true, accepted: 0 };
+  try {
+    const res = await fetchWithTimeout(
+      `${APP}/extension/links`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ links: fresh }) },
+      1500,
+    );
+    return { ok: res.ok, accepted: (await res.json().catch(() => ({}))).accepted || 0 };
+  } catch (err) {
+    appAlive = false;
+    return { ok: false, reason: String(err) };
+  }
+}
+
+/** Ask the app for a one-use link the browser can save with its own downloader. */
+async function bridgeLink(url, name) {
+  const res = await fetchWithTimeout(
+    `${APP}/extension/fetch`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, name }) },
+    2000,
+  );
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `app ${res.status}`);
+  const body = await res.json();
+  return `${APP}${body.url}`;
+}
+
+/** Hand a download to the app: it downloads, the extension just reports. */
+async function handToApp(url, name) {
+  const res = await fetchWithTimeout(
+    `${APP}/extension/download`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, name }) },
+    2000,
+  );
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `app ${res.status}`);
+  return res.json();
+}
+
+async function noteHandoff(entry) {
+  const stored = await chrome.storage.local.get(KEY.handoffs);
+  const list = Array.isArray(stored[KEY.handoffs]) ? stored[KEY.handoffs] : [];
+  list.unshift({ ...entry, at: Date.now() });
+  await chrome.storage.local.set({ [KEY.handoffs]: list.slice(0, 40) });
+}
+
+// --------------------------------------------------- watching the browser
+/**
+ * A browser download the extension should look at. `chrome.downloads.onCreated`
+ * fires once per download; the decision is made on the URL there because the
+ * response headers are not available until it starts. The interceptor below
+ * does the header-level decision for anything the page fetches itself.
+ */
+/**
+ * URLs taken over in the last few seconds. Not a permanent blacklist: the same
+ * file downloaded again a minute later is a new download and must be taken
+ * over again, but the browser sometimes reports one download twice.
+ */
+const recent = new Map();
+const RECENT_MS = 10_000;
+function recentlyHandled(url) {
+  const now = Date.now();
+  for (const [key, at] of recent) if (now - at > RECENT_MS) recent.delete(key);
+  return recent.has(url);
+}
+
+chrome.downloads.onCreated.addListener(async (item) => {
+  try {
+    const settings = await getSettings();
+    if (settings.mode === 'watch') return;
+    if (!/^https?:/i.test(item.url || '')) return; // blob:, data:, chrome-extension:
+    if (recentlyHandled(item.url)) return;
+
+    // A link the app itself handed the browser (the bridge ticket), not a
+    // download: leave it alone or the two would bounce it back and forth.
+    if (isBridgeLink(item.url, settings)) return;
+
+    // A download the browser has already started is a download by definition —
+    // the user asked for it, or a page did. The classifier cannot help here: at
+    // `onCreated` there are no response headers yet, and a URL like `/getfile`
+    // says nothing. So everything the browser downloads is taken over, which is
+    // also what IDM does; "watch only" is the setting for people who disagree.
+    const verdict = classifyResponse({ url: item.url, headers: {}, method: 'GET' });
+    const name = item.filename?.split(/[\\/]/).pop() || verdict.name;
+
+    const caught = await remember({
+      url: item.url,
+      name,
+      kind: verdict.kind,
+      size: item.totalBytes || item.fileSize || verdict.size,
+      pageUrl: item.referrer || '',
+      pageTitle: '',
+    });
+
+    if (!(await appPresent())) {
+      // No app: let the browser download it, but say so once, with the link to
+      // the app, instead of cancelling a download the user asked for.
+      noteHandoff({ url: item.url, ok: false, reason: 'the app is not running; the browser kept the download' });
+      return;
+    }
+
+    if (settings.confirm) {
+      // A confirm flow would need a notification with buttons; until the user
+      // has said yes, the browser keeps its download. The popup has the button.
+      return;
+    }
+
+    recent.set(item.url, Date.now());
+    await chrome.downloads.cancel(item.id).catch(() => {});
+    await chrome.downloads.erase({ id: item.id }).catch(() => {});
+    try {
+      await handToApp(item.url, name);
+      await markTaken(item.url);
+      await noteHandoff({ url: item.url, ok: true, via: 'app', name });
+    } catch (err) {
+      // The app refused (or died between the ping and the hand-off): put the
+      // download back through the browser so nothing is lost.
+      await noteHandoff({ url: item.url, ok: false, reason: String(err) });
+      try {
+        const link = await bridgeLink(item.url, name);
+        await chrome.downloads.download({ url: link, filename: name || undefined });
+      } catch {
+        await chrome.downloads.download({ url: item.url, filename: name || undefined }).catch(() => {});
+      }
+    }
+    void caught;
+  } catch (err) {
+    console.warn('download manager: could not take over', err);
+  }
+});
+
+/**
+ * Media and attachments the page fetches itself. `onHeadersReceived` is the only
+ * place `Content-Disposition` and the media type can be seen before the bytes
+ * arrive, which is exactly what the classifier needs.
+ *
+ * `blocking` is deliberately not used: this must never make a page slower or
+ * break a player. It only reads.
+ */
+chrome.webRequest.onHeadersReceived.addListener(
+  async (details) => {
+    try {
+      if (details.tabId < 0) return; // not a page: the extension's own fetches
+      if (details.statusCode >= 300 && details.statusCode < 400) return;
+      const settings = await getSettings();
+      if (!settings.media) return;
+
+      const headers = {};
+      for (const h of details.responseHeaders || []) headers[h.name.toLowerCase()] = h.value;
+      if (headers['content-length'] && Number(headers['content-length']) < settings.minSize) return;
+
+      const url = details.url;
+      if (isBridgeLink(url, settings)) return;
+
+      const type = (headers['content-type'] || '').toLowerCase();
+      // Cheap rejection first: most responses are scripts and images.
+      const interesting =
+        /^(video|audio)\//.test(type) ||
+        /attachment/i.test(headers['content-disposition'] || '') ||
+        /\.(zip|rar|7z|iso|exe|msi|dmg|pkg|deb|rpm|apk|pdf|mkv|mp4|mp3|flac|epub|docx?|xlsx?|pptx?)(\?|$)/i.test(url);
+      if (!interesting) return;
+
+      const verdict = classifyResponse({
+        url,
+        headers: { ...headers, 'content-type': type },
+        status: details.statusCode,
+        method: details.method,
+        // A media request from a player is being watched, not saved.
+        fromMediaElement: /^(video|audio)\//.test(type) && details.type === 'media',
+      });
+      if (!verdict.download) return;
+
+      const name = fileNameFromDisposition(headers['content-disposition']) || verdict.name;
+      await remember({
+        url,
+        name,
+        kind: verdict.kind,
+        size: Number(headers['content-length']) || 0,
+        pageUrl: details.initiator || '',
+      });
+    } catch {
+      /* a page must never see this throw */
+    }
+  },
+  { urls: ['<all_urls>'], types: ['main_frame', 'sub_frame', 'media', 'object', 'xmlhttprequest', 'other'] },
+  ['responseHeaders', 'extraHeaders'],
+);
+
+// --------------------------------------------------------------- popup API
+/**
+ * The popup, the content script and the context menu all talk to the worker
+ * through this one channel, so the behaviour lives here rather than in three
+ * places that drift.
+ */
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  (async () => {
+    switch (msg?.type) {
+      case 'dm:state': {
+        const [settings, list, seen] = await Promise.all([getSettings(), getCaught(), appPresent(true)]);
+        reply({ ok: true, settings, list, app: { up: seen, port: APP_PORT }, tabUrl: sender?.tab?.url || '' });
+        return;
+      }
+      case 'dm:settings': {
+        reply({ ok: true, settings: await setSettings(msg.patch || {}) });
+        return;
+      }
+      case 'dm:remember': {
+        const list = await remember({ ...msg.item, pageUrl: msg.item?.pageUrl || sender?.tab?.url || '' });
+        reply({ ok: true, list });
+        return;
+      }
+      case 'dm:forget': {
+        reply({ ok: true, list: await forget(msg.url) });
+        return;
+      }
+      case 'dm:clear': {
+        await chrome.storage.local.set({ [KEY.caught]: [] });
+        await updateBadge();
+        reply({ ok: true, list: [] });
+        return;
+      }
+      case 'dm:download': {
+        // The one action the popup's big button takes. Try the app, then the
+        // browser through the bridge, then the browser directly. Every step is
+        // reported so the UI can say which one happened.
+        const item = msg.item || {};
+        const name = item.name || '';
+        if (await appPresent(true)) {
+          try {
+            await handToApp(item.url, name);
+            await markTaken(item.url);
+            await noteHandoff({ url: item.url, ok: true, via: 'app', name });
+            reply({ ok: true, via: 'app', text: 'Sent to download manager' });
+            return;
+          } catch (err) {
+            // fall through to the bridge
+            void err;
+          }
+        }
+        try {
+          const link = await bridgeLink(item.url, name);
+          await chrome.downloads.download({ url: link, filename: name || undefined });
+          await markTaken(item.url);
+          await noteHandoff({ url: item.url, ok: true, via: 'bridge', name });
+          reply({ ok: true, via: 'bridge', text: 'The browser is saving it through the app' });
+          return;
+        } catch {
+          // Last resort: the browser's own downloader.
+        }
+        try {
+          await chrome.downloads.download({ url: item.url, filename: name || undefined });
+          await noteHandoff({ url: item.url, ok: true, via: 'browser', name });
+          reply({ ok: true, via: 'browser', text: 'The browser is downloading it directly' });
+        } catch (err) {
+          reply({ ok: false, text: `The browser refused: ${err?.message || err}` });
+        }
+        return;
+      }
+      case 'dm:push': {
+        reply({ ok: true, result: await pushToApp() });
+        return;
+      }
+      case 'dm:open-app': {
+        // No custom protocol handler yet; the app is a tray app, so this just
+        // tells the user where it is. Kept as a message so the UI has one code
+        // path for "I need the app".
+        reply({ ok: false, text: 'Start download manager™ from the Start menu; the extension finds it by itself.' });
+        return;
+      }
+      default:
+        reply({ ok: false, error: `unknown message ${msg?.type}` });
+    }
+  })().catch((err) => reply({ ok: false, error: String(err) }));
+  return true; // the reply is async
+});
+
+// ------------------------------------------------------------ context menus
+chrome.runtime.onInstalled.addListener(async () => {
+  await chrome.storage.local.set({ [KEY.settings]: { ...DEFAULT_SETTINGS, ...(await getSettings()) } });
+  chrome.contextMenus.removeAll(() => {
+    // A right-click on a file is the most direct way a person asks for this.
+    chrome.contextMenus.create({ id: 'dm-link', title: 'Download with download manager™', contexts: ['link', 'video', 'audio', 'image'] });
+    chrome.contextMenus.create({ id: 'dm-page', title: 'Catch every file on this page', contexts: ['page'] });
+    chrome.contextMenus.create({ id: 'dm-sep', type: 'separator', contexts: ['link', 'video', 'audio', 'image', 'page'] });
+    chrome.contextMenus.create({ id: 'dm-open', title: 'download manager™ settings…', contexts: ['action'] });
+  });
+  updateBadge();
+});
+
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId === 'dm-page') {
+    // Scrape the page and remember what it found.
+    const [hit] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => {
+        const out = [];
+        for (const el of document.querySelectorAll('a[href], video, audio, source, img')) {
+          const url = el.href || el.currentSrc || el.src || '';
+          if (/\.(zip|rar|7z|iso|exe|msi|dmg|pkg|deb|rpm|apk|pdf|mkv|mp4|mp3|flac|epub|docx?|xlsx?|pptx?)(\?|$)/i.test(url)) out.push(url);
+        }
+        return { urls: [...new Set(out)], title: document.title, page: location.href };
+      },
+    });
+    const found = hit?.result?.urls || [];
+    for (const url of found) {
+      await remember({ url, name: url.split('/').pop().split('?')[0], pageUrl: tab?.url, pageTitle: hit?.result?.title });
+    }
+    chrome.action.setBadgeText({ text: found.length ? String(Math.min(found.length, 99)) : '' }).catch(() => {});
+    return;
+  }
+  if (info.menuItemId === 'dm-open') {
+    chrome.runtime.openOptionsPage?.();
+    return;
+  }
+  const url = info.linkUrl || info.srcUrl;
+  if (!url) return;
+  const name = url.split('/').pop().split('?')[0] || '';
+  await remember({ url, name, pageUrl: info.pageUrl });
+  chrome.runtime.sendMessage({ type: 'dm:caught', url }).catch(() => {});
+});
+
+// A keyboard toggle for the on-page catcher; the content script owns the panel.
+// Alt+Shift+D is 90% muscle memory for "something about downloads"; the panel
+// also opens with a click, so a browser that refuses the shortcut still works.
+chrome.commands.onCommand.addListener(async (command) => {
+  if (command !== 'toggle-overlay') return;
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id) chrome.tabs.sendMessage(tab.id, { type: 'dm:toggle-overlay' }).catch(() => {});
+});
+
+chrome.runtime.onStartup?.addListener(() => {
+  updateBadge();
+  appPresent(true).then((up) => up && pushToApp()).catch(() => {});
+});
+
+// Keep the icon honest from the first moment, including after an update.
+updateBadge();
+
+export { getSettings, setSettings, getCaught, remember, forget, classifyResponse, humanSize };

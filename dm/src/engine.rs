@@ -835,6 +835,17 @@ pub async fn record(task: &Task) {
     let _ = state::write_task(&dir, task).await;
 }
 
+/// A link the extension caught, queued for the window to pick up. The engine is
+/// the one place that knows what "a download" is, so the queue lives beside it
+/// rather than in the bridge that received it.
+pub fn queue_from_extension(url: String, name: String) -> bool {
+    if url.trim().is_empty() {
+        return false;
+    }
+    crate::bridge::push_queued(url, name);
+    true
+}
+
 /// Probe is also used by the UI's "detect" action, where a failure must read as
 /// a sentence rather than a debug string.
 pub async fn probe_for_ui(url: &str) -> Result<Probe, String> {

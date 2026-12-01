@@ -88,6 +88,9 @@ jobs:
             echo "::error title=Rust compile failed::$message"
             exit "$status"
           fi
+        # The step itself cannot be rerun on its own, so the log it leaves is the
+        # only way to read an error (artifacts on this repository come back EOF,
+        # and the job log has the same problem). It is uploaded and posted below.
 
       - name: Test the engine, the bridge and the state store
         # Unit tests plus the HTTP-level ones. No network: everything the engine
@@ -105,6 +108,28 @@ jobs:
             exit "$status"
           fi
 
+      - name: Post a compile error before the build stops
+        # Only the compile step is worth this early exit: tauri build would print
+        # the same error 30 lines into its own log. Posting it here means a red
+        # run has its reason attached, even though logs cannot be fetched.
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        working-directory: dm
+        run: |
+          body=$(tail -50 compile.log 2>/dev/null | cat -n | sed 's/\x1b\[[0-9;]*m//g')
+          [ -n "$body" ] || exit 0
+          {
+            echo "### Rust compile failed"
+            echo '```'
+            printf '%s\n' "$body"
+            echo '```'
+          } > ../compile-annotated.md
+          cat ../compile-annotated.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$PR" ]; then gh pr comment "$PR" --body-file ../compile-annotated.md --edit-last --create-if-none; fi
+
       - name: Keep the logs when something fails
         # The job log is not reliably downloadable (the API returns EOF), and a
         # Rust error or a panic message is the only thing worth reading. A
@@ -116,7 +141,7 @@ jobs:
           path: |
             dm/compile.log
             dm/test.log
-            dm/tauri.log
+            dm/tauri-*.log
           if-no-files-found: ignore
 
       - name: Lint
@@ -136,6 +161,52 @@ jobs:
           grep -E '^✗' dm-ui.log || true
           exit "$status"
 
+      - name: Test the browser extension in a real Chrome
+        # The extension is half the product now: it watches downloads, takes them
+        # over, and hands them to the app over 127.0.0.1. Its classifier is
+        # tested anywhere; the part that only exists inside a browser — the
+        # service worker, the popup, the takeover — needs a browser that will
+        # load an unpacked extension.
+        #
+        # Chrome for Testing, not the installed Chrome: branded Chrome 137+
+        # ignores --load-extension (it is a security measure, not a bug), so a
+        # test against it would fail for the wrong reason. CfT behaves the way the
+        # docs describe.
+        env:
+          DM_EXT_BROWSER: '1'
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        working-directory: .
+        shell: bash
+        run: |
+          npx --yes @puppeteer/browsers install chrome@stable --path "$RUNNER_TEMP/cft" > cft.log 2>&1
+          CHROME=$(find "$RUNNER_TEMP/cft" -name chrome.exe | head -1)
+          echo "chrome: $CHROME"
+          PUPPETEER_EXECUTABLE_PATH="$CHROME" node scripts/dm-extension-test.mjs 2>&1 | tee dm-extension.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            # Artifacts on this repository come back as EOF, so the failing
+            # checks go where they can be read: a step summary and the PR.
+            body=$(sed -n '/✗/,$p' dm-extension.log | head -60 | cat -n)
+            {
+              echo "### the browser extension failed its own tests"
+              echo '```'
+              printf '%s\n' "$body"
+              echo '```'
+            } > ext-fail.md
+            cat ext-fail.md >> "$GITHUB_STEP_SUMMARY"
+            if [ -n "${PR:-}" ]; then gh pr comment "$PR" --body-file ext-fail.md --edit-last --create-if-none || true; fi
+          fi
+          exit "$status"
+
+      - name: Keep the extension's log when it fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dm-extension-log
+          path: dm-extension.log
+          if-no-files-found: ignore
+
       - name: Build the app and the installer
         # The npm package ships a prebuilt native CLI. `cargo install
         # tauri-cli` compiles the whole tool on every run: four minutes of the
@@ -143,14 +214,19 @@ jobs:
         # app.
         shell: bash
         run: |
-          set +e
           npm i -g @tauri-apps/cli@^2
-          tauri build 2>&1 | tee tauri.log
-          status=${PIPESTATUS[0]}
-          if [ "$status" -ne 0 ]; then
-            echo "::error title=tauri build failed::$(tail -30 tauri.log | sed ':a;N;$!ba;s/\n/%0A/g' | sed 's/\r//g')"
-          fi
-          exit "$status"
+          # `tauri build` fetches NSIS and its plugins from GitHub at build time,
+          # so it fails now and then for reasons that have nothing to do with this
+          # code. One retry turns that into a slower build instead of a red run.
+          for attempt in 1 2; do
+            if tauri build 2>&1 | tee "tauri-$attempt.log"; then
+              exit 0
+            fi
+            echo "attempt $attempt failed; retrying"
+            sleep 10
+          done
+          echo "::error title=tauri build failed::$(tail -30 tauri-2.log | sed ':a;N;$!ba;s/\n/%0A/g' | sed 's/\r//g')"
+          exit 1
 
       - name: Report the size, and the files that were produced
         id: size
@@ -225,7 +301,9 @@ jobs:
         run: |
           {
             echo "### build failed"
-            for f in compile.log test.log tauri.log; do
+            # The extension's log is written at the repository root (the step
+            # runs from there), so it needs a `../` like nothing else here.
+            for f in compile.log test.log tauri-2.log tauri-1.log ../dm-extension.log ../dm-ui.log; do
               if [ -s "$f" ]; then
                 # `Compiling ...` lines are noise; the errors are what matters.
                 # The whole log for a test run: it is short, and a failing
@@ -255,6 +333,18 @@ jobs:
             done
           } > body.md
           gh pr comment "$PR" --body-file body.md --edit-last --create-if-none
+
+      - name: Keep the logs (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dm-logs-final
+          path: |
+            dm/compile.log
+            dm/test.log
+            dm/tauri-*.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - uses: actions/upload-artifact@v4
         with:

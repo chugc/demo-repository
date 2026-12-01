@@ -75,6 +75,8 @@
     query: '',
     selected: null,
     detail: false,
+    caught: [],
+    caughtWaiting: 0,
     toastSeq: 0,
   };
 
@@ -124,6 +126,9 @@
         saveTasks: (tasks) => ipc.invoke('save_tasks', { tasks }),
         bridgeStart: (port) => ipc.invoke('bridge_start', { port: port || null }),
         bridgeTicket: (url, name) => ipc.invoke('bridge_ticket', { url, name }),
+        caughtLinks: (limit) => ipc.invoke('caught_links', { limit: limit || 60 }),
+        forgetCaught: (url) => ipc.invoke('forget_caught', { url: url || null }),
+        takeCaught: () => ipc.invoke('take_caught'),
         onEvent: (cb) => listen?.('dm://event', (e) => cb(e.payload)),
         onError: (cb) => listen?.('dm://error', (e) => cb(e.payload)),
       }
@@ -262,6 +267,11 @@
           el('span', { class: 'count', text: String(counts[s.id] || '') }),
         ]),
       ),
+      el('div', { class: 'rail-label', text: 'Extensions' }),
+      el('button', { onclick: () => openCaught() }, [
+        el('span', { text: 'Caught links' }),
+        el('span', { class: 'count', text: state.caughtWaiting ? String(state.caughtWaiting) : '' }),
+      ]),
       el('div', { class: 'rail-label', text: 'Tools' }),
       el('button', { onclick: () => openNewDialog() }, ['New download']),
       el('button', { onclick: () => openBridgeDialog() }, ['Browser bridge']),
@@ -490,6 +500,95 @@
     setTimeout(() => {
       if (!urlInput.value) urlInput.focus();
     }, 60);
+  }
+
+  /**
+   * Links the browser extension caught.
+   *
+   * This panel is the reason the extension is worth having: the browser watches
+   * responses the app cannot see (a signed URL behind a player, an attachment on
+   * a page), and one click here downloads it with the app's engine — parts,
+   * resume, cookies handled by the extension side.
+   */
+  async function openCaught() {
+    const load = async () => {
+      try {
+        const res = await backend.caughtLinks(120);
+        state.caught = res?.links || [];
+        state.caughtWaiting = res?.waiting || 0;
+      } catch (err) {
+        state.caught = [];
+        state.caughtWaiting = 0;
+        void err;
+      }
+    };
+    await load();
+
+    const body = el('div', {});
+    const draw = () => {
+      body.replaceChildren(
+        el('div', { class: 'note' }, [
+          el('span', {
+            text: state.caught.length
+              ? `${state.caught.length} link${state.caught.length === 1 ? '' : 's'} caught by the browser extension. Downloading one here uses the app's engine, including cookies the page had.`
+              : 'Nothing caught yet. Install the extension (Extensions → Browser extension), then start a download or open a video in the browser.',
+          }),
+        ]),
+        ...state.caught.map((c) =>
+          el('div', { class: 'caught-row' }, [
+            el('div', { class: 'meta' }, [
+              el('div', { class: 'name', text: c.name || c.url.split('/').pop().split('?')[0] || 'download' }),
+              el('div', { class: 'hint', text: [c.kind, fmtBytes(c.size), fmtAgo(c.seenAt), c.pageUrl ? new URL(c.pageUrl).host : ''].filter(Boolean).join(' · ') }),
+            ]),
+            el('button', {
+              class: 'primary small',
+              html: `${icon('down')} Download`,
+              onclick: async () => {
+                try {
+                  await backend.start(
+                    { id: `x${Date.now()}`, url: c.url, name: c.name, parts: Number(state.settings?.parts) || 8, folder: state.settings?.folder || 'Downloads', size: c.size || 0, status: 'queued', received: 0, segments: null },
+                    state.settings?.folder,
+                  );
+                  await backend.forgetCaught(c.url);
+                  toast(`Added ${c.name || 'download'}`);
+                  await load();
+                  draw();
+                } catch (err) {
+                  toast(String(err), 'error');
+                }
+              },
+            }),
+            el('button', {
+              class: 'ghost icon',
+              title: 'Copy the link',
+              html: icon('link'),
+              onclick: () => copy(c.url),
+            }),
+            el('button', {
+              class: 'ghost icon',
+              title: 'Forget this link',
+              html: icon('trash'),
+              onclick: async () => {
+                await backend.forgetCaught(c.url);
+                await load();
+                draw();
+              },
+            }),
+          ]),
+        ),
+      );
+    };
+    draw();
+
+    modal(
+      'Caught links',
+      [body],
+      [
+        el('div', { class: 'spacer' }),
+        el('button', { class: 'ghost', onclick: () => { backend.forgetCaught(null).then(() => { load().then(draw); }); } }, ['Clear all']),
+        el('button', { class: 'ghost', onclick: closeDialog }, ['Close']),
+      ],
+    );
   }
 
   function openBridgeDialog() {
@@ -772,6 +871,17 @@
         return bridgePort;
       },
       bridgeTicket: async (_url, name) => `http://127.0.0.1:${bridgePort || 8787}/d/demo-${Math.random().toString(36).slice(2, 8)}/${encodeURIComponent(name)}`,
+      // The demo list exists so the panel can be looked at without the app; it is
+      // never shown in a real build.
+      caughtLinks: async () => ({
+        waiting: 2,
+        links: [
+          { url: 'https://files.cgc.edu.bd/handbook-2026.zip', name: 'handbook-2026.zip', kind: 'archive', size: 18_400_000, pageUrl: 'https://cgc.edu.bd/notice', seenAt: Date.now() - 120_000 },
+          { url: 'https://media.cgc.edu.bd/lecture/week-7.mp4', name: 'week-7.mp4', kind: 'video', size: 240_000_000, pageUrl: 'https://cgc.edu.bd/courses', seenAt: Date.now() - 900_000 },
+        ],
+      }),
+      forgetCaught: async () => ({ links: [], waiting: 0 }),
+      takeCaught: async () => [],
       onEvent: (cb) => listeners.push(cb),
       onError: (cb) => errors.push(cb),
       // The demo's own tasks, so the UI in a plain browser shows a full list.

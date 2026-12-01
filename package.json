@@ -3,14 +3,14 @@
   "version": "1.5.4",
   "private": true,
   "type": "module",
-  "description": "CGC Download Manager — an IDM-style download manager with a GNOME-flavoured desktop (web + native shell) for Chunarughat Govt. College",
+  "description": "CGC Download Manager \u2014 an IDM-style download manager with a GNOME-flavoured desktop (web + native shell) for Chunarughat Govt. College",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
     "start": "node scripts/serve.mjs",
     "smoke": "node scripts/build.mjs && node scripts/smoke.mjs",
     "test:engine": "node scripts/engine-test.mjs",
-    "test:extension": "node scripts/extension-test.mjs",
+    "test:extension": "node scripts/dm-extension-test.mjs",
     "test:links": "node scripts/link-test.mjs",
     "test:bridge": "node scripts/bridge-test.mjs",
     "test:docs": "node scripts/link-check.mjs",
@@ -57,7 +57,7 @@
   "build": {
     "appId": "edu.bd.chunarughat.cgc",
     "productName": "CGC Download Manager",
-    "copyright": "Copyright © 2026 Chunarughat Govt. College",
+    "copyright": "Copyright \u00a9 2026 Chunarughat Govt. College",
     "directories": {
       "output": "release",
       "buildResources": "build"
