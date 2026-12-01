@@ -138,7 +138,9 @@ const fakeApp = http.createServer((req, res) => {
     res.writeHead(204, cors);
     return res.end();
   }
-  res.writeHead(200, { ...cors, 'Content-Type': 'application/json' });
+  // `no-store` matters: without it Chrome caches the ping and the extension
+  // believes the app is running after it was closed. The real bridge sends it.
+  res.writeHead(200, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   if (req.url === '/extension/ping') return res.end(JSON.stringify({ ok: true, app: 'download manager', version: 'test' }));
   if (req.url === '/extension/links') return res.end(JSON.stringify({ ok: true, accepted: 1 }));
   if (req.url === '/extension/download') return res.end(JSON.stringify({ ok: true }));
@@ -235,11 +237,21 @@ if (!worker) {
   const popup = await openPopup();
   const errors = [];
   popup.on('pageerror', (e) => errors.push(e.message));
+  // The list and the settings paint from storage at once; the line about the
+  // app waits for a ping, which is allowed to take up to a second.
+  await popup
+    .waitForFunction(() => !document.getElementById('state').textContent.includes('Checking'), { timeout: 5000 })
+    .catch(() => {});
 
   check('the popup renders its own header and sections', await popup.evaluate(() => {
     const text = document.body.innerText;
     return text.includes('download manager') && text.includes('Files (') && text.includes('Catch this page');
   }), await popup.evaluate(() => document.body.innerText.slice(0, 160)));
+  check('the popup shows its groups before the app answers', await openPopup().then(async (p) => {
+    const text = await p.evaluate(() => document.body.innerText);
+    await p.close();
+    return /Files \(\d+\)/.test(text);
+  }));
   check('the popup says whether the app is running', (await popup.evaluate(() => document.getElementById('state').textContent)).includes('127.0.0.1'));
   check('the popup is styled, not a default HTML page', await popup.evaluate(() => {
     const s = getComputedStyle(document.body);

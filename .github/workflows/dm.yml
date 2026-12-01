@@ -186,8 +186,12 @@ jobs:
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
             # Artifacts on this repository come back as EOF, so the failing
-            # checks go where they can be read: a step summary and the PR.
+            # checks go where they can be read: a step summary and the PR. If
+            # the run crashed before printing any check, the raw tail is what
+            # explains it — a ✗-only extract would be empty.
             body=$(sed -n '/✗/,$p' dm-extension.log | head -60 | cat -n)
+            if [ -z "$body" ]; then body=$(tail -40 dm-extension.log 2>/dev/null | cat -n); fi
+            if [ -z "$body" ]; then body=$(tail -20 cft.log 2>/dev/null | cat -n); fi
             {
               echo "### the browser extension failed its own tests"
               echo '```'

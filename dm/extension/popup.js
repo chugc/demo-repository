@@ -140,6 +140,22 @@ function renderSettings() {
   $('minSize').value = String(s.minSize ?? 131072);
 }
 
+/**
+ * First paint from storage alone.
+ *
+ * The state of the app has to be asked for over the network, and a popup that
+ * says "Checking…" until that answers is a popup that looks broken when the app
+ * is not running. The list and the settings are already in `chrome.storage`, so
+ * they are drawn immediately and only the one line about the app waits.
+ */
+async function paintFromStorage() {
+  const stored = await chrome.storage.local.get(['dm.caught', 'dm.settings']);
+  state = { ...state, list: stored['dm.caught'] || [], settings: stored['dm.settings'] || {} };
+  renderTabs();
+  renderList();
+  renderSettings();
+}
+
 async function refresh() {
   const res = await send({ type: 'dm:state' });
   if (!res?.ok) {
@@ -183,7 +199,8 @@ async function catchPage() {
       await send({ type: 'dm:remember', item: { url, name: url.split('/').pop().split('?')[0] } });
     }
     $('foot').textContent = urls.length ? `Found ${urls.length} file${urls.length === 1 ? '' : 's'}` : 'No file links on this page';
-    await refresh();
+    await paintFromStorage();
+refresh();
     if (urls.length) $('list').scrollTo({ top: 0 });
   } catch (err) {
     $('foot').textContent = `Could not read this page (${err?.message || err})`;
@@ -223,20 +240,25 @@ $('settings-toggle').addEventListener('click', () => {
 
 $('mode').addEventListener('change', async (e) => {
   await send({ type: 'dm:settings', patch: { mode: e.target.value } });
-  await refresh();
+  await paintFromStorage();
+refresh();
 });
 $('media').addEventListener('change', async (e) => {
   await send({ type: 'dm:settings', patch: { media: e.target.checked } });
-  await refresh();
+  await paintFromStorage();
+refresh();
 });
 $('minSize').addEventListener('change', async (e) => {
   await send({ type: 'dm:settings', patch: { minSize: Number(e.target.value) } });
-  await refresh();
+  await paintFromStorage();
+refresh();
 });
 $('catch-page').addEventListener('click', catchPage);
 $('clear').addEventListener('click', async () => {
   await send({ type: 'dm:clear' });
-  await refresh();
+  await paintFromStorage();
+refresh();
 });
 
+paintFromStorage();
 refresh();
