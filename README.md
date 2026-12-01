@@ -1,3 +1,5 @@
+<img src="dm/build/icons/128x128.png" width="64" align="left" hspace="12" alt="download manager icon">
+
 # download manager™
 
 A download manager for Windows, written in Rust, with a browser extension that

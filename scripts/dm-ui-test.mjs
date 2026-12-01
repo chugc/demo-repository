@@ -68,6 +68,12 @@ check('the window fills its own height', await page.evaluate(() => {
 }));
 check('the name is on screen, with the mark', (await text('.brand')).replace(/\s+/g, ' ') === 'download manager ™');
 check('the brand mark is drawn (not a blank square)', await page.$eval('.brand .mark', (n) => n.getBoundingClientRect().width >= 16));
+// The mark by the name and the taskbar icon are the same artwork: mint→cyan, not
+// a dark tile. This asserts the colours the icon generator uses.
+check('the brand mark is the mint→cyan gradient', await page.$eval('.brand .mark', (n) => {
+  const bg = getComputedStyle(n).backgroundImage;
+  return bg.includes('99, 241, 199') && bg.includes('56, 189, 248');
+}));
 check('every section is listed', ['All downloads', 'Active', 'Queued', 'Completed', 'Failed'].every((s) => (document => document)(s)) &&
   await page.$$eval('.rail button', (ns) => ns.map((n) => n.innerText.split('\n')[0])).then((labels) =>
     ['All downloads', 'Active', 'Queued', 'Completed', 'Failed', 'New download', 'Browser bridge', 'Settings'].every((l) => labels.includes(l))));
