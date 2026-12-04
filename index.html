@@ -48,6 +48,8 @@
   .actor svg{display:block;width:100%;height:100%;overflow:visible}
   .actor .head{transform-box:fill-box;transform-origin:50% 62%;transition:transform .16s ease}
   .actor .dagger{transform-box:fill-box;transform-origin:50% 90%;transition:transform .12s ease}
+  /* rival raises the knife over his head while he closes in on you */
+  .actor[data-role="assassin"].threat .dagger.raise{transform:rotate(-120deg) translate(4px,-6px)}
   .actor .crown{transform-box:fill-box;transform-origin:50% 100%}
 
   /* walking bob */
@@ -66,6 +68,39 @@
   body.king-looking .actor[data-role="king"] .head-back{display:block}
   .actor[data-role="king"] .crown{transition:transform .18s ease}
   body.king-looking .actor[data-role="king"] .crown{transform:translate(-34px,2px) rotate(-2deg)}
+
+  /* ---------- crown / role chip (top-left) ---------- */
+  .crownbox{
+    position:absolute;top:.85em;left:.85em;display:flex;align-items:center;gap:.5em;
+    background:linear-gradient(180deg,rgba(26,16,22,.92),rgba(12,8,11,.96));
+    border:2px solid rgba(217,169,60,.34);border-radius:99px;padding:.28em .9em .28em .35em;
+    box-shadow:0 6px 18px rgba(0,0,0,.45);pointer-events:none;
+  }
+  .crownMini{width:clamp(24px,2.4vw,42px);height:auto;display:block;transition:transform .3s,filter .3s}
+  body.you-king .crownMini{filter:drop-shadow(0 0 10px rgba(244,217,122,.85));transform:scale(1.08)}
+  body.you-hunter .crownMini{opacity:.45;filter:grayscale(.8)}
+  .rolelab{font-size:clamp(10px,1vw,16px);color:#e9dcc4;white-space:nowrap}
+  .rolelab b{color:var(--gold-lt)}
+  body.you-hunter .rolelab b{color:#ffb3ab}
+  /* the rival stalks you: a touch larger and closer, knife up */
+  body.you-king .actor[data-role="assassin"].threat{transform:scale(1.06)}
+  body.you-king .actor[data-role="assassin"].threat .dagger.raise{animation:knifeQuiver .5s ease-in-out infinite alternate}
+  @keyframes knifeQuiver{from{transform:rotate(-118deg) translate(2px,-4px)}to{transform:rotate(-128deg) translate(6px,-8px)}}
+
+  /* rival's dagger, kept hidden until he raises it behind the king */
+  .rival-kit{opacity:0;transition:opacity .18s}
+  .rival-kit.ready{opacity:1}
+  /* stalking pose: a second arm/blade rises above his shoulder */
+  .stalk-arm{opacity:0;transition:opacity .16s}
+  .actor[data-role="assassin"].threat .stalk-arm{opacity:1}
+  .actor[data-role="assassin"].threat .dagger.raise{opacity:0}
+
+  #hitAssassin{display:none}
+  .actor.hitflash{animation:hitflash .5s ease-out}
+  @keyframes hitflash{
+    0%{filter:brightness(2.6) saturate(2)}
+    100%{filter:brightness(1) saturate(1)}
+  }
 
   /* danger! marker above the king */
   .alert{
@@ -385,7 +420,7 @@
       <ellipse cx="820" cy="742" rx="520" ry="16" fill="#000" opacity=".18" filter="url(#soft)"/>
 
       <!-- chest -->
-      <g transform="translate(1084,600)">
+      <g transform="translate(1236,596)">
         <rect x="0" y="34" width="132" height="84" rx="8" fill="#8a6a4a" stroke="#4a3423" stroke-width="5"/>
         <path d="M0 34 Q66 -6 132 34 L132 58 Q66 22 0 58 Z" fill="#a07c56" stroke="#4a3423" stroke-width="5"/>
         <rect x="52" y="50" width="28" height="32" rx="4" fill="url(#goldG)" stroke="#7a5a1c" stroke-width="4"/>
@@ -488,6 +523,13 @@
               <path d="M152 234 C158 280 166 316 174 336" fill="none" stroke="#9b9faa" stroke-width="3" opacity=".55"/>
               <path d="M182 196 C198 186 226 188 250 196" fill="none" stroke="url(#haK)" stroke-width="11" stroke-linecap="round"/>
               <path d="M186 205 C200 200 214 199 226 201" fill="none" stroke="#2a222b" stroke-width="2.6" stroke-linecap="round" opacity=".7"/>
+              <!-- the king's own blade: shown only when he turns on the assassin behind him -->
+              <g class="rival-kit" transform="translate(94,150) rotate(-28)">
+                <circle cx="10" cy="66" r="9" fill="#f7f2dd" stroke="#2a222b" stroke-width="3.2"/>
+                <path d="M5 -18 L10 -36 L15 -18 L15 50 L5 50 Z" fill="#e2e7ef" stroke="#2a222b" stroke-width="3" stroke-linejoin="round"/>
+                <rect x="0" y="48" width="20" height="9" rx="3" fill="#d9a93c" stroke="#2a222b" stroke-width="2.8"/>
+                <rect x="6" y="56" width="9" height="16" rx="4" fill="#3c2c48" stroke="#2a222b" stroke-width="2.8"/>
+              </g>
               <path d="M136 74 C104 84 92 112 94 146 C104 118 120 100 146 90 C166 82 186 86 198 100
                        C196 80 168 66 136 74 Z" fill="url(#haK)" stroke="#2a222b" stroke-width="3.6" stroke-linejoin="round"/>
                             </g>
@@ -519,14 +561,17 @@
             </linearGradient>
           </defs>
           <g class="bob">
+            <!-- long hair / cape -->
             <path d="M96 104 C60 138 54 214 66 272 C74 308 94 318 108 302 C92 260 88 200 96 156 Z"
                   fill="url(#cpA)" stroke="#2a222b" stroke-width="4" stroke-linejoin="round"/>
+            <!-- legs -->
             <path d="M126 258 C122 288 120 316 122 338 L144 338 C142 314 144 288 148 258 Z"
                   fill="#7c4f93" stroke="#2a222b" stroke-width="4" stroke-linejoin="round"/>
             <path d="M100 258 C96 288 96 316 98 338 L120 338 C118 314 118 288 122 258 Z"
                   fill="#6a4180" stroke="#2a222b" stroke-width="4" stroke-linejoin="round"/>
             <path d="M96 336 l24 0 l10 8 l-36 0 z" fill="#2f2633" stroke="#2a222b" stroke-width="2.8" stroke-linejoin="round"/>
             <path d="M120 336 l24 0 l10 8 l-36 0 z" fill="#2f2633" stroke="#2a222b" stroke-width="2.8" stroke-linejoin="round"/>
+            <!-- tunic -->
             <path d="M108 180 C84 194 78 228 84 266 C88 290 102 300 118 298 L154 294
                      C170 290 174 260 170 230 C164 198 150 180 132 176 Z"
                   fill="url(#coA)" stroke="#2a222b" stroke-width="5" stroke-linejoin="round"/>
@@ -534,6 +579,7 @@
                      C170 290 174 260 170 230 C164 198 150 180 132 176 Z" fill="#553568" opacity=".45"/>
             <path d="M88 256 C108 268 142 270 166 260" fill="none" stroke="#3c2c48" stroke-width="10" stroke-linecap="round"/>
             <rect x="116" y="254" width="17" height="18" rx="4" fill="#d9a93c" stroke="#2a222b" stroke-width="3"/>
+            <!-- arm holding the knife at chest height (default pose) -->
             <path d="M154 210 C168 200 176 186 180 174" fill="none" stroke="#2a222b" stroke-width="18" stroke-linecap="round"/>
             <path d="M154 210 C168 200 176 186 180 174" fill="none" stroke="url(#coA)" stroke-width="12" stroke-linecap="round"/>
             <circle cx="182" cy="168" r="10" fill="#f7f2dd" stroke="#2a222b" stroke-width="3.4"/>
@@ -542,12 +588,15 @@
               <rect x="176" y="146" width="20" height="9" rx="3" fill="#d9a93c" stroke="#2a222b" stroke-width="2.8"/>
               <rect x="182" y="154" width="9" height="18" rx="4" fill="#3c2c48" stroke="#2a222b" stroke-width="2.8"/>
             </g>
+            <!-- other arm -->
             <path d="M108 204 C96 218 94 234 100 246" fill="none" stroke="#2a222b" stroke-width="17" stroke-linecap="round"/>
             <path d="M108 204 C96 218 94 234 100 246" fill="none" stroke="#6a4180" stroke-width="11" stroke-linecap="round"/>
+            <!-- ruff -->
             <path d="M108 178 L100 152 L116 164 L118 140 L130 160 L138 136 L146 160 L160 142 L162 166 L176 150 L172 180
                      C154 194 126 194 108 178 Z"
                   fill="#faf6ee" stroke="#2a222b" stroke-width="3.6" stroke-linejoin="round"/>
             <path d="M108 178 C126 194 154 194 172 180" fill="none" stroke="#cdc5b6" stroke-width="2.4"/>
+            <!-- head -->
             <g class="head">
               <path d="M116 48 C88 56 76 86 82 116 C88 146 106 162 130 162
                        C148 162 160 154 166 142 L168 132
@@ -567,6 +616,17 @@
               <path d="M72 66 C100 84 154 84 180 62 L182 78 C154 100 94 100 68 80 Z"
                     fill="#3b3044" stroke="#2a222b" stroke-width="3.6" stroke-linejoin="round"/>
               <path d="M90 38 C102 26 124 20 140 24" stroke="#5c4e6a" stroke-width="3" fill="none" opacity=".55"/>
+            </g>
+            <!-- stalking pose: arm + blade raised clear of the face (only while he hunts YOU) -->
+            <g class="stalk-arm">
+              <path d="M206 214 C226 202 240 182 246 158" fill="none" stroke="#2a222b" stroke-width="15" stroke-linecap="round"/>
+              <path d="M206 214 C226 202 240 182 246 158" fill="none" stroke="url(#coA)" stroke-width="9" stroke-linecap="round"/>
+              <circle cx="248" cy="152" r="8.5" fill="#f7f2dd" stroke="#2a222b" stroke-width="3.2"/>
+              <g transform="rotate(-14 250 140)">
+                <path d="M245 52 L250 24 L255 52 L255 136 L245 136 Z" fill="#e2e7ef" stroke="#2a222b" stroke-width="3" stroke-linejoin="round"/>
+                <rect x="240" y="134" width="20" height="9" rx="3" fill="#d9a93c" stroke="#2a222b" stroke-width="2.8"/>
+                <rect x="246" y="142" width="9" height="15" rx="4" fill="#3c2c48" stroke="#2a222b" stroke-width="2.8"/>
+              </g>
             </g>
           </g>
         </svg>
@@ -598,7 +658,18 @@
 
     <!-- ================= HUD ================= -->
     <div class="hud">
-      <div class="statebar" id="statebar"><span class="dot"></span><span id="stateText">সুযোগ — এখনই মারো!</span></div>
+      <div class="statebar" id="statebar"><span class="dot"></span><span id="stateText">শুরু হচ্ছে…</span></div>
+      <div class="crownbox">
+        <svg class="crownMini" viewBox="0 0 120 84" aria-hidden="true">
+          <path d="M10 70 L14 24 L40 48 L60 12 L80 48 L106 24 L110 70 Z"
+                fill="#f4d97a" stroke="#2a222b" stroke-width="4" stroke-linejoin="round"/>
+          <rect x="8" y="64" width="104" height="16" rx="7" fill="#e7bf58" stroke="#2a222b" stroke-width="4"/>
+          <circle cx="14" cy="22" r="6" fill="#f9e493" stroke="#2a222b" stroke-width="3.2"/>
+          <circle cx="60" cy="10" r="6" fill="#f9e493" stroke="#2a222b" stroke-width="3.2"/>
+          <circle cx="106" cy="22" r="6" fill="#f9e493" stroke="#2a222b" stroke-width="3.2"/>
+        </svg>
+        <span class="rolelab" id="roleLab">তুমি <b>খুনি</b></span>
+      </div>
       <div class="panels">
         <div class="panel"><span class="lab">স্কোর</span><span class="val" id="scoreVal">0</span></div>
         <div class="panel"><span class="lab">স্ট্রিক</span><span class="val" id="streakVal">0</span></div>
@@ -636,7 +707,7 @@
 
     <!-- ================= STAB ================= -->
     <div class="action">
-      <div class="hint" id="actionHint">বোতাম চাপো — সময় মিস কোরো না</div>
+      <div class="hint" id="actionHint">রাজাকে মারো</div>
       <button class="stab" id="stabBtn" aria-label="খুন করো">STAB</button>
     </div>
 
@@ -646,14 +717,15 @@
     <div class="overlay open" id="ovTitle">
       <div class="card">
         <h1>রাজমহলের ছায়া<span class="en">Murder</span></h1>
-        <p>রাজা হাঁটছে — মাঝে মাঝে পিছু ফিরে তাকায়।<br>
-           <b>পিছু না ফেরা পর্যন্ত</b> অপেক্ষা করো, তারপর <b>STAB</b> চাপো।<br>
-           সে তাকিয়ে থাকতে দেখলে গার্ড ধরে নিয়ে যাবে!</p>
+        <p>তুমি <b>খুনি</b> — সামনে রাজা, পিছনে তুমি।<br>
+           রাজাকে মারো — <b>তুমিই রাজা</b>।<br>
+           তারপর তোমার পিছনে <b>নতুন খুনি</b> ছুরি তোলে —<br>
+           সে মারা দেওয়ার আগেই <b>ধরো</b>, না পারলে সে-ই রাজা।</p>
         <div class="btnrow">
           <button class="btn" id="btnPlay">খেলা শুরু</button>
           <button class="btn ghost" id="btnRules">নিয়ম</button>
         </div>
-        <p class="hint">স্পেস / এন্টার = STAB</p>
+        <p class="hint">স্পেস / এন্টার = আক্রমণ</p>
       </div>
     </div>
 
@@ -661,11 +733,11 @@
       <div class="card">
         <h2>নিয়ম</h2>
         <div class="rules">
-          <div><b>১.</b> রাজা সামনে হাঁটে — <b>সুযোগ</b> এলে কার্পেট সবুজ হয়, <b>STAB</b> চাপো।</div>
-          <div><b>২.</b> রাজা <b>পিছু ফেরে</b> (লাল বাতি, "!") — তখন মারলে গার্ড ধরে নেয়।</div>
-          <div><b>৩.</b> প্রতিটা হত্যা সফল হলে সময় <b>কমে আসে</b> — খেলা দ্রুত হয়।</div>
-          <div><b>৪.</b> পরপর সফল হলে <b>স্ট্রিক</b> বাড়ে, স্কোর বেশি।</div>
-          <div><b>৫.</b> ভুল সময়ে মারলে স্কোর কমবে, কিন্তু <b>জীবন অসীম</b> — খেলা চলতেই থাকে।</div>
+          <div><b>১.</b> শুরুতে তুমি <b>খুনি</b> — সামনের <b>রাজাকে</b> মারতে পারো।</div>
+          <div><b>২.</b> রাজাকে মারার পর <b>তুমিই রাজা</b>।</div>
+          <div><b>৩.</b> রাজা হলে তোমার পিছনে <b>নতুন খুনি</b> ছুরি তোলে (তুমি পিছু ফেরো, "!" দেখাও)।</div>
+          <div><b>৪.</b> তার মার আসার <b>আগেই</b> তার মাথায় চেপে ধরো — না পারলে <b>সে-ই তোমাকে মারে</b>, আর সে রাজা হয়।</div>
+          <div><b>৫.</b> তখন তুমি আবার <b>তার পিছনে খুনি</b> — চেইন চলতেই থাকে।</div>
         </div>
         <div class="btnrow"><button class="btn" id="btnRulesBack">ফিরে যাও</button></div>
       </div>
@@ -688,7 +760,6 @@
   const C = 2 * Math.PI * 50;
 
   /* ---------------- layout ---------------- */
-  const IDLE = { king: .46, assassin: .235 };
   let W = 1600, H = 900;
 
   /* sizes are computed once and shared with hit()/fx so nothing drifts */
@@ -702,19 +773,19 @@
     const kH = H * (portrait ? .42 : .60), kW = kH * (300/470);
     const aH = H * (portrait ? .30 : .37), aW = aH * (250/360);
     const ground = (portrait ? .80 : .88) * H;
-    const kx = portrait ? .635 : .46;
-    const ax = portrait ? .295 : .235;
+    // you are always on the left of the frame.
+    // hunter  → king walks ahead of you (right), you close in from behind (left)
+    // king    → you hold the frame, the rival crowds your back (right)
+    const youX  = portrait ? .36 : .33;
+    const rivalX = portrait ? .62 : .60;
 
-    L = {kH, kW, aH, aW, ground, kx, ax};
+    L = {kH, kW, aH, aW, ground, youX, rivalX};
 
-    place(king, kx, ground, kH, kW);
-    place(assassin, ax, ground, aH, aW);
+    placeSprites(role === 'king');
 
-    alertMark.style.left = (kx*W + kW*0.05) + 'px';
+    const crownX = role === 'king' ? youX : rivalX;
+    alertMark.style.left = (crownX*W + kW*0.05) + 'px';
     alertMark.style.top  = (ground - kH - H*0.015) + 'px';
-
-    hit($('hitKing'),     kx, ground, kH, kW);
-    hit($('hitAssassin'), ax, ground, aH, aW);
   }
   function place(el, xf, ground, hPx, wPx){
     el.style.width  = wPx + 'px';
@@ -730,6 +801,19 @@
     el.style.height = (hPx + padT + hPx*.08) + 'px';
   }
   addEventListener('resize', layout, {passive:true});
+
+  /* the rival "behind" pose: same spot but he leans in from the right edge */
+  function rivalCrowd(){
+    if (!L) return;
+    const {ground,aH,aW} = L;
+    // when you are king, the assassin crowds in right behind your shoulder
+    king.style.transform = 'translateX(6%)';
+    assassin.style.transform = 'translateX(-30%) scale(.94)';
+  }
+  function rivalReset(){
+    king.style.transform = '';
+    assassin.style.transform = '';
+  }
 
   /* ---------------- audio ---------------- */
   let AC = null;
@@ -754,30 +838,44 @@
     kill(){ beep(560,.09,'triangle',.06); setTimeout(()=>beep(840,.16,'triangle',.06),80); },
     caught(){ beep(200,.3,'sawtooth',.06,80); },
     turn(){ beep(300,.08,'square',.028); },
+    warn(){ beep(420,.1,'square',.05); setTimeout(()=>beep(340,.14,'square',.05),120); },
+    hurt(){ beep(170,.32,'sawtooth',.07,70); setTimeout(()=>beep(110,.2,'sawtooth',.05,60),140); },
     start(){ beep(480,.09,'triangle',.045); setTimeout(()=>beep(720,.12,'triangle',.045),80); }
   };
 
   /* ---------------- state ---------------- */
-  const BASE_SAFE = 2400, BASE_DANGER = 950;
-  const MIN_SAFE = 780, MIN_DANGER = 380;
-  const TURN_EVERY = 3;          // first look-back after N safe windows
+  /* the chain:
+     HUNT  – you are the assassin; the rival walks ahead as king  → stab him
+     KING  – you are the king; the rival comes up behind you. He raises the
+             dagger (STRIKE phase) → tap him before he lands the blow.
+     If he lands it he becomes the king and you drop back to HUNT.            */
+
+  const HUNT_TIME   = 4000;   // how long the rival stays unprotected while you're hunting
+  const RIVAL_APPROACH = 1400;// rival walks up behind you after you take the crown
+  const STRIKE_TIME = 1500;   // how long he stands behind you before he strikes
+  const LAND_GRACE  = 260;    // little window after his stab to still break free
 
   let score = 0;
   let best = +(localStorage.getItem('murder_best') || 0);
   let streak = 0;
   let level = 1;
   let running = false;
-  let danger = false;
+  let role = 'assassin';       // 'assassin' (hunting) | 'king'
+  let phase = 'idle';          // 'hunt' | 'approach' | 'strike' | 'land'
   let phaseStart = 0;
-  let phaseDur = BASE_SAFE;
-  let safeCount = 0;
+  let phaseDur = HUNT_TIME;
   let rafId = 0;
-  let dead = false;
+  let busy = false;            // an action/animation is playing
+  let shakeT = 0;
 
   $('bestVal').textContent = best;
 
-  function safeDur(){ return Math.max(MIN_SAFE, BASE_SAFE - (level-1)*150); }
-  function dangerDur(){ return Math.max(MIN_DANGER, BASE_DANGER - (level-1)*55); }
+  const phaseDurFor = kind => {
+    if (kind === 'hunt')   return Math.max(1400, HUNT_TIME - (level-1)*220);
+    if (kind === 'strike') return Math.max(650,  STRIKE_TIME - (level-1)*110);
+    if (kind === 'approach') return RIVAL_APPROACH;
+    return phaseDur;
+  };
 
   /* ---------------- toast ---------------- */
   let toastT = 0;
@@ -789,76 +887,183 @@
     toastT = setTimeout(()=>t.classList.remove('show'), ms || 1000);
   }
 
+  /* ---------------- rival dagger ---------------- */
+  function rivalKit(on){
+    const kit = assassin.querySelector('.rival-kit');
+    if (kit) kit.classList.toggle('ready', !!on);
+    // when you wear the crown, the rival is the armed threat behind you
+    assassin.classList.toggle('threat', !!on && role === 'king');
+    king.classList.toggle('threat', !!on && role === 'assassin');
+  }
+
   /* ---------------- phase machine ---------------- */
-  function setPhase(isDanger){
-    danger = isDanger;
-    document.body.classList.toggle('king-looking', danger);
-    alertMark.classList.toggle('on', danger);
-    $('stateText').textContent = danger ? 'সাবধান — রাজা তাকিয়ে আছে!' : 'সুযোগ — এখনই মারো!';
-    stabBtn.classList.toggle('ready', !danger);
-    $('actionHint').textContent = danger ? 'থামো! এখন মারলে ধরা পড়বে' : 'হ্যাঁ, এখনই STAB চাপো';
-    phaseDur = danger ? dangerDur() : safeDur();
+  function setPhase(p, silent){
+    phase = p;
     phaseStart = performance.now();
-    if (danger) sfx.turn();
+    phaseDur = phaseDurFor(p);
+
+    const kingLooking = p === 'strike' || p === 'land';
+    document.body.classList.toggle('king-looking', kingLooking);
+    alertMark.classList.toggle('on', kingLooking);
+    stabBtn.classList.toggle('ready', role === 'assassin' && p === 'hunt');
+    rivalKit(p === 'strike' || p === 'land');
+
+    if (!silent){
+      if (role === 'assassin'){
+        $('stateText').textContent = p === 'hunt' ? 'সুযোগ — রাজাকে মারো!' : 'এগিয়ে যাচ্ছেন…';
+        $('actionHint').textContent = p === 'hunt' ? 'এখনই STAB চাপো' : 'একটু অপেক্ষা করো';
+      } else {
+        $('stateText').textContent = p === 'strike' ? 'সাবধান — পিছনে খুনি!' : (p === 'approach' ? 'খুনি ঘাড়ের কাছে আসছে…' : '…');
+        $('actionHint').textContent = p === 'strike' ? 'তার আগেই ধরে ফেলো!' : 'প্রস্তুত হও';
+      }
+      if (p === 'strike') sfx.warn();
+    }
+    if (p === 'land') shakeT = performance.now();
+  }
+
+  function setRole(r){
+    role = r;
+    const youKing = r === 'king';
+    document.body.classList.toggle('you-king', youKing);
+    document.body.classList.toggle('you-hunter', !youKing);
+    $('roleLab').innerHTML = youKing
+      ? 'তুমি <b>রাজা</b> — পিছনে খুনি'
+      : 'তুমি <b>খুনি</b> — লক্ষ্য রাজা';
+
+    // where the two figures stand
+    if (L){
+      placeSprites(youKing);
+      const crownX = youKing ? L.youX : L.rivalX;
+      alertMark.style.left = (crownX*W + L.kW*0.05) + 'px';
+      alertMark.style.top  = (L.ground - L.kH - H*0.015) + 'px';
+    }
+    if (youKing) rivalKit(true); else rivalKit(false);
   }
 
   function loop(now){
     if (!running) return;
     const p = Math.min(1, (now - phaseStart) / phaseDur);
     sweep.setAttribute('stroke-dashoffset', (C * p).toFixed(1));
+
     if (p >= 1){
-      if (!danger){
-        safeCount++;
-        // first look-back comes quickly, then the king turns more often
-        if (safeCount >= TURN_EVERY){ safeCount = 0; setPhase(true); }
-        else setPhase(false);
-      } else {
-        setPhase(false);
-      }
+      if (phase === 'hunt')      { /* rival keeps walking; you may strike any time */ setPhase('hunt', true); }
+      else if (phase === 'approach'){ setPhase('strike'); }
+      else if (phase === 'strike')  { rivalLands(); return; }
     }
     rafId = requestAnimationFrame(loop);
   }
 
+  /* ---------------- start ---------------- */
   function startRun(){
-    score = 0; streak = 0; level = 1; dead = false;
+    score = 0; streak = 0; level = 1; busy = false;
     $('scoreVal').textContent = '0';
     $('streakVal').textContent = '0';
-    king.classList.remove('fallen','arriving');
-    king.style.opacity = '';
+    king.classList.remove('fallen','enter');
+    assassin.classList.remove('fallen','enter','hitflash');
+    document.body.classList.remove('caught');
     hideOverlays();
+    layout();
+    setRole('assassin');
     running = true;
-    safeCount = TURN_EVERY - 1;   // turn soon after start
-    setPhase(false);
+    setPhase('hunt');
+    sweep.setAttribute('stroke-dasharray', C.toFixed(2));
     sfx.start();
     cancelAnimationFrame(rafId);
     rafId = requestAnimationFrame(loop);
   }
 
-  /* ---------------- stab ---------------- */
-  function stab(){
-    if (!running || dead) return;
+  /* ---------------- you strike the king ---------------- */
+  function huntStrike(){
+    if (busy) return;
+    busy = true;
+    cancelAnimationFrame(rafId);
+    document.body.classList.remove('king-looking');
+    alertMark.classList.remove('on');
+    stabBtn.classList.remove('ready');
 
-    if (danger){
-      // caught
-      streak = 0;
-      $('streakVal').textContent = '0';
-      const loss = Math.min(score, 60);
-      score = Math.max(0, score - 60);
-      $('scoreVal').textContent = score;
-      sfx.caught();
-      document.body.classList.add('caught');
-      setTimeout(()=>document.body.classList.remove('caught'), 420);
-      toast(`<span class="no">✘ ধরা পড়েছ!</span> −${loss}`, 1100);
-      flashSlash(assassin, 0.35);
-      // king keeps walking; give the player a breather
-      phaseStart = performance.now() + 420;
-      return;
-    }
-
-    // success
     streak++;
-    const bonus = Math.round(200 * Math.min(1, Math.max(0, 1 - (performance.now()-phaseStart)/phaseDur)));
-    const gain = 100 + (streak-1)*50 + bonus;
+    const bonus = Math.round(150 * Math.min(1, Math.max(0, 1 - (performance.now()-phaseStart)/phaseDur)));
+    const gain = 100 + (streak-1)*40 + bonus;
+    score += gain;
+    $('scoreVal').textContent = score;
+    $('streakVal').textContent = streak;
+
+    sfx.kill();
+    flashSlash(king, 1);
+    setTimeout(()=>flashBlood(king), 80);
+    $('stateText').textContent = 'রাজা শেষ — তুমিই রাজা!';
+    $('actionHint').textContent = 'এখন পিছনে নতুন খুনি আসবে…';
+    toast(`<span class="ok">✔ রাজা নিহত</span> +${gain} · তুমি রাজা`, 1300);
+
+    // crown jumps over to you, old king falls, rival drags him off
+    king.classList.remove('walking');
+    king.classList.add('fallen');
+    setTimeout(()=>{
+      king.classList.add('enter');            // slide the corpse away
+      assassin.classList.add('walking');
+      setRole('king');                        // you hold the crown now
+      // rival appears behind you
+      setTimeout(()=>{
+        king.style.opacity = '0';
+        king.classList.remove('fallen','enter','walking');
+        void king.offsetWidth;
+        king.style.opacity = '';
+        king.classList.add('walking','enter');
+        setTimeout(()=>king.classList.remove('enter'), 500);
+        king.classList.add('behind');
+        busy = false;
+        setRole('king');
+        setPhase('approach');
+        rafId = requestAnimationFrame(loop);
+      }, 120);
+    }, 750);
+  }
+
+  /* ---------------- rival strikes you ---------------- */
+  function rivalLands(){
+    if (busy) return;
+    busy = true;
+    cancelAnimationFrame(rafId);
+    setPhase('land', true);
+    sfx.hurt();
+    flashSlash(assassin, 1.1);
+    setTimeout(()=>flashBlood(assassin), 80);
+    assassin.classList.add('hitflash');
+    document.body.classList.add('caught');
+    setTimeout(()=>document.body.classList.remove('caught'), 420);
+
+    // you lose the crown
+    streak = 0;
+    $('streakVal').textContent = '0';
+    const loss = Math.min(score, 50);
+    score = Math.max(0, score - 50);
+    $('scoreVal').textContent = score;
+    $('actionHint').textContent = 'ধরা পড়লে না!';
+    toast(`<span class="no">✘ খুনি মার দিল</span> −${loss} · সে-ই রাজা`, 1400);
+
+    setTimeout(()=>{
+      // roles swap: rival takes the crown, you step behind him
+      assassin.classList.remove('hitflash');
+      setRole('assassin');
+      king.classList.remove('behind');
+      busy = false;
+      setPhase('hunt');
+      rafId = requestAnimationFrame(loop);
+    }, 900);
+  }
+
+  /* ---------------- you catch the rival instead ---------------- */
+  function kingDefends(){
+    if (busy) return;
+    busy = true;
+    cancelAnimationFrame(rafId);
+    document.body.classList.remove('king-looking');
+    alertMark.classList.remove('on');
+    rivalKit(false);
+
+    streak++;
+    const bonus = Math.round(150 * Math.min(1, Math.max(0, 1 - (performance.now()-phaseStart)/phaseDur)));
+    const gain = 120 + (streak-1)*40 + bonus;
     score += gain;
     level++;
     $('scoreVal').textContent = score;
@@ -867,33 +1072,37 @@
 
     sfx.kill();
     flashSlash(king, 1);
-    setTimeout(()=>flashBlood(king), 90);
+    setTimeout(()=>flashBlood(king), 80);
+    $('stateText').textContent = 'খুনিকে ধরেছ — তুমি বেঁচে গেছ!';
+    $('actionHint').textContent = 'আবার সে পিছনে…';
+    toast(`<span class="ok">✔ খুনিকে ধরেছ</span> +${gain}`, 1200);
 
-    dead = true;
-    cancelAnimationFrame(rafId);
-    document.body.classList.remove('king-looking');
-    alertMark.classList.remove('on');
-    stabBtn.classList.remove('ready');
-    king.classList.remove('walking');
-    king.classList.add('fallen');
-    $('stateText').textContent = 'শিকার সফল!';
-    $('actionHint').textContent = 'পরের রাজা আসছে…';
-    toast(`<span class="ok">✔ সফল হত্যা</span> +${gain}${streak>1?' · স্ট্রিক ×'+streak:''}`, 1200);
+    king.classList.add('hitflash');
+    setTimeout(()=>king.classList.remove('hitflash'), 500);
 
-    setTimeout(() => {
-      // next victim walks in from the right, faster
-      king.classList.remove('fallen','walking');
-      king.classList.add('arriving');
-      void king.offsetWidth;
-      king.classList.remove('arriving');
-      king.classList.add('walking','enter');
-      setTimeout(()=>king.classList.remove('enter'), 520);
-      dead = false;
-      safeCount = TURN_EVERY - 1;
-      running = true;
-      setPhase(false);
-      rafId = requestAnimationFrame(loop);
-    }, 1250);
+    setTimeout(()=>{
+      king.classList.remove('behind','enter');
+      king.classList.add('walking','enter');   // he is sent back behind, walks off then returns
+      setTimeout(()=>{
+        king.classList.add('behind');
+        king.classList.remove('enter');
+        busy = false;
+        setPhase('approach');
+        rafId = requestAnimationFrame(loop);
+      }, 420);
+    }, 700);
+  }
+
+  /* ---------------- the one input ---------------- */
+  function attack(){
+    if (!running || busy) return;
+    if (role === 'assassin' && phase === 'hunt')        { huntStrike();   return; }
+    if (role === 'king' && (phase === 'strike' || phase === 'land')){ kingDefends(); return; }
+    if (role === 'king' && phase === 'approach'){
+      // swinging too early = nothing but a wasted swing
+      toast('<span class="no">এখনো প্রস্তুত না!</span>', 700);
+      sfx.hurt();
+    }
   }
 
   /* ---------------- fx ---------------- */
@@ -924,10 +1133,28 @@
     document.querySelectorAll('.overlay').forEach(o=>o.classList.toggle('open', o.id === id));
   }
 
+  /* ---------------- sprite positions per role ---------------- */
+  /* portrait/landscape sizes live in L; the crowned actor is YOU when you are
+     king, otherwise the crown belongs to the rival walking ahead of you.      */
+  function placeSprites(youKing){
+    if (!L) return;
+    const {kH,kW,aH,aW,ground,youX,rivalX} = L;
+
+    if (youKing){
+      place(king,     youX,  ground, kH, kW);   // you wear the crown
+      place(assassin, rivalX, ground, aH, aW);  // rival on your back
+    } else {
+      place(king,     rivalX, ground, kH, kW);  // rival wears the crown
+      place(assassin, youX,   ground, aH, aW);  // you are hunting him
+    }
+    hit($('hitKing'),     youKing ? youX : rivalX, ground, kH, kW);
+  }
+
   /* ---------------- input ---------------- */
-  stabBtn.addEventListener('click', e => { e.preventDefault(); stab(); });
-  $('hitKing').addEventListener('click', e => { e.preventDefault(); stab(); });
-  $('hitAssassin').addEventListener('click', e => { e.preventDefault(); stab(); });
+  stabBtn.addEventListener('click', e => { e.preventDefault(); attack(); });
+  $('hitKing').addEventListener('click', e => { e.preventDefault(); attack(); });
+  king.querySelector('svg').addEventListener('click', e => { e.preventDefault(); attack(); });
+  assassin.querySelector('svg').addEventListener('click', e => { e.preventDefault(); attack(); });
   try {
     document.body.classList.add(window.matchMedia && window.matchMedia('(pointer: coarse)').matches
       ? 'device-touch' : 'device-desktop');
@@ -943,7 +1170,7 @@
         return;
       }
       e.preventDefault();
-      stab();
+      attack();
     }
   });
 
