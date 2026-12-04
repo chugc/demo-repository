@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 640" width="400" height="640" overflow="visible">
+ <defs>
+    <linearGradient id="bannerman-cloth" x1="0" y1="0" x2="1" y2=".25">
+      <stop offset="0" stop-color="#4f8fc0"/><stop offset=".45" stop-color="#2f6390"/><stop offset="1" stop-color="#1b3f5e"/>
+    </linearGradient>
+    <linearGradient id="bannerman-skin" x1=".1" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#fff6e2"/><stop offset=".55" stop-color="#f2e2c6"/><stop offset="1" stop-color="#d8bb95"/>
+    </linearGradient>
+    <linearGradient id="bannerman-hair" x1="0" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#7d5440"/><stop offset="1" stop-color="#3a2318"/>
+    </linearGradient>
+    <linearGradient id="bannerman-metal" x1="0" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#e6ebf4"/><stop offset=".45" stop-color="#b7bdca"/><stop offset="1" stop-color="#7a8090"/>
+    </linearGradient>
+    <linearGradient id="bannerman-gold" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0" stop-color="#fbe9a8"/><stop offset=".45" stop-color="#e5bd55"/><stop offset="1" stop-color="#a87c1d"/>
+    </linearGradient>
+    <linearGradient id="bannerman-rim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity=".65"/><stop offset=".45" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="bannerman-shade" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#120a12" stop-opacity=".45"/><stop offset=".55" stop-color="#120a12" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="bannerman-blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>
+  </defs>
+ <g class="char char-bannerman">
+  <ellipse cx="206" cy="612" rx="112" ry="16" fill="#0d070d" opacity=".38" filter="url(#bannerman-blur)"/>
+  <!-- standard: pole on his far side, banner streaming away from the face -->
+  <g class="weapon">
+    <path d="M122 74 L138 108 L106 108 Z" fill="url(#bannerman-gold)" stroke="#221b22" stroke-width="3.6" stroke-linejoin="round"/>
+    <rect x="117" y="104" width="11" height="506" rx="5" fill="url(#bannerman-metal)" stroke="#221b22" stroke-width="4"/>
+    <path d="M117 128 C88 110 50 110 22 124 L22 204 L46 190 L22 268 C50 258 88 258 117 280 Z"
+          fill="url(#bannerman-cloth)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M117 128 C88 110 50 110 22 124 L22 204 L46 190 L22 268 C50 258 88 258 117 280 Z"
+          fill="url(#bannerman-rim)" opacity=".22"/>
+    <path d="M112 136 C86 120 56 118 32 128" fill="none" stroke="url(#bannerman-gold)" stroke-width="4" opacity=".85"/>
+    <path d="M112 272 C86 256 56 254 32 264" fill="none" stroke="url(#bannerman-gold)" stroke-width="4" opacity=".85"/>
+    <path d="M44 168 L50 146 L62 162 L74 138 L86 162 L98 144 L102 170 Z"
+          fill="url(#bannerman-gold)" stroke="#221b22" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="70" cy="192" r="9" fill="none" stroke="url(#bannerman-gold)" stroke-width="3.2"/>
+    <circle cx="70" cy="192" r="3" fill="url(#bannerman-gold)"/>
+  </g>
+  <!-- legs -->
+  <path d="M192 458 C188 508 188 560 192 594 L224 594 C220 556 222 508 228 458 Z"
+        fill="url(#bannerman-cloth)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M156 458 C152 508 152 560 156 594 L188 594 C184 556 186 508 190 458 Z"
+        fill="#24506f" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M152 592 l36 0 l12 12 l-50 0 z" fill="#33292a" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M188 592 l36 0 l12 12 l-50 0 z" fill="#2b2324" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- tabard -->
+  <path d="M176 300 C144 318 134 380 140 442 C144 476 160 492 182 490 L246 486
+           C272 482 282 452 278 414 C272 348 252 312 224 298 Z"
+        fill="url(#bannerman-cloth)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M224 298 C252 312 272 348 278 414 C282 452 272 482 246 486 L208 490
+           C236 462 246 386 234 330 Z" fill="url(#bannerman-shade)"/>
+  <path d="M176 300 C152 316 140 358 136 404 C150 356 168 326 198 312 Z" fill="url(#bannerman-rim)" opacity=".55"/>
+  <!-- gold tabard trim + emblem -->
+  <path d="M214 302 L216 486" stroke="url(#bannerman-gold)" stroke-width="7"/>
+  <path d="M216 360 L216 470" stroke="#f4d97a" stroke-width="2" opacity=".5"/>
+  <circle cx="216" cy="412" r="26" fill="none" stroke="url(#bannerman-gold)" stroke-width="5"/>
+  <path d="M204 412 L210 396 L216 406 L222 392 L228 406 L234 396 L240 412 Z" fill="url(#bannerman-gold)"/>
+  <!-- belt -->
+  <path d="M142 440 C172 460 226 462 274 446" fill="none" stroke="#3a2a22" stroke-width="13" stroke-linecap="round"/>
+  <rect x="196" y="438" width="24" height="22" rx="5" fill="url(#bannerman-gold)" stroke="#221b22" stroke-width="4"/>
+  <!-- far arm gripping the pole -->
+  <path d="M174 328 C162 342 144 350 128 352" fill="none" stroke="#221b22" stroke-width="22" stroke-linecap="round"/>
+  <path d="M174 328 C162 342 144 350 128 352" fill="none" stroke="#24506f" stroke-width="15" stroke-linecap="round"/>
+  <circle cx="124" cy="352" r="12" fill="url(#bannerman-skin)" stroke="#221b22" stroke-width="4"/>
+  <!-- near arm, fist resting at the belt -->
+  <path d="M256 344 C278 352 292 372 296 394" fill="none" stroke="#221b22" stroke-width="23" stroke-linecap="round"/>
+  <path d="M256 344 C278 352 292 372 296 394" fill="none" stroke="url(#bannerman-cloth)" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="299" cy="400" r="12" fill="url(#bannerman-skin)" stroke="#221b22" stroke-width="4"/>
+  <!-- collar -->
+  <path d="M176 300 L166 274 L188 286 L192 258 L204 282 L216 254 L226 282 L244 260 L246 292 L262 276 L258 304
+           C232 322 198 322 176 300 Z"
+        fill="#f7f1e2" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+  <!-- head + cap -->
+  <g class="head">
+    
+    <path d="M190 130 C150 144 136 188 144 230 C152 272 178 296 210 294
+             C234 292 250 280 258 264 L260 250
+             C280 247 320 240 340 229 C350 224 349 212 338 209
+             L264 195 L262 172 C259 142 232 118 200 112 Z"
+          fill="url(#bannerman-skin)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M148 218 C152 266 180 292 212 292 C236 290 252 278 258 262
+             C232 268 204 254 188 228 C170 200 164 162 178 134 C156 156 146 186 148 218 Z"
+          fill="#d8bb95" opacity=".45"/>
+    <path d="M268 208 C296 210 324 214 340 216" stroke="#221b22" stroke-width="2.6" fill="none" opacity=".35"/>
+    <ellipse cx="328" cy="222" rx="3.2" ry="2.2" fill="#221b22" opacity=".5"/>
+    <path d="M252 186 C268 174 300 176 312 188 C296 202 268 202 252 196 Z"
+          fill="#fffdf6" stroke="#221b22" stroke-width="4" stroke-linejoin="round"/>
+    <circle cx="290" cy="189" r="5.4" fill="#221b22"/><circle cx="288" cy="187" r="1.7" fill="#fff"/>
+    <path d="M244 170 C264 156 298 158 310 172" fill="none" stroke="#221b22" stroke-width="7.5" stroke-linecap="round"/>
+    <path d="M258 248 C274 256 292 254 302 246" fill="none" stroke="#221b22" stroke-width="4" stroke-linecap="round"/>
+    <path d="M150 176 C146 112 196 74 250 82 C296 90 320 124 318 162
+             C298 134 266 120 230 122 C194 124 168 142 150 176 Z"
+          fill="url(#bannerman-hair)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M152 168 C150 112 196 80 244 86 C220 84 190 98 172 126 C160 146 154 158 152 168 Z" fill="url(#bannerman-rim)" opacity=".45"/>
+    <path d="M158 128 C168 96 208 80 246 86 C270 90 282 102 286 118 C268 132 232 140 200 138 C180 136 166 134 158 128 Z"
+          fill="#1f3f57" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M156 124 C186 144 246 144 288 124 L290 142 C246 164 186 164 152 142 Z"
+          fill="#2f6390" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M254 92 C270 64 300 56 318 66 C302 72 288 84 280 100 Z" fill="#e0c98e" stroke="#221b22" stroke-width="3.6" stroke-linejoin="round"/>
+  </g>
+ </g>
+</svg>

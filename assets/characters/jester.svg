@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 640" width="400" height="640" overflow="visible">
+ <defs>
+    <linearGradient id="jester-cloth" x1="0" y1="0" x2="1" y2=".25">
+      <stop offset="0" stop-color="#b183d2"/><stop offset=".45" stop-color="#8b5bb0"/><stop offset="1" stop-color="#5d3680"/>
+    </linearGradient>
+    <linearGradient id="jester-skin" x1=".1" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#fffdf5"/><stop offset=".55" stop-color="#faf6ea"/><stop offset="1" stop-color="#e2d4bb"/>
+    </linearGradient>
+    <linearGradient id="jester-hair" x1="0" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#f0d473"/><stop offset="1" stop-color="#8d6f1c"/>
+    </linearGradient>
+    <linearGradient id="jester-metal" x1="0" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#e6ebf4"/><stop offset=".45" stop-color="#b7bdca"/><stop offset="1" stop-color="#7a8090"/>
+    </linearGradient>
+    <linearGradient id="jester-gold" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0" stop-color="#fbe9a8"/><stop offset=".45" stop-color="#e5bd55"/><stop offset="1" stop-color="#a87c1d"/>
+    </linearGradient>
+    <linearGradient id="jester-rim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity=".65"/><stop offset=".45" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="jester-shade" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#120a12" stop-opacity=".45"/><stop offset=".55" stop-color="#120a12" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="jester-blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>
+  </defs>
+ <g class="char char-jester">
+  <ellipse cx="200" cy="612" rx="110" ry="16" fill="#0d070d" opacity=".38" filter="url(#jester-blur)"/>
+  <!-- marotte staff, held low in front of the belly -->
+  <g class="weapon">
+    <rect x="314" y="416" width="11" height="180" rx="5" fill="#c9a24a" stroke="#221b22" stroke-width="4"/>
+    <circle cx="320" cy="400" r="26" fill="url(#jester-cloth)" stroke="#221b22" stroke-width="4.5"/>
+    <circle cx="310" cy="394" r="5" fill="#221b22"/><circle cx="330" cy="394" r="5" fill="#221b22"/>
+    <path d="M310 410 C316 416 324 416 330 410" fill="none" stroke="#221b22" stroke-width="4" stroke-linecap="round"/>
+    <path d="M296 382 C288 364 298 348 310 354 C322 360 316 376 312 384 Z" fill="#8b5bb0" stroke="#221b22" stroke-width="3.4" stroke-linejoin="round"/>
+    <path d="M330 380 C334 360 352 352 360 362 C366 372 352 384 342 388 Z" fill="#8b5bb0" stroke="#221b22" stroke-width="3.4" stroke-linejoin="round"/>
+    <circle cx="308" cy="352" r="6" fill="#f4d97a" stroke="#221b22" stroke-width="2.6"/>
+    <circle cx="359" cy="360" r="6" fill="#f4d97a" stroke="#221b22" stroke-width="2.6"/>
+    <path d="M294 384 C306 374 334 374 346 384" fill="none" stroke="#e5bd55" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <!-- legs with curled shoes -->
+  <path d="M196 456 C192 504 192 556 196 590 L226 590 C222 552 224 504 230 456 Z"
+        fill="#b183d2" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M160 456 C156 504 156 556 160 590 L192 590 C188 552 190 504 194 456 Z"
+        fill="#c8a33c" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M156 588 l30 0 c14 0 20 6 26 14 c-10 6 -24 4 -34 -2 l-22 0 z" fill="#7c5a12" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M192 588 l30 0 c14 0 20 6 26 14 c-10 6 -24 4 -34 -2 l-22 0 z" fill="#5d3680" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- motley body: split colours -->
+  <path d="M178 300 C146 320 136 382 142 444 C146 478 162 494 184 492 L248 488
+           C274 484 282 452 278 414 C272 348 252 314 224 300 Z"
+        fill="url(#jester-cloth)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M224 300 L212 300 L208 492 L248 488 C274 484 282 452 278 414 C272 348 252 314 224 300 Z"
+        fill="#d3a63f" opacity=".95"/>
+  <path d="M224 300 L212 300 L208 492 L248 488 C274 484 282 452 278 414 C272 348 252 314 224 300 Z" fill="url(#jester-shade)" opacity=".7"/>
+  <path d="M178 300 C154 318 142 358 138 404 C152 356 170 328 200 314 Z" fill="url(#jester-rim)" opacity=".5"/>
+  <!-- zigzag hem -->
+  <path d="M142 480 L160 492 L172 476 L190 494 L206 478 L222 496 L240 480 L256 494 L272 478 L280 470"
+        fill="none" stroke="#e5bd55" stroke-width="6" stroke-linejoin="round"/>
+  <!-- belt with bells -->
+  <path d="M144 442 C174 462 228 464 276 448" fill="none" stroke="#3a2a22" stroke-width="13" stroke-linecap="round"/>
+  <circle cx="164" cy="456" r="7" fill="url(#jester-gold)" stroke="#221b22" stroke-width="3"/>
+  <circle cx="252" cy="460" r="7" fill="url(#jester-gold)" stroke="#221b22" stroke-width="3"/>
+  <!-- near arm on the staff -->
+  <path d="M256 344 C286 366 306 410 314 452" fill="none" stroke="#221b22" stroke-width="22" stroke-linecap="round"/>
+  <path d="M256 344 C286 366 306 410 314 452" fill="none" stroke="#b183d2" stroke-width="15" stroke-linecap="round"/>
+  <circle cx="317" cy="458" r="12" fill="url(#jester-skin)" stroke="#221b22" stroke-width="4"/>
+  <!-- far arm flung out -->
+  <path d="M172 324 C150 340 134 364 128 388" fill="none" stroke="#221b22" stroke-width="21" stroke-linecap="round"/>
+  <path d="M172 324 C150 340 134 364 128 388" fill="none" stroke="#c8a33c" stroke-width="14" stroke-linecap="round"/>
+  <circle cx="126" cy="393" r="11" fill="url(#jester-skin)" stroke="#221b22" stroke-width="4"/>
+  <!-- floppy collar with bells -->
+  <path d="M178 300 L164 268 L190 284 L192 252 L206 280 L216 246 L228 280 L244 252 L248 288 L268 268 L260 306
+           C232 326 198 324 178 300 Z"
+        fill="#f4efe2" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+  <circle cx="150" cy="286" r="7" fill="url(#jester-gold)" stroke="#221b22" stroke-width="3"/>
+  <circle cx="272" cy="290" r="7" fill="url(#jester-gold)" stroke="#221b22" stroke-width="3"/>
+  <!-- head -->
+  <g class="head">
+    
+    <path d="M190 130 C150 144 136 188 144 230 C152 272 178 296 210 294
+             C234 292 250 280 258 264 L260 250
+             C280 247 320 240 340 229 C350 224 349 212 338 209
+             L264 195 L262 172 C259 142 232 118 200 112 Z"
+          fill="url(#jester-skin)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M148 218 C152 266 180 292 212 292 C236 290 252 278 258 262
+             C232 268 204 254 188 228 C170 200 164 162 178 134 C156 156 146 186 148 218 Z"
+          fill="#e2d4bb" opacity=".45"/>
+    <path d="M268 208 C296 210 324 214 340 216" stroke="#221b22" stroke-width="2.6" fill="none" opacity=".35"/>
+    <ellipse cx="328" cy="222" rx="3.2" ry="2.2" fill="#221b22" opacity=".5"/>
+    <path d="M252 186 C268 174 300 176 312 188 C296 202 268 202 252 196 Z"
+          fill="#fffdf6" stroke="#221b22" stroke-width="4" stroke-linejoin="round"/>
+    <circle cx="290" cy="189" r="5.4" fill="#221b22"/><circle cx="288" cy="187" r="1.7" fill="#fff"/>
+    <path d="M244 170 C264 156 298 158 310 172" fill="none" stroke="#221b22" stroke-width="7.5" stroke-linecap="round"/>
+    <path d="M254 246 C270 266 296 264 308 250" fill="none" stroke="#221b22" stroke-width="4.5" stroke-linecap="round"/>
+       <path d="M258 252 C272 262 292 261 302 252" fill="none" stroke="#fff" stroke-width="3" opacity=".55"/>
+    <path d="M232 198 C244 192 258 192 268 198" fill="none" stroke="#c9484f" stroke-width="5" stroke-linecap="round" opacity=".8"/>
+    <circle cx="310" cy="214" r="9" fill="#c9484f" opacity=".5"/>
+    
+    
+    <!-- fool's cap: snug band, one horn drooping left, one flicking right -->
+    <path d="M166 170 C138 148 106 154 94 180 C86 197 97 210 108 205 C124 197 144 182 166 170 Z"
+          fill="#b183d2" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M290 158 C312 134 336 134 344 148 C350 159 341 170 332 167 C320 163 304 161 290 158 Z"
+          fill="#b183d2" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+    <circle cx="104" cy="203" r="10" fill="url(#jester-gold)" stroke="#221b22" stroke-width="3.2"/>
+    <circle cx="342" cy="148" r="9.5" fill="url(#jester-gold)" stroke="#221b22" stroke-width="3.2"/>
+    <path d="M148 174 C162 122 212 100 262 114 C288 121 302 138 306 162
+             C282 180 240 190 200 186 C174 184 156 180 148 174 Z"
+          fill="url(#jester-cloth)" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M150 176 C176 186 216 190 250 186" fill="none" stroke="#5d3680" stroke-width="6" opacity=".55"/>
+    <path d="M156 146 C184 120 222 112 256 122" fill="none" stroke="#b183d2" stroke-width="4.5" opacity=".9"/>
+    <path d="M200 130 C210 122 224 122 232 128" fill="none" stroke="#e5bd55" stroke-width="4" opacity=".85"/>
+  </g>
+ </g>
+</svg>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>রাজমহল — ৪ ক্যারেক্টার (3D)</title>
+<title>রাজমহল — সাতজন, এক সিংহাসন</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+Bengali:wght@400;700;900&display=swap');
 
@@ -45,8 +45,10 @@
     display:grid;gap:clamp(10px,1.6vw,20px);
     grid-template-columns:repeat(4,minmax(0,1fr));
   }
-  @media (max-width:900px){ .stage{grid-template-columns:repeat(2,minmax(0,1fr))} }
-  @media (max-width:420px){ .sub{display:none} }
+  @media (max-width:1000px){ .stage{grid-template-columns:repeat(3,minmax(0,1fr))} }
+  @media (max-width:700px){ .stage{grid-template-columns:repeat(2,minmax(0,1fr))} }
+  @media (max-width:420px){ .stage{grid-template-columns:1fr} }
+  @media (max-width:520px){ .sub{display:none} }
 
   .card{
     position:relative;border-radius:clamp(12px,1.4vw,20px);overflow:hidden;
@@ -133,10 +135,10 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>রাজমহল — চার ক্যারেক্টার<small>Volumetric SVG · 3D Light</small></h1>
+    <h1>রাজমহল — সাতজন<small>7 roles · one throne · 3D light</small></h1>
     <p class="sub">
       আলো-ছায়া, রিম-লাইট আর কাস্ট-শ্যাডো দিয়ে <b>৩D ভলিউম</b>।
-      কার্ডে ক্লিক/হোভার করলে আলো সরে যায় — ঠিক যেমনটা খেলার ভেতরে হবে।
+      কার্ডে <b>ক্লিক</b> করলে সেই চরিত্রের গায়ে <b>রাজপোশাক</b> পরে যায় — গেমে ঠিক এভাবেই রাজা বদলায়।
     </p>
   </header>
 
@@ -146,12 +148,13 @@
 
   <div class="notes">
     <div class="note"><b>একই অ্যাসেট:</b> প্রতিটা চরিত্র <code>assets/characters/*.svg</code> — গেমে সরাসরি এগুলোই বসানো হয়েছে, তাই পরে বদলালেও দুই জায়গায় একই দেখাবে।</div>
+    <div class="note"><b>রাজপোশাক আলাদা:</b> <code>royalkit.svg</code> কেবল মুকুট + রয়াল রোব + এর্মিন — যে-ই রাজাকে মারবে, তার গায়ে এই একই কিট বসে যায়। কোনো আলাদা "রাজা" চরিত্র নেই।</div>
     <div class="note"><b>৩D কীভাবে:</b> গ্রেডিয়েন্ট ভলিউম র‍্যাম্প, বাঁ-দিকে রিম লাইট, ডান-দিকে কোর শ্যাডো, মাটিতে ব্লার করা কাস্ট শ্যাডো — কোনো WebGL ছাড়াই।</div>
     <div class="note"><b>অ্যানিমেশন হুক:</b> প্রতিটা ফাইলে <code>.head</code>, <code>.crown</code> আর <code>.weapon</code> গ্রুপ আছে — মাথা ঘোরানো, মুকুট নাড়ানো বা অস্ত্র তোলা সবই CSS/JS দিয়ে করা যাবে।</div>
   </div>
 
   <footer>
-    <code>index-characters.html</code> · ফাইল: <code>assets/characters/king.svg · assassin.svg · guard.svg · queen.svg</code>
+    <code>index-characters.html</code> · ফাইল: <code>assets/characters/player.svg · assassin.svg · vizier.svg · guard.svg · bannerman.svg · jester.svg · rebel.svg · royalkit.svg</code>
   </footer>
 </div>
 
@@ -159,41 +162,72 @@
 (function(){
   'use strict';
   const CAST = [
-    {file:'king',     name:'রাজা',  en:'THE KING',      badge:'খেলা: লক্ষ্য'},
-    {file:'assassin', name:'খুনি',  en:'THE ASSASSIN',  badge:'খেলা: তুমি'},
-    {file:'guard',    name:'গার্ড',  en:'THE GUARD',     badge:'রক্ষী'},
-    {file:'queen',    name:'রানী',  en:'THE QUEEN',     badge:'রাজদরবার'}
+    {file:'player',    name:'তুমি',       en:'THE PLAYER',    badge:'খেলা: তুমি'},
+    {file:'assassin',  name:'খুনি',       en:'THE ASSASSIN',  badge:'AI · ছুরি'},
+    {file:'vizier',    name:'উজির',       en:'THE VIZIER',    badge:'AI · ষড়যন্ত্র'},
+    {file:'guard',     name:'সৈনিক',      en:'THE SOLDIER',   badge:'AI · তলোয়ার'},
+    {file:'bannerman', name:'পতাকাবাহক',  en:'THE BANNERMAN', badge:'AI · পতাকা'},
+    {file:'jester',    name:'ভাঁড়',       en:'THE JESTER',    badge:'AI · খুনসুটি'},
+    {file:'rebel',     name:'বিদ্রোহী',   en:'THE REBEL',     badge:'AI · বিদ্রোহ'}
   ];
   const stage = document.getElementById('stage');
+  const cards = [];
 
-  CAST.forEach((c, i) => {
+  const KIT_CSS = `
+    .figwrap{position:absolute;inset:0}
+    .figwrap img{width:100%;height:100%;object-fit:contain;object-position:bottom;display:block}
+    .figwrap .kit{position:absolute;inset:0;opacity:0;transition:opacity .3s, transform .35s;
+      transform:scale(.96);transform-origin:50% 100%}
+    .figwrap .kit img{width:100%;height:100%}
+    .card.crowned .figwrap .kit{opacity:1;transform:scale(1)}
+    .card.crowned{border-color:rgba(244,217,122,.9);box-shadow:0 30px 60px rgba(0,0,0,.6),0 0 46px rgba(217,169,60,.35)}
+    .card.crowned .tag{background:rgba(217,169,60,.85);color:#231708;border-color:rgba(255,240,200,.8)}
+    .card.crowned .tag::after{content:' · রাজা'}
+  `;
+  const style = document.createElement('style'); style.textContent = KIT_CSS; document.head.appendChild(style);
+
+  CAST.forEach((c,i) => {
     const card = document.createElement('div');
     card.className = 'card';
     card.tabIndex = 0;
-    card.setAttribute('role','figure');
-    card.setAttribute('aria-label', c.name);
+    card.setAttribute('role','button');
+    card.setAttribute('aria-label', c.name + ' — রাজপোশাক পরাও');
     card.innerHTML = `
-      <span class="tag">0${i+1} · 3D</span>
-      <div class="figure"><img src="assets/characters/${c.file}.svg" alt="${c.name}" loading="eager"></div>
+      <span class="tag">0${i+1} · ${c.file==='player'?'তুমি':'AI'}</span>
+      <div class="figure">
+        <div class="figwrap">
+          <img src="assets/characters/${c.file}.svg" alt="${c.name}" loading="eager">
+          <div class="kit"><img src="assets/characters/royalkit.svg" alt="রাজপোশাক" loading="eager"></div>
+        </div>
+      </div>
       <div class="plate">
         <span class="nm">${c.name}<small>${c.en}</small></span>
         <span class="badge">${c.badge}</span>
       </div>`;
 
-    // subtle pointer-driven 3D tilt (light + perspective together)
     card.addEventListener('pointermove', ev => {
       const r = card.getBoundingClientRect();
       const px = (ev.clientX - r.left) / r.width - .5;
       const py = (ev.clientY - r.top) / r.height - .5;
       card.style.transform =
         `perspective(900px) rotateY(${(-px*14).toFixed(2)}deg) rotateX(${(py*10).toFixed(2)}deg) translateY(-6px) scale(1.02)`;
-      card.style.setProperty('--lx', (50 + px*40) + '%');
     });
     card.addEventListener('pointerleave', () => { card.style.transform = ''; });
+    card.addEventListener('click', () => crownOnly(card));
+    card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); crownOnly(card); } });
 
     stage.appendChild(card);
+    cards.push(card);
   });
+
+  /* only one body can wear the kit: the seat passes to whoever you tap */
+  function crownOnly(card){
+    const on = card.classList.contains('crowned');
+    cards.forEach(c => c.classList.remove('crowned'));
+    if (!on) card.classList.add('crowned');
+  }
 })();
 </script>
+
 </body>
 </html>

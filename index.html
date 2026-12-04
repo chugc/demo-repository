@@ -42,15 +42,53 @@
     .panel{min-width:3.6em;padding:.3em .55em}
   }
   .sprite-layer{position:absolute;inset:0;pointer-events:none}
+  #court{pointer-events:none}
+  #court .actor{pointer-events:auto}
   .sprite:focus{outline:none}
 
-  .actor{position:absolute;transform-origin:50% 100%}
+  .actor{position:absolute;transform-origin:50% 100%;pointer-events:auto;cursor:pointer;
+         transition:left .25s ease, top .25s ease, width .25s ease, height .25s ease}
   .actor svg{display:block;width:100%;height:100%;overflow:visible}
   .actor .head{transform-box:fill-box;transform-origin:50% 62%;transition:transform .16s ease}
-  .actor .dagger{transform-box:fill-box;transform-origin:50% 90%;transition:transform .12s ease}
-  /* rival raises the knife over his head while he closes in on you */
-  .actor[data-role="assassin"].threat .dagger.raise{transform:rotate(-120deg) translate(4px,-6px)}
-  .actor .crown{transform-box:fill-box;transform-origin:50% 100%}
+
+  /* the royal kit: robe behind the body, collar + crown in front of it */
+  .kit{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
+       opacity:0;transition:opacity .3s ease}
+  .kit svg{width:100%;height:100%;display:block;overflow:visible}
+  .sprite{position:relative;width:100%;height:100%}
+  .actor.crowned .kit{opacity:1}
+  /* a crowned body takes its own hat off */
+  .actor.crowned .hat{opacity:0;transition:opacity .25s}
+  .actor.crowned .head .hat{opacity:0}
+  .hat{transition:opacity .25s}
+
+  /* roster chips under the crown box: who is in the court, who wears the kit */
+  .court{position:absolute;top:3.6em;left:.85em;display:flex;flex-wrap:wrap;gap:.28em;
+         max-width:min(54%,27em);pointer-events:none}
+  .chip{display:flex;align-items:center;gap:.34em;font-size:.62em;letter-spacing:.02em;
+        background:rgba(12,8,11,.72);border:1px solid rgba(217,169,60,.22);border-radius:99px;
+        padding:.16em .55em .16em .38em;color:#e8dcc4;white-space:nowrap}
+  .chip i{width:.55em;height:.55em;border-radius:50%;display:block}
+  .chip.me{border-color:rgba(122,226,168,.7);box-shadow:0 0 10px rgba(122,226,168,.22)}
+  .chip.king{border-color:rgba(244,217,122,.9);background:rgba(60,40,10,.8);color:#ffeec2}
+
+  /* where the player stands */
+  .actor.crowned{z-index:6}
+  .actor.you{filter:drop-shadow(0 0 10px rgba(126,226,168,.55))}
+  .actor.targeted{z-index:7}
+  .actor.you::after{
+    content:'তুমি';position:absolute;left:50%;bottom:-1.35em;transform:translateX(-50%);
+    font-size:clamp(9px,.85vw,13px);font-weight:900;color:#0f2a1c;background:#7ee2a8;
+    padding:.05em .6em;border-radius:99px;box-shadow:0 3px 10px rgba(0,0,0,.45);white-space:nowrap;
+  }
+
+  /* the one you can strike right now */
+  /* targeted = the one you may hit. no infinite animation: once a body has a CSS
+     animation, the .leave animation can never take over on the same element */
+  .actor.targeted{filter:drop-shadow(0 0 16px rgba(255,196,90,.95))}
+  .actor.targeted.you{filter:drop-shadow(0 0 18px rgba(255,196,90,.95)) drop-shadow(0 0 10px rgba(126,226,168,.5))}
+  .actor.hit{animation:hitPop .18s ease-out}
+  @keyframes hitPop{0%{transform:scale(1)}45%{transform:scale(1.06) translateY(-3px)}100%{transform:scale(1)}}
 
   /* walking bob */
   .walking .bob{animation:bob 1.05s ease-in-out infinite}
@@ -61,63 +99,13 @@
     75%{transform:translateY(-3px) rotate(.5deg)}
   }
 
-  /* king turns around -> alternate profile is swapped in (no mirroring) */
-  /* 3D king: he wheels round on the spot, so 'danger' read is motion + light */
-  .actor[data-role="king"] .head{transition:transform .22s cubic-bezier(.4,1.6,.5,1)}
-  body.king-looking .actor[data-role="king"] .head{transform:scaleX(-.92) rotate(-4deg)}
-  body.king-looking .actor[data-role="king"] .crown{transform:translate(-10px,2px) rotate(-6deg)}
-
-  /* ---------- crown / role chip (top-left) ---------- */
-  .crownbox{
-    position:absolute;top:.85em;left:.85em;display:flex;align-items:center;gap:.5em;
-    background:linear-gradient(180deg,rgba(26,16,22,.92),rgba(12,8,11,.96));
-    border:2px solid rgba(217,169,60,.34);border-radius:99px;padding:.28em .9em .28em .35em;
-    box-shadow:0 6px 18px rgba(0,0,0,.45);pointer-events:none;
-  }
-  .crownMini{width:clamp(24px,2.4vw,42px);height:auto;display:block;transition:transform .3s,filter .3s}
-  body.you-king .crownMini{filter:drop-shadow(0 0 10px rgba(244,217,122,.85));transform:scale(1.08)}
-  body.you-hunter .crownMini{opacity:.45;filter:grayscale(.8)}
-  .rolelab{font-size:clamp(10px,1vw,16px);color:#e9dcc4;white-space:nowrap}
-  .rolelab b{color:var(--gold-lt)}
-  body.you-hunter .rolelab b{color:#ffb3ab}
-  /* the rival stalks you: a touch larger and closer, knife up */
-  body.you-king .actor[data-role="assassin"].threat{transform:scale(1.06)}
-  body.you-king .actor[data-role="assassin"].threat .dagger.raise{animation:knifeQuiver .5s ease-in-out infinite alternate}
-  @keyframes knifeQuiver{from{transform:rotate(-118deg) translate(2px,-4px)}to{transform:rotate(-128deg) translate(6px,-8px)}}
-
-  /* rival's dagger, kept hidden until he raises it behind the king */
-  .rival-kit{opacity:0;transition:opacity .18s}
-  .rival-kit.ready{opacity:1}
-  /* stalking pose: a second arm/blade rises above his shoulder */
-  .stalk-arm{opacity:0;transition:opacity .16s}
-  .actor[data-role="assassin"].threat .stalk-arm{opacity:1}
-  .actor[data-role="assassin"].threat .dagger.raise{opacity:0}
-
-  #hitAssassin{display:none}
   .actor.hitflash{animation:hitflash .5s ease-out}
-  @keyframes hitflash{
-    0%{filter:brightness(2.6) saturate(2)}
-    100%{filter:brightness(1) saturate(1)}
-  }
 
-  /* danger! marker above the king */
-  .alert{
-    position:absolute;transform:translate(-50%,-100%) scale(.6);opacity:0;
-    font-weight:900;font-size:2.4em;color:#fff;line-height:1;
-    text-shadow:0 0 18px rgba(208,52,44,.9), 0 4px 0 #7d1310;
-    transition:transform .16s cubic-bezier(.2,.9,.3,1.4),opacity .16s;pointer-events:none;z-index:6;
-  }
-  .alert.on{opacity:1;transform:translate(-50%,-100%) scale(1)}
-
-  /* died king */
-  .actor.fallen{transition:transform .65s cubic-bezier(.6,0,.8,.6), opacity .8s .35s;transform:rotate(74deg) translateY(6%);
-    opacity:.15}
-  .actor.arriving{transform:translateX(46vw);opacity:0;transition:none}
-  .actor.enter{animation:walkIn .5s cubic-bezier(.25,.8,.4,1) both}
-  @keyframes walkIn{
-    from{transform:translateX(46vw);opacity:.15}
-    to{transform:translateX(0);opacity:1}
-  }
+  /* danger read: red vignette + HUD */
+  body.danger .statebar{background:#4d1114;border-color:#e0564c;color:#ffd7d3}
+  body.danger .statebar .dot{background:var(--danger);box-shadow:0 0 12px var(--danger)}
+  body.caught .board{animation:shake .38s}
+  body.smash .board{animation:shake .6s}
 
   /* ---------- HUD ---------- */
   .hud{position:absolute;inset:0;pointer-events:none;font-size:clamp(10px,1.05vw,18px)}
@@ -141,16 +129,22 @@
     white-space:nowrap;
   }
   .statebar .dot{width:.62em;height:.62em;border-radius:50%;background:var(--safe);box-shadow:0 0 12px var(--safe)}
-  body.king-looking .statebar{background:#4d1114;border-color:#e0564c;color:#ffd7d3}
-  body.king-looking .statebar .dot{background:var(--danger);box-shadow:0 0 12px var(--danger)}
+
+  /* the "!" that pops over whoever is coming for you */
+  .alert{
+    position:absolute;transform:translate(-50%,-100%) scale(.6);opacity:0;
+    font-weight:900;font-size:2.4em;color:#fff;line-height:1;
+    text-shadow:0 0 18px rgba(208,52,44,.9), 0 4px 0 #7d1310;
+    transition:transform .16s cubic-bezier(.2,.9,.3,1.4),opacity .16s;pointer-events:none;z-index:6;
+  }
+  .alert.on{opacity:1;transform:translate(-50%,-100%) scale(1)}
 
   /* danger vignette */
   .vignette{
     position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .18s;
     background:radial-gradient(ellipse at 50% 50%, transparent 45%, rgba(160,20,20,.55) 100%);
   }
-  body.king-looking .vignette{opacity:1}
-  body.caught .board{animation:shake .38s}
+  body.danger .vignette{opacity:1}
   @keyframes shake{
     0%,100%{transform:translate(0,0)}
     15%{transform:translate(-10px,5px)}
@@ -163,8 +157,8 @@
   .medal{position:absolute;left:1.2em;bottom:1.2em;width:clamp(58px,8.2vw,124px);height:auto;pointer-events:none}
   .medal svg{width:100%;height:auto;display:block;filter:drop-shadow(0 6px 14px rgba(0,0,0,.45))}
   .medal .eye{transition:transform .2s}
-  body.king-looking .medal .eye{transform:translate(0,0) scale(1.12)}
-  body.king-looking .medal .sweep{stroke:#ff8b7f !important}
+  body.danger .medal .eye{transform:translate(0,0) scale(1.12)}
+  body.danger .medal .sweep{stroke:#ff8b7f !important}
 
   /* ---------- STAB button ---------- */
   .action{
@@ -331,19 +325,22 @@
         </g>
       </g>
 
-      <!-- crossed halberds high on the wall -->
-      <g opacity=".92">
-        <g transform="translate(975,150) rotate(-36)">
-          <rect x="-4" y="-96" width="8" height="150" fill="#c8cdd8" stroke="#4a4f5f" stroke-width="3"/>
-          <rect x="-16" y="48" width="32" height="10" fill="#d9a93c" stroke="#7a5a1c" stroke-width="3"/>
-          <rect x="-6" y="56" width="12" height="34" rx="5" fill="#4a2f26" stroke="#2a222b" stroke-width="3"/>
+      <!-- funeral wreath for the empty throne -->
+      <g opacity=".95" transform="translate(1010,196)">
+        <circle r="46" fill="none" stroke="#3f5a3c" stroke-width="13"/>
+        <g fill="#5d7d55" stroke="#2f4630" stroke-width="2.6">
+          <ellipse cx="0" cy="-46" rx="13" ry="8"/><ellipse cx="33" cy="-33" rx="13" ry="8" transform="rotate(45 33 -33)"/>
+          <ellipse cx="46" cy="0" rx="8" ry="13"/><ellipse cx="33" cy="33" rx="13" ry="8" transform="rotate(-45 33 33)"/>
+          <ellipse cx="0" cy="46" rx="13" ry="8"/><ellipse cx="-33" cy="33" rx="13" ry="8" transform="rotate(45 -33 33)"/>
+          <ellipse cx="-46" cy="0" rx="8" ry="13"/><ellipse cx="-33" cy="-33" rx="13" ry="8" transform="rotate(-45 -33 -33)"/>
         </g>
-        <g transform="translate(1046,150) rotate(36)">
-          <rect x="-4" y="-72" width="8" height="128" fill="#c8cdd8" stroke="#4a4f5f" stroke-width="3"/>
-          <path d="M-24 -80 Q0 -126 24 -80 Q0 -58 -24 -80 Z" fill="#c8cdd8" stroke="#4a4f5f" stroke-width="3"/>
-          <rect x="-16" y="48" width="32" height="10" fill="#d9a93c" stroke="#7a5a1c" stroke-width="3"/>
-          <rect x="-6" y="56" width="12" height="34" rx="5" fill="#4a2f26" stroke="#2a222b" stroke-width="3"/>
+        <g fill="#c8a2b8">
+          <circle cx="0" cy="-46" r="5"/><circle cx="33" cy="-33" r="5"/><circle cx="46" cy="0" r="5"/>
+          <circle cx="33" cy="33" r="5"/><circle cx="0" cy="46" r="5"/><circle cx="-33" cy="33" r="5"/>
+          <circle cx="-46" cy="0" r="5"/><circle cx="-33" cy="-33" r="5"/>
         </g>
+        <path d="M-22 6 L0 26 L22 6" fill="none" stroke="#2a222b" stroke-width="4" stroke-linecap="round"/>
+        <path d="M-30 14 L-30 40 M30 14 L30 40" stroke="#2a222b" stroke-width="3" stroke-linecap="round"/>
       </g>
 
       <!-- banner -->
@@ -425,271 +422,8 @@
       </g>
     </svg>
 
-    <!-- ============================ ACTORS ============================ -->
-    <div class="sprite-layer">
-      <!-- KING -->
-      <div class="actor walking" id="kingActor" data-role="king">
-        <svg class="sprite" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 640" width="400" height="640" overflow="visible">
- <defs>
-    <linearGradient id="king-cloth" x1="0" y1="0" x2="1" y2=".25">
-      <stop offset="0" stop-color="#e2585c"/>
-      <stop offset=".45" stop-color="#c0393f"/>
-      <stop offset="1" stop-color="#7d1a24"/>
-    </linearGradient>
-    <linearGradient id="king-skin" x1=".1" y1="0" x2=".9" y2="1">
-      <stop offset="0" stop-color="#fffdf0"/>
-      <stop offset=".55" stop-color="#f6efd6"/>
-      <stop offset="1" stop-color="#dcc9a8"/>
-    </linearGradient>
-    <linearGradient id="king-hair" x1="0" y1="0" x2=".8" y2="1">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="1" stop-color="#b4b7c0"/>
-    </linearGradient>
-    <linearGradient id="king-metal" x1="0" y1="0" x2=".9" y2="1">
-      <stop offset="0" stop-color="#eef2f8"/>
-      <stop offset=".45" stop-color="#c9ced8"/>
-      <stop offset="1" stop-color="#8d93a0"/>
-    </linearGradient>
-    <linearGradient id="king-gold" x1="0" y1="0" x2=".7" y2="1">
-      <stop offset="0" stop-color="#fbe9a8"/>
-      <stop offset=".45" stop-color="#e5bd55"/>
-      <stop offset="1" stop-color="#a87c1d"/>
-    </linearGradient>
-    <linearGradient id="king-rim" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#fff" stop-opacity=".65"/>
-      <stop offset=".45" stop-color="#fff" stop-opacity=".05"/>
-      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="king-shade" x1="1" y1="0" x2="0" y2="0">
-      <stop offset="0" stop-color="#120a12" stop-opacity=".45"/>
-      <stop offset=".55" stop-color="#120a12" stop-opacity="0"/>
-    </linearGradient>
-    <filter id="king-blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>
-    <filter id="king-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
-  </defs>
- <g class="char char-king">
-  <ellipse cx="200" cy="612" rx="118" ry="17" fill="#0d070d" opacity=".38" filter="url(#king-blur)"/>
-  <!-- back cape: slightly offset for depth -->
-  <path d="M232 300 C274 330 300 396 312 470 C320 520 320 566 316 602 L246 602
-           C252 540 250 452 232 384 Z" fill="url(#king-cloth)" opacity=".55"/>
-  <path d="M232 300 C274 330 300 396 312 470 C320 520 320 566 316 602 L246 602
-           C252 540 250 452 232 384 Z" fill="url(#king-shade)"/>
-  <!-- main robe -->
-  <path d="M152 300 C118 322 92 398 84 488 C80 544 82 584 86 604 L318 604
-           C324 566 322 508 310 448 C296 382 266 322 234 302 Z"
-        fill="url(#king-cloth)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
-  <!-- core shadow on the right, volume ramp on the left -->
-  <path d="M234 302 C266 322 296 382 310 448 C322 508 324 566 318 604 L262 604
-           C268 512 258 388 216 314 Z" fill="url(#king-shade)"/>
-  <path d="M152 300 C130 316 108 360 96 420 C120 372 148 336 186 316 Z" fill="url(#king-rim)" opacity=".75"/>
-  <!-- folds -->
-  <g fill="none" stroke="#6d1620" stroke-width="4" opacity=".5" stroke-linecap="round">
-    <path d="M116 470 C150 494 196 500 240 490"/>
-    <path d="M104 538 C148 566 214 570 272 556"/>
-  </g>
-  <g fill="none" stroke="#ffd9d9" stroke-width="3" opacity=".18" stroke-linecap="round">
-    <path d="M132 420 C158 442 188 452 216 452"/>
-  </g>
-  <!-- ermine mantle -->
-  <path d="M152 300 C176 328 214 340 252 330 C276 322 292 310 300 300
-           C312 330 306 372 292 400 C258 420 214 420 182 404 C160 392 148 350 152 300 Z"
-        fill="url(#king-hair)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-  <path d="M186 404 C214 420 258 420 292 400 C300 416 300 430 296 440
-           C256 462 210 460 178 440 C172 428 176 414 186 404 Z"
-        fill="url(#king-hair)" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
-  <g fill="#221b22" opacity=".82">
-    <ellipse cx="196" cy="330" rx="5" ry="6.4" transform="rotate(-25 196 330)"/>
-    <ellipse cx="228" cy="340" rx="5" ry="6.4" transform="rotate(-12 228 340)"/>
-    <ellipse cx="264" cy="336" rx="5" ry="6.4" transform="rotate(10 264 336)"/>
-    <ellipse cx="200" cy="440" rx="4.6" ry="5.8"/>
-    <ellipse cx="238" cy="446" rx="4.6" ry="5.8"/>
-    <ellipse cx="272" cy="432" rx="4.6" ry="5.8"/>
-  </g>
-  <!-- robe hem fur -->
-  <path d="M86 594 L318 594" stroke="url(#king-hair)" stroke-width="22" stroke-linecap="round"/>
-  <path d="M86 594 L318 594" stroke="#221b22" stroke-width="22" stroke-linecap="round" opacity=".1"/>
-  <!-- shoes -->
-  <path d="M150 604 l52 0 l10 10 l-66 0 z" fill="#3a2f39" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
-  <path d="M226 604 l50 0 l10 10 l-64 0 z" fill="#2f2630" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
-
-  <!-- HEAD -->
-  <g class="head">
-    <!-- back hair mass -->
-    <path d="M148 150 C104 178 96 250 110 312 C118 348 142 362 158 344
-             C138 300 132 240 142 196 Z" fill="url(#king-hair)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-    <path d="M148 150 C104 178 96 250 110 312 C118 348 142 362 158 344 C138 300 132 240 142 196 Z" fill="url(#king-shade)"/>
-    <!-- face: 3/4, nose to the right -->
-    <path d="M160 118 C124 128 108 166 114 208 C120 248 140 274 172 280
-             C192 284 208 276 218 264 L222 250
-             C238 247 284 240 306 230 C316 225 315 214 304 211
-             L232 198 L230 176 C227 148 202 126 172 118 Z"
-          fill="url(#king-skin)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
-    <!-- far cheek shading + nose ramp -->
-    <path d="M118 200 C120 244 140 272 172 278 C190 282 206 274 214 262
-             C196 262 176 250 162 230 C146 208 140 172 152 142 C130 156 118 174 118 200 Z"
-          fill="#d9c3a0" opacity=".5"/>
-    <path d="M240 214 C262 216 288 218 302 220" stroke="#221b22" stroke-width="2.6" fill="none" opacity=".35"/>
-    <ellipse cx="292" cy="226" rx="3.4" ry="2.4" fill="#221b22" opacity=".5"/>
-    <path d="M176 246 C192 256 212 256 226 246" stroke="#d6b294" stroke-width="4" fill="none" opacity=".8"/>
-    <!-- eye -->
-    <path d="M228 176 C244 166 274 168 286 180 C270 193 242 193 228 186 Z"
-          fill="#fffdf6" stroke="#221b22" stroke-width="4" stroke-linejoin="round"/>
-    <circle cx="264" cy="180" r="5.6" fill="#221b22"/>
-    <circle cx="262" cy="178" r="1.8" fill="#fff"/>
-    <path d="M222 166 C244 152 278 154 290 166" fill="none" stroke="#221b22" stroke-width="7.5" stroke-linecap="round"/>
-    <!-- beard -->
-    <path d="M136 224 C128 286 136 348 156 388 C168 412 196 414 206 390
-             C220 352 226 288 222 240 C204 272 168 278 136 224 Z"
-          fill="url(#king-hair)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-    <path d="M136 224 C128 286 136 348 156 388 C168 412 196 414 206 390 C220 352 226 288 222 240 C204 272 168 278 136 224 Z" fill="url(#king-shade)"/>
-    <g fill="none" stroke="#9aa0ab" stroke-width="3.4" opacity=".75">
-      <path d="M154 250 C160 300 166 342 178 374"/>
-      <path d="M182 252 C188 302 196 344 206 372"/>
-      <path d="M204 246 C210 290 216 330 222 356"/>
-    </g>
-    <!-- moustache + mouth -->
-    <path d="M214 214 C232 202 264 204 292 213" fill="none" stroke="url(#king-hair)" stroke-width="13" stroke-linecap="round"/>
-    <path d="M214 214 C232 202 264 204 292 213" fill="none" stroke="#221b22" stroke-width="13" stroke-linecap="round" opacity=".12"/>
-    <path d="M220 226 C238 220 256 219 270 222" fill="none" stroke="#221b22" stroke-width="3" stroke-linecap="round" opacity=".7"/>
-    <!-- scalp hair -->
-    <path d="M160 118 C122 130 106 166 110 208 C124 170 146 148 178 140 C204 134 224 142 238 160
-             C236 132 202 110 160 118 Z" fill="url(#king-hair)" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
-    <!-- crown with depth -->
-    <g class="crown">
-      <path d="M118 134 L124 72 L156 106 L182 60 L208 106 L240 70 L248 134 Z"
-            fill="url(#king-gold)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-      <path d="M124 72 L156 106 L182 60 L208 106 L240 70 L248 134 L212 134 L204 106 L182 78 L160 110 L150 134 L118 134 Z"
-            fill="#8a6418" opacity=".35"/>
-      <circle cx="124" cy="68" r="8" fill="#fbe9a8" stroke="#221b22" stroke-width="4"/>
-      <circle cx="182" cy="56" r="8" fill="#fbe9a8" stroke="#221b22" stroke-width="4"/>
-      <circle cx="240" cy="66" r="8" fill="#fbe9a8" stroke="#221b22" stroke-width="4"/>
-      <rect x="114" y="126" width="138" height="22" rx="10" fill="url(#king-gold)" stroke="#221b22" stroke-width="5"/>
-      <circle cx="144" cy="137" r="4.6" fill="#b8343c"/><circle cx="182" cy="137" r="4.6" fill="#b8343c"/><circle cx="220" cy="137" r="4.6" fill="#b8343c"/>
-      <path d="M124 74 L138 122" stroke="#fff" stroke-width="4" opacity=".4" fill="none"/>
-    </g>
-  </g>
- </g>
-</svg>
-      </div>
-
-      <!-- ASSASSIN -->
-      <div class="actor walking" id="assassinActor" data-role="assassin">
-        <svg class="sprite" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 640" width="400" height="640" overflow="visible">
- <defs>
-    <linearGradient id="assassin-cloth" x1="0" y1="0" x2="1" y2=".25">
-      <stop offset="0" stop-color="#a97cc2"/>
-      <stop offset=".45" stop-color="#7c4f93"/>
-      <stop offset="1" stop-color="#4e2c63"/>
-    </linearGradient>
-    <linearGradient id="assassin-skin" x1=".1" y1="0" x2=".9" y2="1">
-      <stop offset="0" stop-color="#fffdf0"/>
-      <stop offset=".55" stop-color="#f6efd6"/>
-      <stop offset="1" stop-color="#dcc9a8"/>
-    </linearGradient>
-    <linearGradient id="assassin-hair" x1="0" y1="0" x2=".8" y2="1">
-      <stop offset="0" stop-color="#3b3044"/>
-      <stop offset="1" stop-color="#120c16"/>
-    </linearGradient>
-    <linearGradient id="assassin-metal" x1="0" y1="0" x2=".9" y2="1">
-      <stop offset="0" stop-color="#eef2f8"/>
-      <stop offset=".45" stop-color="#c9ced8"/>
-      <stop offset="1" stop-color="#8d93a0"/>
-    </linearGradient>
-    <linearGradient id="assassin-gold" x1="0" y1="0" x2=".7" y2="1">
-      <stop offset="0" stop-color="#fbe9a8"/>
-      <stop offset=".45" stop-color="#e5bd55"/>
-      <stop offset="1" stop-color="#a87c1d"/>
-    </linearGradient>
-    <linearGradient id="assassin-rim" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#fff" stop-opacity=".65"/>
-      <stop offset=".45" stop-color="#fff" stop-opacity=".05"/>
-      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="assassin-shade" x1="1" y1="0" x2="0" y2="0">
-      <stop offset="0" stop-color="#120a12" stop-opacity=".45"/>
-      <stop offset=".55" stop-color="#120a12" stop-opacity="0"/>
-    </linearGradient>
-    <filter id="assassin-blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>
-    <filter id="assassin-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
-  </defs>
- <g class="char char-assassin">
-  <ellipse cx="200" cy="612" rx="104" ry="15" fill="#0d070d" opacity=".38" filter="url(#assassin-blur)"/>
-  <!-- cape -->
-  <path d="M164 236 C112 280 100 380 116 462 C126 512 152 528 172 506
-           C146 448 140 356 152 292 Z" fill="#1a1220" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-  <path d="M164 236 C112 280 100 380 116 462 C126 512 152 528 172 506 C146 448 140 356 152 292 Z" fill="url(#assassin-shade)"/>
-  <!-- legs -->
-  <path d="M196 452 C192 500 190 552 194 594 L226 594 C222 550 224 500 230 452 Z"
-        fill="url(#assassin-cloth)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-  <path d="M158 452 C154 500 154 552 158 594 L190 594 C186 550 188 500 192 452 Z"
-        fill="#5f3674" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-  <path d="M154 592 l36 0 l12 12 l-50 0 z" fill="#2b2230" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
-  <path d="M190 592 l36 0 l12 12 l-50 0 z" fill="#241c29" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
-  <!-- tunic -->
-  <path d="M176 306 C144 322 132 372 136 430 C139 470 158 492 182 490 L246 486
-           C272 482 282 438 278 392 C272 340 250 310 222 302 Z"
-        fill="url(#assassin-cloth)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
-  <path d="M222 302 C250 310 272 340 278 392 C282 438 272 482 246 486 L206 490
-           C234 470 246 400 236 336 Z" fill="url(#assassin-shade)"/>
-  <path d="M176 306 C154 320 140 356 136 404 C150 356 166 328 196 316 Z" fill="url(#assassin-rim)" opacity=".6"/>
-  <!-- belt -->
-  <path d="M140 428 C170 448 226 450 274 434" fill="none" stroke="#33243d" stroke-width="14" stroke-linecap="round"/>
-  <rect x="192" y="426" width="26" height="24" rx="5" fill="url(#assassin-gold)" stroke="#221b22" stroke-width="4"/>
-  <!-- near arm + knife -->
-  <path d="M252 344 C276 330 292 306 300 280" fill="none" stroke="#221b22" stroke-width="24" stroke-linecap="round"/>
-  <path d="M252 344 C276 330 292 306 300 280" fill="none" stroke="url(#assassin-cloth)" stroke-width="17" stroke-linecap="round"/>
-  <circle cx="304" cy="272" r="13" fill="url(#assassin-skin)" stroke="#221b22" stroke-width="4"/>
-  <g class="weapon" transform="rotate(14 322 246)">
-    <path d="M318 168 L325 128 L332 168 L332 250 L318 250 Z" fill="url(#assassin-metal)" stroke="#221b22" stroke-width="4" stroke-linejoin="round"/>
-    <path d="M325 132 L332 168 L332 250 L325 250 Z" fill="#6c7482" opacity=".5"/>
-    <rect x="311" y="246" width="28" height="13" rx="5" fill="url(#assassin-gold)" stroke="#221b22" stroke-width="3.5"/>
-    <rect x="319" y="257" width="13" height="24" rx="6" fill="#33243d" stroke="#221b22" stroke-width="3.5"/>
-  </g>
-  <!-- far arm -->
-  <path d="M170 330 C152 350 148 378 156 398" fill="none" stroke="#221b22" stroke-width="22" stroke-linecap="round"/>
-  <path d="M170 330 C152 350 148 378 156 398" fill="none" stroke="#5f3674" stroke-width="15" stroke-linecap="round"/>
-  <!-- ruff -->
-  <path d="M176 304 L164 266 L186 284 L190 250 L206 278 L216 244 L228 278 L248 250 L250 286 L270 266 L264 306
-           C236 326 198 326 176 304 Z"
-        fill="#fbf7ee" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
-  <path d="M176 304 C198 326 236 326 264 306" fill="none" stroke="#cec6b6" stroke-width="3"/>
-  <!-- head -->
-  <g class="head">
-    <path d="M186 132 C148 146 136 186 144 224 C152 262 176 284 206 282
-             C228 280 242 270 250 254 L252 240
-             C272 237 314 231 336 220 C346 215 345 203 334 200
-             L256 186 L254 164 C251 136 226 114 196 108 Z"
-          fill="url(#assassin-skin)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
-    <path d="M148 214 C152 258 178 282 208 280 C230 278 244 266 250 252
-             C226 258 200 246 184 222 C168 198 162 164 174 136 C154 156 146 182 148 214 Z"
-          fill="#d9c3a0" opacity=".5"/>
-    <path d="M262 200 C288 202 316 206 332 208" stroke="#221b22" stroke-width="2.6" fill="none" opacity=".35"/>
-    <ellipse cx="322" cy="214" rx="3.2" ry="2.2" fill="#221b22" opacity=".5"/>
-    <!-- eye -->
-    <path d="M246 180 C262 168 294 170 306 182 C290 196 262 196 246 190 Z"
-          fill="#fffdf6" stroke="#221b22" stroke-width="4" stroke-linejoin="round"/>
-    <circle cx="284" cy="183" r="5.4" fill="#221b22"/>
-    <circle cx="282" cy="181" r="1.7" fill="#fff"/>
-    <path d="M240 168 C262 154 298 156 310 170" fill="none" stroke="#221b22" stroke-width="7.5" stroke-linecap="round"/>
-    <!-- smirk -->
-    <path d="M248 246 C264 254 282 253 294 246" fill="none" stroke="#221b22" stroke-width="4" stroke-linecap="round"/>
-    <path d="M256 232 C268 238 282 238 290 234" fill="none" stroke="#221b22" stroke-width="3" stroke-linecap="round" opacity=".5"/>
-    <!-- beret -->
-    <path d="M136 168 C136 112 184 78 236 86 C278 92 302 120 306 158 C288 182 246 194 194 192 C164 190 146 182 136 168 Z"
-          fill="#241d29" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-    <path d="M136 168 C136 112 184 78 236 86 C278 92 302 120 306 158 C288 182 246 194 194 192 C164 190 146 182 136 168 Z" fill="url(#assassin-rim)" opacity=".35"/>
-    <path d="M132 164 C172 196 258 196 310 162 L314 190 C260 224 172 224 128 192 Z"
-          fill="#3b3044" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
-    <path d="M150 122 C170 96 208 84 240 92" stroke="#6b5c7c" stroke-width="4" fill="none" opacity=".55"/>
-  </g>
- </g>
-</svg>
-      </div>
-    </div>
-
-    <!-- click / tap targets (always reachable, sized in JS) -->
-    <button class="hit" id="hitKing" aria-label="রাজাকে মারো"><span>রাজা</span></button>
-    <button class="hit" id="hitAssassin" aria-label="খুনিকে মারো"><span>খুনি</span></button>
+    <!-- ===================== THE COURT (7 roles) ===================== -->
+    <div class="sprite-layer" id="court"></div>
 
     <!-- fx -->
     <svg class="fx" id="fxSlash" viewBox="0 0 200 200" width="120" height="120">
@@ -722,8 +456,9 @@
           <circle cx="60" cy="10" r="6" fill="#f9e493" stroke="#2a222b" stroke-width="3.2"/>
           <circle cx="106" cy="22" r="6" fill="#f9e493" stroke="#2a222b" stroke-width="3.2"/>
         </svg>
-        <span class="rolelab" id="roleLab">তুমি <b>খুনি</b></span>
+        <span class="rolelab" id="roleLab">তুমি <b>রাজা</b></span>
       </div>
+      <div class="court" id="courtList" aria-hidden="true"></div>
       <div class="panels">
         <div class="panel"><span class="lab">স্কোর</span><span class="val" id="scoreVal">0</span></div>
         <div class="panel"><span class="lab">স্ট্রিক</span><span class="val" id="streakVal">0</span></div>
@@ -762,7 +497,7 @@
     <!-- ================= STAB ================= -->
     <div class="action">
       <div class="hint" id="actionHint">রাজাকে মারো</div>
-      <button class="stab" id="stabBtn" aria-label="খুন করো">STAB</button>
+      <button class="stab" id="stabBtn" aria-label="আক্রমণ"><span class="btnWord">STAB</span></button>
     </div>
 
     <div class="toast" id="toast"></div>
@@ -770,11 +505,11 @@
     <!-- ================= OVERLAYS ================= -->
     <div class="overlay open" id="ovTitle">
       <div class="card">
-        <h1>রাজমহলের ছায়া<span class="en">Murder</span></h1>
-        <p>তুমি <b>খুনি</b> — সামনে রাজা, পিছনে তুমি।<br>
-           রাজাকে মারো — <b>তুমিই রাজা</b>।<br>
-           তারপর তোমার পিছনে <b>নতুন খুনি</b> ছুরি তোলে —<br>
-           সে মারা দেওয়ার আগেই <b>ধরো</b>, না পারলে সে-ই রাজা।</p>
+        <h1>সাতজন, এক সিংহাসন<span class="en">Murder</span></h1>
+        <p>এখানে কোনো <b>স্থায়ী রাজা নেই</b>।<br>
+           সিংহাসনে যেই বসে, তার গায়ে ওঠে <b>রাজপোশাক</b> — লাল ম্যান্টল, গলায় এর্মিন, মাথায় মুকুট।</p>
+        <p>দরবারের <b>বাকি ছয়জনই</b> তার রক্ত চায় — কারণ <b>রাজাকে মারলেই রাজার পোশাক</b>।<br>
+           তুমিও তাদের একজন। প্রথমে <b>মারো</b>, তারপর <b>টিকে থাকো</b>।</p>
         <div class="btnrow">
           <button class="btn" id="btnPlay">খেলা শুরু</button>
           <button class="btn ghost" id="btnRules">নিয়ম</button>
@@ -787,94 +522,187 @@
       <div class="card">
         <h2>নিয়ম</h2>
         <div class="rules">
-          <div><b>১.</b> শুরুতে তুমি <b>খুনি</b> — সামনের <b>রাজাকে</b> মারতে পারো।</div>
-          <div><b>২.</b> রাজাকে মারার পর <b>তুমিই রাজা</b>।</div>
-          <div><b>৩.</b> রাজা হলে তোমার পিছনে <b>নতুন খুনি</b> ছুরি তোলে (তুমি পিছু ফেরো, "!" দেখাও)।</div>
-          <div><b>৪.</b> তার মার আসার <b>আগেই</b> তার মাথায় চেপে ধরো — না পারলে <b>সে-ই তোমাকে মারে</b>, আর সে রাজা হয়।</div>
-          <div><b>৫.</b> তখন তুমি আবার <b>তার পিছনে খুনি</b> — চেইন চলতেই থাকে।</div>
+          <div><b>১.</b> সাতজন — <b>তুমি</b> + ছয় AI (খুনি, উজির, সৈনিক, পতাকাবাহক, ভাঁড়, বিদ্রোহী)।</div>
+          <div><b>২.</b> একটাই সিংহাসন। যে-ই রাজা, তার গায়ে <b>রাজপোশাক + মুকুট</b>।</div>
+          <div><b>৩.</b> <b>রাজা দুর্বল</b> হলে হলুদ ঝলক জ্বলে — তখনই <b>STAB</b>। রাজাকে মারলেই পোশাকটা তোমার।</div>
+          <div><b>৪.</b> তুমি রাজা হলে <b>সবাই তোমার পিছনে</b> — কেউ ছুরি নিয়ে আসবে, তার আগেই <b>GRAB</b>।</div>
+          <div><b>৫.</b> ধরতে পারলে সে মরে, তুমি রাজা থাকো। না পারলে <b>সে-ই রাজা</b> — তুমি আবার দরবারে।</div>
+          <div><b>৬.</b> মাঝে মাঝে <b>বিদ্রোহী</b> সিংহাসন ভাঙতে আসবে — <b>SMASH</b> দিয়ে থামাও, নইলে রাজত্ব শেষ।</div>
         </div>
         <div class="btnrow"><button class="btn" id="btnRulesBack">ফিরে যাও</button></div>
+      </div>
+    </div>
+
+    <div class="overlay" id="ovEnd">
+      <div class="card">
+        <h2 id="endTitle">সিংহাসন ভাঙল</h2>
+        <p id="endText">বিদ্রোহী রাজপোশাক ছিঁড়ে ফেলল।</p>
+        <p class="hint" id="endScore">স্কোর ০</p>
+        <div class="btnrow">
+          <button class="btn" id="btnAgain">আবার খেলো</button>
+        </div>
       </div>
     </div>
   </div>
 </div>
 
 <script>
+/* =====================================================================
+   SEVEN AT THE THRONE  —  one seat, seven bodies, one royal kit.
+   Whoever kills the king puts on his clothes.
+   ===================================================================== */
 (function(){
   'use strict';
   const $ = id => document.getElementById(id);
-
   const board = $('board');
-  const king = $('kingActor');
-  const assassin = $('assassinActor');
-  const stabBtn = $('stabBtn');
+  const courtEl = $('court');
+  const actionBtn = $('stabBtn');
   const medal = $('medal');
   const sweep = medal.querySelector('.sweep');
   const alertMark = $('alertMark');
   const C = 2 * Math.PI * 50;
 
-  /* ---------------- layout ---------------- */
-  let W = 1600, H = 900;
+  /* ---------------- the seven ---------------- */
+  const ROLES = {
+    you:     { label:'তুমি',      file:'player',    color:'#7ee2a8' },
+    assassin:{ label:'খুনি',      file:'assassin',  color:'#a97cc2' },
+    vizier:  { label:'উজির',      file:'vizier',    color:'#93507a' },
+    soldier: { label:'সৈনিক',     file:'guard',     color:'#8a90a3' },
+    banner:  { label:'পতাকাবাহক', file:'bannerman', color:'#4f8fc0' },
+    jester:  { label:'ভাঁড়',      file:'jester',    color:'#c8a33c' },
+    rebel:   { label:'বিদ্রোহী',   file:'rebel',     color:'#6e9163' }
+  };
+  const BODIES = ['you','assassin','vizier','soldier','banner','jester','rebel'];
+  const KIT = { file:'royalkit' };
 
-  /* sizes are computed once and shared with hit()/fx so nothing drifts */
-  let L = null;
+  /* pacing */
+  const HUNT_MIN = 2600, HUNT_MAX = 4200;   // how long a king stays exposed
+  const CLOSE_IN = 1500;                    // someone closes on the throne
+  const DEFEND   = 1500;                    // you must turn and grab
+  const REVOLT   = 1900;                    // smash the revolt in time
+
+  /* some sandboxed previews throw on localStorage; never let that stop the boot */
+  const store = {
+    get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+    set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
+  };
+  let score = 0, best = +(store.get('murder_best') || 0);
+  let streak = 0, level = 1, revolts = 0;
+  let running = false, busy = false;
+  let crownBody = 'king';      // which body is wearing the royal kit
+  let phase = 'idle';          // hunt | defend | revolt | dead
+  let phaseStart = 0, phaseDur = 0;
+  let threat = 'assassin';     // who commits the next move
+  let killerName = '';
+  let rafId = 0, toastT = 0;
+
+  $('bestVal').textContent = best;
+
+  /* ---------------- layout ---------------- */
+  let W = 1600, H = 900, L = null;
+  /* six courtiers flanking the throne: three on the left, three on the right */
+  const SLOTS = [.13,.25,.37,.63,.75,.87];
 
   function layout(){
     W = board.clientWidth || 1600;
     H = board.clientHeight || 900;
-
     const portrait = H > W * 1.05;
-    const kH = H * (portrait ? .42 : .60), kW = kH * (400/640);
-    const aH = H * (portrait ? .34 : .46), aW = aH * (400/640);
-    const ground = (portrait ? .80 : .88) * H;
-    // you are always on the left of the frame.
-    // hunter  → king walks ahead of you (right), you close in from behind (left)
-    // king    → you hold the frame, the rival crowds your back (right)
-    const youX  = portrait ? .36 : .33;
-    const rivalX = portrait ? .62 : .60;
-
-    L = {kH, kW, aH, aW, ground, youX, rivalX};
-
-    placeSprites(role === 'king');
-
-    const crownX = role === 'king' ? youX : rivalX;
-    alertMark.style.left = (crownX*W + kW*0.05) + 'px';
-    alertMark.style.top  = (ground - kH - H*0.015) + 'px';
+    const throneH = H * (portrait ? .40 : .52);
+    const bodyH   = H * (portrait ? .29 : .38);
+    const ground  = (portrait ? .79 : .88) * H;
+    const throneX = .50;   /* the seat is the middle of the hall */
+    L = { portrait, throneH, kingW:throneH*(400/640), bodyH, bodyW:bodyH*(400/640), ground, throneX };
+    if (running || crownBody) placeAll();
   }
-  function place(el, xf, ground, hPx, wPx){
-    el.style.width  = wPx + 'px';
-    el.style.height = hPx + 'px';
-    el.style.left   = (xf*W - wPx/2) + 'px';
-    el.style.top    = (ground - hPx) + 'px';
-  }
-  function hit(el, xf, ground, hPx, wPx){
-    const padX = wPx * .12, padT = hPx * .04;
-    el.style.left   = (xf*W - wPx/2 - padX) + 'px';
-    el.style.top    = (ground - hPx - padT) + 'px';
-    el.style.width  = (wPx + padX*2) + 'px';
-    el.style.height = (hPx + padT + hPx*.08) + 'px';
+  function placeAt(el, xf, hPx, wPx){
+    el.style.width = wPx+'px'; el.style.height = hPx+'px';
+    el.style.left  = (xf*W - wPx/2)+'px';
+    el.style.top   = (L.ground - hPx)+'px';
   }
   addEventListener('resize', layout, {passive:true});
 
-  /* the rival "behind" pose: same spot but he leans in from the right edge */
-  function rivalCrowd(){
-    if (!L) return;
-    const {ground,aH,aW} = L;
-    // when you are king, the assassin crowds in right behind your shoulder
-    king.style.transform = 'translateX(6%)';
-    assassin.style.transform = 'translateX(-30%) scale(.94)';
+  /* ---------------- fetch the shared svg bodies ---------------- */
+  const INNER = {};
+  async function pull(name){
+    if (INNER[name]) return INNER[name];
+    const res = await fetch('assets/characters/'+name+'.svg');
+    if (!res.ok) throw new Error('missing '+name);
+    const txt = await res.text();
+    INNER[name] = txt.replace(/^[\s\S]*?<svg[^>]*>/,'').replace(/<\/svg>[\s\S]*$/,'');
+    return INNER[name];
   }
-  function rivalReset(){
-    king.style.transform = '';
-    assassin.style.transform = '';
+
+  const actors = {};
+  let behind = '', front = '';
+  async function buildCast(){
+    const names = BODIES.map(b => ROLES[b].file).concat([KIT.file]);
+    await Promise.all(names.map(pull));
+    /* split the royal kit with a real parser: the groups contain nested <g>,
+       so a lazy regex would cut them off at the first inner </g> */
+    const kdoc = new DOMParser().parseFromString(
+      '<svg xmlns="http://www.w3.org/2000/svg">'+INNER[KIT.file]+'</svg>', 'image/svg+xml');
+    const kdefs = kdoc.querySelector('defs');
+    behind = kdoc.querySelector('.kit-behind') ? kdoc.querySelector('.kit-behind').outerHTML : '';
+    front  = kdoc.querySelector('.kit-front')  ? kdoc.querySelector('.kit-front').outerHTML  : '';
+    /* the kit's gradients have to live in the page or its fills resolve to nothing */
+    courtEl.innerHTML = kdefs
+      ? '<svg class="kit-defs" width="0" height="0" aria-hidden="true">'+kdefs.outerHTML+'</svg>'
+      : '';
+    { const defsSvg = courtEl.firstElementChild; if (defsSvg) defsSvg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden'; }
+    BODIES.forEach(body => {
+      const el = document.createElement('div');
+      el.className = 'actor';
+      el.dataset.body = body;
+      /* the royal robe hangs behind the body, the collar + crown sit in front:
+         that is what makes a crowned body look dressed, not stacked */
+      el.innerHTML =
+        '<div class="kit kit-behind"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 640" '+
+        'width="400" height="640" overflow="visible">'+behind+'</svg></div>'+
+        /* the sprite has to travel inside its own <svg>: raw svg children pasted
+           into an HTML div lose self-closing tags and stop rendering */
+        '<div class="sprite"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 640" '+
+          'width="400" height="640" overflow="visible">'+INNER[ROLES[body].file]+'</svg></div>'+
+        '<div class="kit kit-front"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 640" '+
+        'width="400" height="640" overflow="visible">'+front+'</svg></div>';
+      el.addEventListener('click', e => { e.preventDefault(); attack(body); });
+      courtEl.appendChild(el);
+      actors[body] = el;
+    });
+    courtEl.querySelector('[data-body="you"]').classList.add('you');
+  }
+
+  /* ---------------- who stands where ---------------- */
+  function placeAll(){
+    if (!L) return;
+    try{
+      const {portrait,throneH,kingW,bodyH,bodyW,ground,throneX} = L;
+      const order = BODIES.filter(b => b !== crownBody);
+      /* keep the "you" body nearest the throne on its own side so it reads at a glance */
+      const youSide = order.indexOf('you');
+      if (youSide > 2){ order.splice(youSide,1); order.splice(2,0,'you'); }
+      order.forEach((body,i) => {
+        const el = actors[body];
+        if (!el) return;
+        const xf = portrait ? (throneX + (SLOTS[i]-.5)*1.24) : SLOTS[i];
+        placeAt(el, xf, bodyH, bodyW);
+      });
+      const kingEl = actors[crownBody];
+      if (kingEl) placeAt(kingEl, throneX, throneH, kingW);
+    } catch(e){ console.warn('placeAll', e); }
+  }
+
+  function paintKits(){
+    BODIES.forEach(b => {
+      const el = actors[b]; if (!el) return;
+      el.classList.toggle('crowned', b === crownBody);
+      el.classList.toggle('you', b === 'you');
+    });
   }
 
   /* ---------------- audio ---------------- */
   let AC = null;
   function ac(){
-    if (!AC){
-      try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){ AC = null; }
-    }
+    if (!AC){ try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){ AC = null; } }
     return AC;
   }
   function beep(freq, dur, type, vol, slide){
@@ -890,324 +718,333 @@
   }
   const sfx = {
     kill(){ beep(560,.09,'triangle',.06); setTimeout(()=>beep(840,.16,'triangle',.06),80); },
-    caught(){ beep(200,.3,'sawtooth',.06,80); },
-    turn(){ beep(300,.08,'square',.028); },
     warn(){ beep(420,.1,'square',.05); setTimeout(()=>beep(340,.14,'square',.05),120); },
     hurt(){ beep(170,.32,'sawtooth',.07,70); setTimeout(()=>beep(110,.2,'sawtooth',.05,60),140); },
-    start(){ beep(480,.09,'triangle',.045); setTimeout(()=>beep(720,.12,'triangle',.045),80); }
-  };
-
-  /* ---------------- state ---------------- */
-  /* the chain:
-     HUNT  – you are the assassin; the rival walks ahead as king  → stab him
-     KING  – you are the king; the rival comes up behind you. He raises the
-             dagger (STRIKE phase) → tap him before he lands the blow.
-     If he lands it he becomes the king and you drop back to HUNT.            */
-
-  const HUNT_TIME   = 4000;   // how long the rival stays unprotected while you're hunting
-  const RIVAL_APPROACH = 1400;// rival walks up behind you after you take the crown
-  const STRIKE_TIME = 1500;   // how long he stands behind you before he strikes
-  const LAND_GRACE  = 260;    // little window after his stab to still break free
-
-  let score = 0;
-  let best = +(localStorage.getItem('murder_best') || 0);
-  let streak = 0;
-  let level = 1;
-  let running = false;
-  let role = 'assassin';       // 'assassin' (hunting) | 'king'
-  let phase = 'idle';          // 'hunt' | 'approach' | 'strike' | 'land'
-  let phaseStart = 0;
-  let phaseDur = HUNT_TIME;
-  let rafId = 0;
-  let busy = false;            // an action/animation is playing
-  let shakeT = 0;
-
-  $('bestVal').textContent = best;
-
-  const phaseDurFor = kind => {
-    if (kind === 'hunt')   return Math.max(1400, HUNT_TIME - (level-1)*220);
-    if (kind === 'strike') return Math.max(650,  STRIKE_TIME - (level-1)*110);
-    if (kind === 'approach') return RIVAL_APPROACH;
-    return phaseDur;
+    start(){ beep(480,.09,'triangle',.045); setTimeout(()=>beep(720,.12,'triangle',.045),80); },
+    smash(){ beep(90,.4,'sawtooth',.09,40); setTimeout(()=>beep(60,.5,'sawtooth',.07,30),120); },
+    royal(){ beep(660,.1,'triangle',.05); setTimeout(()=>beep(990,.2,'triangle',.05),90); }
   };
 
   /* ---------------- toast ---------------- */
-  let toastT = 0;
   function toast(html, ms){
     const t = $('toast');
-    t.innerHTML = html;
-    t.classList.add('show');
+    t.innerHTML = html; t.classList.add('show');
     clearTimeout(toastT);
-    toastT = setTimeout(()=>t.classList.remove('show'), ms || 1000);
-  }
-
-  /* ---------------- rival dagger ---------------- */
-  function rivalKit(on){
-    const kit = assassin.querySelector('.rival-kit');
-    if (kit) kit.classList.toggle('ready', !!on);
-    // when you wear the crown, the rival is the armed threat behind you
-    assassin.classList.toggle('threat', !!on && role === 'king');
-  }
-
-  /* ---------------- phase machine ---------------- */
-  function setPhase(p, silent){
-    phase = p;
-    phaseStart = performance.now();
-    phaseDur = phaseDurFor(p);
-
-    const kingLooking = p === 'strike' || p === 'land';
-    document.body.classList.toggle('king-looking', kingLooking);
-    alertMark.classList.toggle('on', kingLooking);
-    stabBtn.classList.toggle('ready', role === 'assassin' && p === 'hunt');
-    rivalKit(p === 'strike' || p === 'land');
-
-    if (!silent){
-      if (role === 'assassin'){
-        $('stateText').textContent = p === 'hunt' ? 'সুযোগ — রাজাকে মারো!' : 'এগিয়ে যাচ্ছেন…';
-        $('actionHint').textContent = p === 'hunt' ? 'এখনই STAB চাপো' : 'একটু অপেক্ষা করো';
-      } else {
-        $('stateText').textContent = p === 'strike' ? 'সাবধান — পিছনে খুনি!' : (p === 'approach' ? 'খুনি ঘাড়ের কাছে আসছে…' : '…');
-        $('actionHint').textContent = p === 'strike' ? 'তার আগেই ধরে ফেলো!' : 'প্রস্তুত হও';
-      }
-      if (p === 'strike') sfx.warn();
-    }
-    if (p === 'land') shakeT = performance.now();
-  }
-
-  function setRole(r){
-    role = r;
-    const youKing = r === 'king';
-    document.body.classList.toggle('you-king', youKing);
-    document.body.classList.toggle('you-hunter', !youKing);
-    $('roleLab').innerHTML = youKing
-      ? 'তুমি <b>রাজা</b> — পিছনে খুনি'
-      : 'তুমি <b>খুনি</b> — লক্ষ্য রাজা';
-
-    // where the two figures stand
-    if (L){
-      placeSprites(youKing);
-      const crownX = youKing ? L.youX : L.rivalX;
-      alertMark.style.left = (crownX*W + L.kW*0.05) + 'px';
-      alertMark.style.top  = (L.ground - L.kH - H*0.015) + 'px';
-    }
-    if (youKing) rivalKit(true); else rivalKit(false);
-  }
-
-  function loop(now){
-    if (!running) return;
-    const p = Math.min(1, (now - phaseStart) / phaseDur);
-    sweep.setAttribute('stroke-dashoffset', (C * p).toFixed(1));
-
-    if (p >= 1){
-      if (phase === 'hunt')      { /* rival keeps walking; you may strike any time */ setPhase('hunt', true); }
-      else if (phase === 'approach'){ setPhase('strike'); }
-      else if (phase === 'strike')  { rivalLands(); return; }
-    }
-    rafId = requestAnimationFrame(loop);
-  }
-
-  /* ---------------- start ---------------- */
-  function startRun(){
-    score = 0; streak = 0; level = 1; busy = false;
-    $('scoreVal').textContent = '0';
-    $('streakVal').textContent = '0';
-    king.classList.remove('fallen','enter');
-    assassin.classList.remove('fallen','enter','hitflash');
-    document.body.classList.remove('caught');
-    hideOverlays();
-    layout();
-    setRole('assassin');
-    running = true;
-    setPhase('hunt');
-    sweep.setAttribute('stroke-dasharray', C.toFixed(2));
-    sfx.start();
-    cancelAnimationFrame(rafId);
-    rafId = requestAnimationFrame(loop);
-  }
-
-  /* ---------------- you strike the king ---------------- */
-  function huntStrike(){
-    if (busy) return;
-    busy = true;
-    cancelAnimationFrame(rafId);
-    document.body.classList.remove('king-looking');
-    alertMark.classList.remove('on');
-    stabBtn.classList.remove('ready');
-
-    streak++;
-    const bonus = Math.round(150 * Math.min(1, Math.max(0, 1 - (performance.now()-phaseStart)/phaseDur)));
-    const gain = 100 + (streak-1)*40 + bonus;
-    score += gain;
-    $('scoreVal').textContent = score;
-    $('streakVal').textContent = streak;
-
-    sfx.kill();
-    flashSlash(king, 1);
-    setTimeout(()=>flashBlood(king), 80);
-    $('stateText').textContent = 'রাজা শেষ — তুমিই রাজা!';
-    $('actionHint').textContent = 'এখন পিছনে নতুন খুনি আসবে…';
-    toast(`<span class="ok">✔ রাজা নিহত</span> +${gain} · তুমি রাজা`, 1300);
-
-    // crown jumps over to you, old king falls, rival drags him off
-    king.classList.remove('walking');
-    king.classList.add('fallen');
-    setTimeout(()=>{
-      king.classList.add('enter');            // slide the corpse away
-      assassin.classList.add('walking');
-      setRole('king');                        // you hold the crown now
-      // rival appears behind you
-      setTimeout(()=>{
-        king.style.opacity = '0';
-        king.classList.remove('fallen','enter','walking');
-        void king.offsetWidth;
-        king.style.opacity = '';
-        king.classList.add('walking','enter');
-        setTimeout(()=>king.classList.remove('enter'), 500);
-        king.classList.add('behind');
-        busy = false;
-        setRole('king');
-        setPhase('approach');
-        rafId = requestAnimationFrame(loop);
-      }, 120);
-    }, 750);
-  }
-
-  /* ---------------- rival strikes you ---------------- */
-  function rivalLands(){
-    if (busy) return;
-    busy = true;
-    cancelAnimationFrame(rafId);
-    setPhase('land', true);
-    sfx.hurt();
-    flashSlash(assassin, 1.1);
-    setTimeout(()=>flashBlood(assassin), 80);
-    assassin.classList.add('hitflash');
-    document.body.classList.add('caught');
-    setTimeout(()=>document.body.classList.remove('caught'), 420);
-
-    // you lose the crown
-    streak = 0;
-    $('streakVal').textContent = '0';
-    const loss = Math.min(score, 50);
-    score = Math.max(0, score - 50);
-    $('scoreVal').textContent = score;
-    $('actionHint').textContent = 'ধরা পড়লে না!';
-    toast(`<span class="no">✘ খুনি মার দিল</span> −${loss} · সে-ই রাজা`, 1400);
-
-    setTimeout(()=>{
-      // roles swap: rival takes the crown, you step behind him
-      assassin.classList.remove('hitflash');
-      setRole('assassin');
-      king.classList.remove('behind');
-      busy = false;
-      setPhase('hunt');
-      rafId = requestAnimationFrame(loop);
-    }, 900);
-  }
-
-  /* ---------------- you catch the rival instead ---------------- */
-  function kingDefends(){
-    if (busy) return;
-    busy = true;
-    cancelAnimationFrame(rafId);
-    document.body.classList.remove('king-looking');
-    alertMark.classList.remove('on');
-    rivalKit(false);
-
-    streak++;
-    const bonus = Math.round(150 * Math.min(1, Math.max(0, 1 - (performance.now()-phaseStart)/phaseDur)));
-    const gain = 120 + (streak-1)*40 + bonus;
-    score += gain;
-    level++;
-    $('scoreVal').textContent = score;
-    $('streakVal').textContent = streak;
-    if (score > best){ best = score; localStorage.setItem('murder_best', best); $('bestVal').textContent = best; }
-
-    sfx.kill();
-    flashSlash(king, 1);
-    setTimeout(()=>flashBlood(king), 80);
-    $('stateText').textContent = 'খুনিকে ধরেছ — তুমি বেঁচে গেছ!';
-    $('actionHint').textContent = 'আবার সে পিছনে…';
-    toast(`<span class="ok">✔ খুনিকে ধরেছ</span> +${gain}`, 1200);
-
-    king.classList.add('hitflash');
-    setTimeout(()=>king.classList.remove('hitflash'), 500);
-
-    setTimeout(()=>{
-      king.classList.remove('behind','enter');
-      king.classList.add('walking','enter');   // he is sent back behind, walks off then returns
-      setTimeout(()=>{
-        king.classList.add('behind');
-        king.classList.remove('enter');
-        busy = false;
-        setPhase('approach');
-        rafId = requestAnimationFrame(loop);
-      }, 420);
-    }, 700);
-  }
-
-  /* ---------------- the one input ---------------- */
-  function attack(){
-    if (!running || busy) return;
-    if (role === 'assassin' && phase === 'hunt')        { huntStrike();   return; }
-    if (role === 'king' && (phase === 'strike' || phase === 'land')){ kingDefends(); return; }
-    if (role === 'king' && phase === 'approach'){
-      // swinging too early = nothing but a wasted swing
-      toast('<span class="no">এখনো প্রস্তুত না!</span>', 700);
-      sfx.hurt();
-    }
+    toastT = setTimeout(()=>t.classList.remove('show'), ms || 1300);
   }
 
   /* ---------------- fx ---------------- */
   function placeFx(el, actor, yFrac){
-    const r = actor.getBoundingClientRect();
-    const b = board.getBoundingClientRect();
+    const r = actor.getBoundingClientRect(), b = board.getBoundingClientRect();
     const size = parseFloat(el.getAttribute('width')) || 120;
-    el.style.left = (r.left - b.left + r.width*0.5 - size/2) + 'px';
-    el.style.top  = (r.top  - b.top  + r.height*(yFrac||0.35) - size/2) + 'px';
+    el.style.left = (r.left - b.left + r.width*.5 - size/2) + 'px';
+    el.style.top  = (r.top  - b.top  + r.height*(yFrac||.30) - size/2) + 'px';
   }
   function flashSlash(actor, scale){
-    const el = $('fxSlash');
-    placeFx(el, actor, 0.30);
-    el.style.transform = 'scale(' + (scale||1) + ')';
+    const el = $('fxSlash'); placeFx(el, actor, .26);
+    el.style.transform = 'scale('+(scale||1)+')';
     el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
   }
   function flashBlood(actor){
-    const el = $('fxBlood');
-    placeFx(el, actor, 0.26);
+    const el = $('fxBlood'); placeFx(el, actor, .22);
     el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  }
+  function shake(kind){
+    document.body.classList.add(kind);
+    setTimeout(()=>document.body.classList.remove(kind), 620);
+  }
+
+  /* ---------------- HUD ---------------- */
+  function setAction(word, hint, ready){
+    actionBtn.querySelector('.btnWord').textContent = word;
+    $('actionHint').textContent = hint;
+    actionBtn.classList.toggle('ready', !!ready);
+  }
+  function setMood(danger, label){
+    document.body.classList.toggle('danger', !!danger);
+    if (label) $('stateText').textContent = label;
+  }
+  function roleLabel(){
+    $('roleLab').innerHTML = crownBody === 'you'
+      ? 'তুমি <b>রাজা</b> — সবাই তোমার পিছনে'
+      : 'তুমি দরবারে — <b>রাজাকে মারো</b>';
+  }
+  function paintChips(){
+    $('courtList').innerHTML = BODIES.map(b => {
+      const me = b === 'you', king = b === crownBody;
+      return `<span class="chip${me?' me':''}${king?' king':''}">`+
+             `<i style="background:${ROLES[b].color}"></i>${me?'তুমি':ROLES[b].label}${king?' 👑':''}</span>`;
+    }).join('');
+  }
+
+  /* ---------------- helpers ---------------- */
+  const rnd = a => a[Math.floor(Math.random()*a.length)];
+  function courtOrder(){ return BODIES.filter(b => b !== crownBody && b !== 'you'); }
+  function pickThreat(){
+    const pool = courtOrder();
+    let t = rnd(pool);
+    if (pool.length > 1 && t === threat) t = rnd(pool.filter(x => x !== t));
+    threat = t;
+    return t;
+  }
+  function clearMarks(){
+    BODIES.forEach(b => actors[b].classList.remove('targeted'));
+    alertMark.classList.remove('on');
+    document.body.classList.remove('danger');
+  }
+  function addScore(n){
+    score += n; $('scoreVal').textContent = score;
+    if (score > best){ best = score; store.set('murder_best', best); $('bestVal').textContent = best; }
+  }
+  function missStreak(){ streak = 0; $('streakVal').textContent = '0'; }
+
+  /* ---------------- the throne cycle ---------------- */
+  function nextHunt(delay){
+    const dur = Math.max(HUNT_MIN, HUNT_MAX - (level-1)*260);
+    phase = 'hunt'; phaseStart = performance.now(); phaseDur = delay || dur;
+    clearMarks();
+    pickThreat();
+    paintKits(); roleLabel(); paintChips();
+    if (crownBody === 'you'){
+      startDefend();
+      return;
+    }
+    const kingEl = actors[crownBody];
+    kingEl.classList.add('targeted');
+    document.body.classList.add('danger');
+    setMood(true, 'রাজা দুর্বল — মারো!');
+    setAction('STAB', 'হলুদ ঝলক মানেই সুযোগ', true);
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function startDefend(){
+    phase = 'defend'; phaseStart = performance.now();
+    phaseDur = Math.max(700, DEFEND - (level-1)*90);
+    clearMarks();
+    const el = actors[threat];
+    el.classList.add('targeted');
+    document.body.classList.add('danger');
+    alertMark.classList.add('on');
+    const r = el.getBoundingClientRect(), br = board.getBoundingClientRect();
+    alertMark.style.left = (r.left - br.left + r.width*.5)+'px';
+    alertMark.style.top  = (r.top  - br.top  + r.height*.02)+'px';
+    setMood(true, ROLES[threat].label+' তোমার পিছনে!');
+    setAction('GRAB', 'তার আগেই ধরো', true);
+    sfx.warn();
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function startRevolt(){
+    phase = 'revolt'; phaseStart = performance.now();
+    phaseDur = Math.max(1000, REVOLT - (level-1)*110);
+    clearMarks();
+    threat = 'rebel';
+    actors.rebel.classList.add('targeted');
+    document.body.classList.add('smash');
+    setMood(true, 'বিদ্রোহী সিংহাসন ভাঙছে!');
+    setAction('SMASH', 'রাজত্ব বাঁচাও', true);
+    toast('<b>বিদ্রোহ!</b> সিংহাসন ভাঙছে', 1200);
+    sfx.warn();
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function loop(now){
+    if (!running || busy) return;
+    const p = Math.min(1, (now - phaseStart) / (phaseDur || 1));
+    sweep.setAttribute('stroke-dashoffset', (C * p).toFixed(1));
+    if (p >= 1){
+      if (phase === 'hunt'){ courtKills(); return; }
+      if (phase === 'defend'){ attackerLands(); return; }
+      if (phase === 'revolt'){ revoltWins(); return; }
+    }
+    rafId = requestAnimationFrame(loop);
+  }
+  /* if anything ever kills the raf chain, a light watchdog puts it back —
+     otherwise the hall would sit with an empty throne and nothing happening */
+  setInterval(()=>{
+    if (!running || busy) return;
+    if (phase !== 'hunt' && phase !== 'defend' && phase !== 'revolt') return;
+    try { rafId = requestAnimationFrame(loop); } catch(e){}
+  }, 450);
+
+  /* ---------------- transitions ---------------- */
+  /* a body gets hit, staggers out of the frame, then comes back in clean.
+     no CSS animation is used to hide it: once an element has an animation,
+     class-swapped animations on the same element stop competing. */
+  function bodyFalls(body, cb){
+    const el = actors[body];
+    el.classList.remove('targeted');
+    el.classList.add('hitflash','hit');
+    if (body === crownBody) el.classList.remove('crowned');
+    setTimeout(()=>{
+      el.style.transition = 'opacity .28s ease, transform .5s ease';
+      el.style.opacity = '0';
+      el.style.transform = 'translateX(26%) translateY(4%) rotate(12deg)';
+      setTimeout(()=>{
+        el.classList.remove('hitflash','hit');
+        el.style.transition = 'none';
+        el.style.transform = 'translateX(-22%)';
+        void el.offsetWidth;
+        el.style.transition = 'opacity .3s ease, transform .45s cubic-bezier(.25,.8,.4,1)';
+        el.style.opacity = '1';
+        el.style.transform = 'none';
+        setTimeout(()=>{ el.style.transition = ''; cb && cb(); }, 460);
+      }, 300);
+    }, 340);
+  }
+
+  /* somebody else in the court kills the king */
+  function courtKills(){
+    if (busy) return;
+    busy = true; cancelAnimationFrame(rafId);
+    const victim = crownBody;
+    /* the killer can never be the victim; if the schedule collided, pick again */
+    let killer = threat;
+    if (!killer || killer === victim) killer = pickThreat();
+    if (killer === victim) killer = BODIES.find(b => b !== victim && b !== 'you') || 'assassin';
+    clearMarks();
+    const vEl = actors[victim];
+    sfx.kill(); flashSlash(vEl, 1); setTimeout(()=>flashBlood(vEl), 70);
+    toast(`<span class="no">${ROLES[killer].label} রাজাকে মারল</span> · পোশাকটা তার`, 1300);
+    bodyFalls(victim, () => {
+      crownBody = killer;
+      const youNow = killer === 'you';
+      if (youNow) { addScore(0); }
+      busy = false;                       // first: the next phase needs us idle
+      paintKits(); placeAll(); roleLabel(); paintChips();
+      nextHunt(youNow ? 300 : 200);
+    });
+  }
+
+  /* the one behind your back lands the blow */
+  function attackerLands(){
+    if (busy) return;
+    busy = true; cancelAnimationFrame(rafId);
+    clearMarks();
+    sfx.hurt(); shake('caught');
+    const youEl = actors.you;
+    flashSlash(youEl, 1.05); setTimeout(()=>flashBlood(youEl), 70);
+    missStreak();
+    const loss = Math.min(score, 50); score = Math.max(0, score - 50);
+    $('scoreVal').textContent = score;
+    toast(`<span class="no">✘ ${ROLES[threat].label} তোমাকে মারল</span> −${loss}`, 1500);
+    bodyFalls('you', () => {
+      crownBody = threat;
+      busy = false;
+      paintKits(); placeAll(); roleLabel(); paintChips();
+      nextHunt(240);
+    });
+  }
+
+  /* the throne is smashed */
+  function revoltWins(){
+    if (busy) return;
+    busy = true; cancelAnimationFrame(rafId); clearMarks();
+    sfx.smash(); shake('caught');
+    endRun(false);
+  }
+
+  /* ---------------- your three moves ---------------- */
+  function attack(body){
+    if (!running || busy) return;
+    if (phase === 'hunt'){
+      if (crownBody === 'you') return;
+      if (body && body !== crownBody) return;
+      youTakeThrone(); return;
+    }
+    if (phase === 'defend'){
+      if (body && body !== threat && body !== 'you') return;
+      youGrab(); return;
+    }
+    if (phase === 'revolt'){
+      if (body && body !== 'rebel') return;
+      youSmash(); return;
+    }
+  }
+
+  function youTakeThrone(){
+    busy = true; cancelAnimationFrame(rafId); clearMarks();
+    const victim = crownBody;
+    const bonus = Math.round(150 * Math.min(1, (1 - (performance.now()-phaseStart)/phaseDur)));
+    const gain = 100 + streak*40 + bonus;
+    addScore(gain); streak++; $('streakVal').textContent = streak;
+    sfx.kill(); flashSlash(actors[victim], 1); setTimeout(()=>flashBlood(actors[victim]), 70);
+    $('stateText').textContent = 'রাজা শেষ — পোশাকটা এখন তোমার!';
+    toast(`<span class="ok">✔ ${ROLES[victim].label} নিহত</span> +${gain} · তুমি রাজা`, 1300);
+    bodyFalls(victim, () => {
+      crownBody = 'you';
+      busy = false;
+      paintKits(); placeAll(); roleLabel(); paintChips();
+      sfx.royal();
+      nextHunt(420);   // crowned -> defend starts inside
+    });
+  }
+
+  function youGrab(){
+    busy = true; cancelAnimationFrame(rafId); clearMarks();
+    const attacker = threat;
+    const bonus = Math.round(150 * Math.min(1, (1 - (performance.now()-phaseStart)/phaseDur)));
+    const gain = 120 + streak*40 + bonus;
+    addScore(gain); streak++; level++;
+    $('streakVal').textContent = streak;
+    sfx.kill(); flashSlash(actors[attacker], 1); setTimeout(()=>flashBlood(actors[attacker]), 70);
+    $('stateText').textContent = ROLES[attacker].label+'-কে ধরেছ — তুমি টিকে আছ';
+    toast(`<span class="ok">✔ ${ROLES[attacker].label}-কে থামালে</span> +${gain}`, 1250);
+    bodyFalls(attacker, () => {
+      busy = false;
+      placeAll();
+      revolts++;
+      if (score > 500 && revolts % 2 === 0) startRevolt(); else nextHunt(260);
+    });
+  }
+
+  function youSmash(){
+    busy = true; cancelAnimationFrame(rafId); clearMarks();
+    const gain = 160 + level*20;
+    addScore(gain); level++;
+    sfx.smash(); flashSlash(actors.rebel, 1.25);
+    actors.rebel.classList.add('hitflash');
+    $('stateText').textContent = 'বিদ্রোহ চূর্ণ — সিংহাসন টিকল';
+    toast(`<span class="ok">✔ বিদ্রোহ চূর্ণ</span> +${gain}`, 1200);
+    bodyFalls('rebel', () => {
+      busy = false;
+      placeAll();
+      nextHunt(260);
+    });
+  }
+
+  /* ---------------- run control ---------------- */
+  function endRun(victory){
+    running = false; busy = true; clearMarks();
+    $('endTitle').textContent = 'সিংহাসন ভাঙল';
+    $('endText').textContent = 'বিদ্রোহী রাজপোশাক ছিঁড়ে ফেলল — রাজত্ব শেষ।';
+    $('endScore').textContent = 'স্কোর '+score+' · সেরা '+best;
+    openOverlay('ovEnd');
+  }
+
+  function startRun(){
+    hideOverlays();
+    score = 0; streak = 0; level = 1; revolts = 0; busy = false;
+    $('scoreVal').textContent = '0'; $('streakVal').textContent = '0';
+    BODIES.forEach(b => {
+      const el = actors[b];
+      el.classList.remove('hitflash','hit','targeted','crowned');
+      el.style.opacity = ''; el.style.transform = ''; el.style.transition = '';
+    });
+    crownBody = rnd(BODIES.filter(b => b !== 'you'));
+    layout(); paintKits(); placeAll(); roleLabel(); paintChips();
+    running = true;
+    setMood(false, 'সিংহাসনে '+ROLES[crownBody].label+'…');
+    sfx.start();
+    nextHunt(1600);
   }
 
   /* ---------------- overlays ---------------- */
-  function hideOverlays(){
-    document.querySelectorAll('.overlay').forEach(o=>o.classList.remove('open'));
-  }
-  function openOverlay(id){
-    document.querySelectorAll('.overlay').forEach(o=>o.classList.toggle('open', o.id === id));
-  }
-
-  /* ---------------- sprite positions per role ---------------- */
-  /* portrait/landscape sizes live in L; the crowned actor is YOU when you are
-     king, otherwise the crown belongs to the rival walking ahead of you.      */
-  function placeSprites(youKing){
-    if (!L) return;
-    const {kH,kW,aH,aW,ground,youX,rivalX} = L;
-
-    if (youKing){
-      place(king,     youX,  ground, kH, kW);   // you wear the crown
-      place(assassin, rivalX, ground, aH, aW);  // rival on your back
-    } else {
-      place(king,     rivalX, ground, kH, kW);  // rival wears the crown
-      place(assassin, youX,   ground, aH, aW);  // you are hunting him
-    }
-    hit($('hitKing'),     youKing ? youX : rivalX, ground, kH, kW);
-  }
+  function hideOverlays(){ document.querySelectorAll('.overlay').forEach(o=>o.classList.remove('open')); }
+  function openOverlay(id){ document.querySelectorAll('.overlay').forEach(o=>o.classList.toggle('open', o.id === id)); }
 
   /* ---------------- input ---------------- */
-  stabBtn.addEventListener('click', e => { e.preventDefault(); attack(); });
-  $('hitKing').addEventListener('click', e => { e.preventDefault(); attack(); });
-  king.querySelector('svg').addEventListener('click', e => { e.preventDefault(); attack(); });
-  assassin.querySelector('svg').addEventListener('click', e => { e.preventDefault(); attack(); });
+  actionBtn.addEventListener('click', e => { e.preventDefault(); attack(); });
   try {
     document.body.classList.add(window.matchMedia && window.matchMedia('(pointer: coarse)').matches
       ? 'device-touch' : 'device-desktop');
@@ -1219,25 +1056,31 @@
       if (open){
         e.preventDefault();
         if (open.id === 'ovTitle') startRun();
+        else if (open.id === 'ovEnd') startRun();
         else if (open.id === 'ovRules') openOverlay('ovTitle');
         return;
       }
-      e.preventDefault();
-      attack();
+      e.preventDefault(); attack();
     }
   });
 
   $('btnPlay').addEventListener('click', () => { ac(); startRun(); });
   $('btnRules').addEventListener('click', () => openOverlay('ovRules'));
   $('btnRulesBack').addEventListener('click', () => openOverlay('ovTitle'));
-
-  document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, {passive:false});
+  $('btnAgain').addEventListener('click', () => { ac(); startRun(); });
 
   /* ---------------- boot ---------------- */
-  layout();
-  sweep.setAttribute('stroke-dasharray', C.toFixed(2));
-  sweep.setAttribute('stroke-dashoffset', '0');
-  openOverlay('ovTitle');
+  async function boot(){
+    await buildCast();
+    layout();
+    paintKits(); placeAll(); paintChips(); roleLabel();
+    sweep.setAttribute('stroke-dasharray', C.toFixed(2));
+    sweep.setAttribute('stroke-dashoffset', '0');
+    setAction('STAB', 'রাজাকে মারো', false);
+    $('stateText').textContent = 'সাতজন, এক সিংহাসন';
+    openOverlay('ovTitle');
+  }
+  boot();
 })();
 </script>
 </body>

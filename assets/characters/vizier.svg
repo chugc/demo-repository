@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 640" width="400" height="640" overflow="visible">
+ <defs>
+    <linearGradient id="vizier-cloth" x1="0" y1="0" x2="1" y2=".25">
+      <stop offset="0" stop-color="#93507a"/><stop offset=".45" stop-color="#6b3355"/><stop offset="1" stop-color="#42203a"/>
+    </linearGradient>
+    <linearGradient id="vizier-skin" x1=".1" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#f8ead2"/><stop offset=".55" stop-color="#e9d6b8"/><stop offset="1" stop-color="#c8a985"/>
+    </linearGradient>
+    <linearGradient id="vizier-hair" x1="0" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#464250"/><stop offset="1" stop-color="#17151c"/>
+    </linearGradient>
+    <linearGradient id="vizier-metal" x1="0" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#e6dcc8"/><stop offset=".45" stop-color="#b9a98f"/><stop offset="1" stop-color="#8a7c66"/>
+    </linearGradient>
+    <linearGradient id="vizier-gold" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0" stop-color="#fbe9a8"/><stop offset=".45" stop-color="#e5bd55"/><stop offset="1" stop-color="#a87c1d"/>
+    </linearGradient>
+    <linearGradient id="vizier-rim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity=".65"/><stop offset=".45" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="vizier-shade" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#120a12" stop-opacity=".45"/><stop offset=".55" stop-color="#120a12" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="vizier-blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>
+  </defs>
+ <g class="char char-vizier">
+  <ellipse cx="200" cy="612" rx="116" ry="16" fill="#0d070d" opacity=".38" filter="url(#vizier-blur)"/>
+  <!-- long robe -->
+  <path d="M186 300 C130 340 116 460 112 596 L288 596 C284 460 270 340 214 300 Z"
+        fill="url(#vizier-cloth)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M214 300 C270 340 284 460 288 596 L232 596 C236 470 228 350 214 300 Z" fill="url(#vizier-shade)"/>
+  <path d="M186 300 C140 336 124 434 118 560 C132 470 154 380 190 330 Z" fill="url(#vizier-rim)" opacity=".45"/>
+  <!-- scroll in the near hand -->
+  <g class="weapon">
+    <rect x="296" y="360" width="86" height="20" rx="10" transform="rotate(-24 339 370)" fill="#efe4c8" stroke="#221b22" stroke-width="4"/>
+    <circle cx="322" cy="378" r="12" fill="#e2d3ac" stroke="#221b22" stroke-width="3.6"/>
+    <circle cx="370" cy="338" r="12" fill="#e2d3ac" stroke="#221b22" stroke-width="3.6"/>
+    <path d="M322 366 L366 348" stroke="#b6a37c" stroke-width="2.6" opacity=".8"/>
+  </g>
+  <!-- gold chain of office -->
+  <g fill="none" stroke="url(#vizier-gold)" stroke-width="5" stroke-linecap="round">
+    <path d="M176 306 C200 344 240 344 262 306"/>
+  </g>
+  <circle cx="219" cy="336" r="12" fill="url(#vizier-gold)" stroke="#221b22" stroke-width="3.6"/>
+  <path d="M219 328 L223 334 L219 342 L215 334 Z" fill="#6b3355"/>
+  <!-- near arm holding the scroll -->
+  <path d="M256 340 C284 344 312 356 330 372" fill="none" stroke="#221b22" stroke-width="22" stroke-linecap="round"/>
+  <path d="M256 340 C284 344 312 356 330 372" fill="none" stroke="url(#vizier-cloth)" stroke-width="15" stroke-linecap="round"/>
+  <circle cx="333" cy="374" r="12" fill="url(#vizier-skin)" stroke="#221b22" stroke-width="4"/>
+  <!-- far arm tucked behind the back -->
+  <path d="M174 328 C156 352 152 380 160 402" fill="none" stroke="#221b22" stroke-width="21" stroke-linecap="round"/>
+  <path d="M174 328 C156 352 152 380 160 402" fill="none" stroke="#552741" stroke-width="14" stroke-linecap="round"/>
+  <circle cx="162" cy="407" r="11" fill="url(#vizier-skin)" stroke="#221b22" stroke-width="4"/>
+  <!-- collar -->
+  <path d="M178 302 L168 274 L190 288 L194 258 L206 284 L218 254 L230 282 L244 258 L248 290 L262 276 L258 308
+           C232 326 198 324 178 302 Z"
+        fill="#e6dcc4" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+  <!-- head + tall courtier cap -->
+  <g class="head">
+    
+    <path d="M190 130 C150 144 136 188 144 230 C152 272 178 296 210 294
+             C234 292 250 280 258 264 L260 250
+             C280 247 320 240 340 229 C350 224 349 212 338 209
+             L264 195 L262 172 C259 142 232 118 200 112 Z"
+          fill="url(#vizier-skin)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M148 218 C152 266 180 292 212 292 C236 290 252 278 258 262
+             C232 268 204 254 188 228 C170 200 164 162 178 134 C156 156 146 186 148 218 Z"
+          fill="#c8a985" opacity=".45"/>
+    <path d="M268 208 C296 210 324 214 340 216" stroke="#221b22" stroke-width="2.6" fill="none" opacity=".35"/>
+    <ellipse cx="328" cy="222" rx="3.2" ry="2.2" fill="#221b22" opacity=".5"/>
+    <path d="M252 186 C268 174 300 176 312 188 C296 202 268 202 252 196 Z"
+          fill="#fffdf6" stroke="#221b22" stroke-width="4" stroke-linejoin="round"/>
+    <circle cx="290" cy="189" r="5.4" fill="#221b22"/><circle cx="288" cy="187" r="1.7" fill="#fff"/>
+    <path d="M244 170 C264 156 298 158 310 172" fill="none" stroke="#221b22" stroke-width="7.5" stroke-linecap="round"/>
+    <path d="M260 254 C274 244 292 244 304 250" fill="none" stroke="#221b22" stroke-width="4" stroke-linecap="round"/>
+    <!-- pointed beard -->
+    <path d="M214 266 C222 290 232 300 244 296 C238 282 236 272 236 262 Z" fill="url(#vizier-hair)" stroke="#221b22" stroke-width="3.4" stroke-linejoin="round"/>
+    <path d="M150 176 C146 112 196 74 250 82 C296 90 320 124 318 162
+             C298 134 266 120 230 122 C194 124 168 142 150 176 Z"
+          fill="url(#vizier-hair)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M152 168 C150 112 196 80 244 86 C220 84 190 98 172 126 C160 146 154 158 152 168 Z" fill="url(#vizier-rim)" opacity=".45"/>
+    <!-- tall flat-topped cap -->
+    <path d="M156 132 C160 96 200 74 246 80 C282 85 300 104 302 132
+             C302 142 296 148 286 148 L172 148 C162 148 156 142 156 132 Z"
+          fill="url(#vizier-cloth)" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M148 128 L308 128 L308 154 L148 154 Z" fill="#3f1f36" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+    <rect x="146" y="150" width="164" height="18" rx="8" fill="url(#vizier-gold)" stroke="#221b22" stroke-width="4"/>
+    <path d="M226 128 L226 96" stroke="url(#vizier-gold)" stroke-width="5"/>
+    <circle cx="226" cy="92" r="8" fill="url(#vizier-gold)" stroke="#221b22" stroke-width="3"/>
+    <path d="M170 120 C178 96 200 84 226 86" fill="none" stroke="#b183a0" stroke-width="4" opacity=".7"/>
+  </g>
+ </g>
+</svg>

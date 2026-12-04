@@ -38,15 +38,16 @@
   </defs>
  <g class="char char-guard">
   <ellipse cx="200" cy="612" rx="112" ry="16" fill="#0d070d" opacity=".38" filter="url(#guard-blur)"/>
-  <!-- halberd -->
+  <!-- sword at rest: tip on the floor, hands on the pommel -->
   <g class="weapon">
-    <rect x="330" y="120" width="13" height="490" rx="6" fill="url(#guard-metal)" stroke="#221b22" stroke-width="4"/>
-    <path d="M336 118 C316 88 320 52 344 34 C356 26 372 30 376 44 C382 62 366 74 356 88 C348 100 344 110 336 118 Z"
-          fill="url(#guard-metal)" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
-    <path d="M336 132 L296 150 L336 172 Z" fill="url(#guard-metal)" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
-    <rect x="322" y="176" width="30" height="14" rx="6" fill="url(#guard-gold)" stroke="#221b22" stroke-width="4"/>
+    <path d="M316 356 L368 356 L345 596 L338 596 Z" fill="url(#guard-metal)" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M348 356 L368 356 L345 596 L342 596 Z" fill="url(#guard-shade)" opacity=".55"/>
+    <path d="M341 360 L341 584" stroke="#f6f9ff" stroke-width="3.4" opacity=".6"/>
+    <rect x="304" y="340" width="76" height="16" rx="7" fill="url(#guard-gold)" stroke="#221b22" stroke-width="4"/>
+    <rect x="334" y="298" width="16" height="44" rx="6" fill="#4a3a5c" stroke="#221b22" stroke-width="4"/>
+    <circle cx="342" cy="288" r="13" fill="url(#guard-gold)" stroke="#221b22" stroke-width="4"/>
   </g>
-  <!-- legs -->
+<!-- legs -->
   <path d="M186 470 C182 512 182 558 186 594 L216 594 C212 556 214 512 220 470 Z"
         fill="url(#guard-metal)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
   <path d="M150 470 C146 512 146 558 150 594 L182 594 C178 556 180 512 184 470 Z"
@@ -70,6 +71,10 @@
   <path d="M232 296 C252 320 250 356 228 364 C210 344 208 314 214 294 Z"
         fill="#737a8d" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
   <path d="M164 300 C150 318 150 344 164 356" stroke="#e6ecf7" stroke-width="4" fill="none" opacity=".5"/>
+  <!-- near arm resting on the sword grip -->
+  <path d="M232 354 C272 366 312 332 334 306" fill="none" stroke="#221b22" stroke-width="23" stroke-linecap="round"/>
+  <path d="M232 354 C272 366 312 332 334 306" fill="none" stroke="url(#guard-metal)" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="338" cy="300" r="13" fill="url(#guard-skin)" stroke="#221b22" stroke-width="4"/>
   <!-- helm -->
   <g class="head">
     <!-- face visible through the visor -->
@@ -89,12 +94,18 @@
     <path d="M154 196 L250 196" stroke="#221b22" stroke-width="7"/>
     <path d="M176 222 L216 222 M176 246 L216 246" stroke="#221b22" stroke-width="7" stroke-linecap="round"/>
     <path d="M176 214 L216 254 M216 214 L176 254" stroke="#221b22" stroke-width="3.5" opacity=".45"/>
-    <!-- helmet ridge + plume (3D) -->
-    <path d="M204 124 C203 110 203 100 205 92" stroke="#221b22" stroke-width="6" fill="none"/>
-    <path d="M198 92 C170 66 176 30 206 22 C234 15 256 34 250 58 C246 76 222 90 202 94 Z"
+    <!-- helmet ridge + crest (hidden while a crown is on) -->
+    <g class="hat">
+    <path d="M204 124 C202 108 202 100 204 92" stroke="#221b22" stroke-width="6" fill="none"/>
+    <path d="M176 122 C166 92 170 60 186 42 C196 30 208 28 214 36
+             C220 44 214 56 208 62 C222 52 236 48 244 56 C252 64 244 76 234 82
+             C248 78 260 82 264 92 C268 104 252 110 238 112
+             C250 114 258 118 256 124 C238 132 196 130 176 122 Z"
           fill="url(#guard-hair)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-    <path d="M196 76 C184 52 196 32 216 30" stroke="#fff" stroke-width="4" fill="none" opacity=".5"/>
-    <path d="M250 58 C246 76 222 90 202 94" fill="none" stroke="#7c8496" stroke-width="4" opacity=".55"/>
+    <path d="M186 110 C180 86 184 64 194 50" stroke="#fff" stroke-width="4" fill="none" opacity=".45"/>
+    <path d="M206 108 C206 84 212 66 224 56" stroke="#fff" stroke-width="3" fill="none" opacity=".3"/>
+    <path d="M226 108 C230 92 238 82 248 80" stroke="#5c7fa8" stroke-width="3.4" fill="none" opacity=".5"/>
+    </g>
   </g>
  </g>
 </svg>

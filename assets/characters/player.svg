@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 640" width="400" height="640" overflow="visible">
+ <defs>
+    <linearGradient id="player-cloth" x1="0" y1="0" x2="1" y2=".25">
+      <stop offset="0" stop-color="#4a7492"/><stop offset=".45" stop-color="#2b4a63"/><stop offset="1" stop-color="#16293a"/>
+    </linearGradient>
+    <linearGradient id="player-skin" x1=".1" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#fff7e4"/><stop offset=".55" stop-color="#f3e4c8"/><stop offset="1" stop-color="#d6b995"/>
+    </linearGradient>
+    <linearGradient id="player-hair" x1="0" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#5f472f"/><stop offset="1" stop-color="#281a10"/>
+    </linearGradient>
+    <linearGradient id="player-metal" x1="0" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#eef2f8"/><stop offset=".45" stop-color="#c3cad6"/><stop offset="1" stop-color="#858c9b"/>
+    </linearGradient>
+    <linearGradient id="player-gold" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0" stop-color="#fbe9a8"/><stop offset=".45" stop-color="#e5bd55"/><stop offset="1" stop-color="#a87c1d"/>
+    </linearGradient>
+    <linearGradient id="player-rim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity=".65"/><stop offset=".45" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="player-shade" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#120a12" stop-opacity=".45"/><stop offset=".55" stop-color="#120a12" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="player-blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>
+  </defs>
+ <g class="char char-player">
+  <ellipse cx="200" cy="612" rx="116" ry="16" fill="#0d070d" opacity=".38" filter="url(#player-blur)"/>
+  <!-- short cape -->
+  <path d="M186 300 C126 330 112 430 118 512 C140 530 176 534 200 528
+           C176 470 172 366 196 312 Z" fill="#16293a" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+  <!-- dagger, held low and ready -->
+  <g class="weapon">
+    <path d="M332 402 L318 306 L344 312 Z" fill="url(#player-metal)" stroke="#221b22" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M332 402 L331 308 L344 312 Z" fill="#9aa2b1" opacity=".8"/>
+    <rect x="308" y="392" width="46" height="11" rx="5" transform="rotate(14 331 397)" fill="url(#player-gold)" stroke="#221b22" stroke-width="3.2"/>
+    <rect x="324" y="404" width="13" height="38" rx="5" transform="rotate(14 331 423)" fill="#3a2c22" stroke="#221b22" stroke-width="3.4"/>
+  </g>
+  <!-- legs -->
+  <path d="M196 456 C192 506 192 558 196 592 L228 592 C224 554 226 506 232 456 Z"
+        fill="url(#player-cloth)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M160 456 C156 506 156 558 160 592 L192 592 C188 554 190 506 194 456 Z"
+        fill="#213a4d" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M156 590 l34 0 l12 12 l-48 0 z" fill="#33292a" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M192 590 l34 0 l12 12 l-48 0 z" fill="#2b2324" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- tunic -->
+  <path d="M178 300 C146 318 136 380 142 442 C146 476 162 492 184 490 L248 486
+           C274 482 282 452 278 414 C272 348 252 312 224 298 Z"
+        fill="url(#player-cloth)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M224 298 C252 312 272 348 278 414 C282 452 274 482 248 486 L210 490
+           C238 462 246 386 234 330 Z" fill="url(#player-shade)"/>
+  <path d="M178 300 C154 318 142 358 138 404 C152 356 170 328 200 314 Z" fill="url(#player-rim)" opacity=".55"/>
+  <!-- belt + buckle -->
+  <path d="M142 442 C172 462 226 464 274 448" fill="none" stroke="#2b2118" stroke-width="13" stroke-linecap="round"/>
+  <rect x="198" y="440" width="26" height="22" rx="5" fill="url(#player-gold)" stroke="#221b22" stroke-width="4"/>
+  <!-- near arm to the dagger -->
+  <path d="M256 342 C288 356 312 380 328 404" fill="none" stroke="#221b22" stroke-width="22" stroke-linecap="round"/>
+  <path d="M256 342 C288 356 312 380 328 404" fill="none" stroke="url(#player-cloth)" stroke-width="15" stroke-linecap="round"/>
+  <circle cx="331" cy="408" r="12" fill="url(#player-skin)" stroke="#221b22" stroke-width="4"/>
+  <!-- far arm -->
+  <path d="M172 326 C152 350 148 376 156 398" fill="none" stroke="#221b22" stroke-width="21" stroke-linecap="round"/>
+  <path d="M172 326 C152 350 148 376 156 398" fill="none" stroke="#213a4d" stroke-width="14" stroke-linecap="round"/>
+  <circle cx="158" cy="403" r="11" fill="url(#player-skin)" stroke="#221b22" stroke-width="4"/>
+  <!-- collar -->
+  <path d="M178 300 L170 276 L188 288 L194 262 L204 286 L216 258 L228 284 L242 262 L246 290 L260 278 L256 304
+           C230 322 198 322 178 300 Z"
+        fill="#e9e2d0" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+  <!-- head -->
+  <g class="head">
+    
+    <path d="M190 130 C150 144 136 188 144 230 C152 272 178 296 210 294
+             C234 292 250 280 258 264 L260 250
+             C280 247 320 240 340 229 C350 224 349 212 338 209
+             L264 195 L262 172 C259 142 232 118 200 112 Z"
+          fill="url(#player-skin)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M148 218 C152 266 180 292 212 292 C236 290 252 278 258 262
+             C232 268 204 254 188 228 C170 200 164 162 178 134 C156 156 146 186 148 218 Z"
+          fill="#d6b995" opacity=".45"/>
+    <path d="M268 208 C296 210 324 214 340 216" stroke="#221b22" stroke-width="2.6" fill="none" opacity=".35"/>
+    <ellipse cx="328" cy="222" rx="3.2" ry="2.2" fill="#221b22" opacity=".5"/>
+    <path d="M252 186 C268 174 300 176 312 188 C296 202 268 202 252 196 Z"
+          fill="#fffdf6" stroke="#221b22" stroke-width="4" stroke-linejoin="round"/>
+    <circle cx="290" cy="189" r="5.4" fill="#221b22"/><circle cx="288" cy="187" r="1.7" fill="#fff"/>
+    <path d="M244 172 C264 160 296 162 308 174" fill="none" stroke="#221b22" stroke-width="7.5" stroke-linecap="round"/>
+       <path d="M250 190 C264 184 282 186 292 192" fill="none" stroke="#221b22" stroke-width="3" opacity=".35"/>
+    <path d="M258 248 C274 256 292 254 302 246" fill="none" stroke="#221b22" stroke-width="4" stroke-linecap="round"/>
+    <path d="M150 176 C146 112 196 74 250 82 C296 90 320 124 318 162
+             C298 134 266 120 230 122 C194 124 168 142 150 176 Z"
+          fill="url(#player-hair)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M152 168 C150 112 196 80 244 86 C220 84 190 98 172 126 C160 146 154 158 152 168 Z" fill="url(#player-rim)" opacity=".45"/>
+    <!-- swept fringe -->
+    <path d="M166 138 C196 108 250 100 286 118 C266 124 240 132 222 146 C204 160 186 172 170 186 Z"
+          fill="url(#player-hair)" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+  </g>
+ </g>
+</svg>

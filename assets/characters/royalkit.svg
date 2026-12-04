@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 640" width="400" height="640" overflow="visible">
+ <defs>
+   <linearGradient id="kit-cloth" x1="0" y1="0" x2="1" y2=".2">
+     <stop offset="0" stop-color="#e2585c"/><stop offset=".42" stop-color="#b8343c"/><stop offset="1" stop-color="#6d131c"/>
+   </linearGradient>
+   <linearGradient id="kit-gold" x1="0" y1="0" x2=".7" y2="1">
+     <stop offset="0" stop-color="#fbe9a8"/><stop offset=".45" stop-color="#e5bd55"/><stop offset="1" stop-color="#a87c1d"/>
+   </linearGradient>
+   <linearGradient id="kit-ermine" x1="0" y1="0" x2="0" y2="1">
+     <stop offset="0" stop-color="#fdfaf1"/><stop offset="1" stop-color="#ded6c2"/>
+   </linearGradient>
+   <linearGradient id="kit-rim" x1="0" y1="0" x2="1" y2="0">
+     <stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/>
+   </linearGradient>
+ </defs>
+ <g class="kit-behind">
+   <!-- robe: two hanging panels, open at the front so the body still reads -->
+   <path d="M198 296 C168 302 140 332 128 386 C114 452 112 528 116 580
+            C140 592 168 596 196 594 L200 300 Z"
+         fill="url(#kit-cloth)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+   <path d="M222 296 C252 302 278 332 290 386 C304 452 306 528 302 580
+            C278 592 250 596 224 594 L220 300 Z"
+         fill="url(#kit-cloth)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+   <path d="M222 298 C252 304 276 334 288 386 C300 448 302 518 298 570
+            C284 578 262 582 240 582 C252 512 250 390 232 316 Z" fill="#4f0d13" opacity=".32"/>
+   <path d="M198 298 C170 304 144 334 132 386 C120 444 116 512 120 566
+            C134 556 146 520 150 470 C156 396 172 336 198 306 Z" fill="url(#kit-rim)" opacity=".45"/>
+   <!-- ermine edging down both front openings + hem -->
+   <path d="M200 300 C196 392 196 500 198 592" fill="none" stroke="url(#kit-ermine)" stroke-width="15" stroke-linecap="round"/>
+   <path d="M220 300 C224 392 224 500 222 592" fill="none" stroke="url(#kit-ermine)" stroke-width="15" stroke-linecap="round"/>
+   <path d="M118 574 C144 588 172 592 198 590 M302 574 C276 588 248 592 222 590"
+         fill="none" stroke="url(#kit-gold)" stroke-width="7" opacity=".9"/>
+ </g>
+ <g class="kit-front">
+   <!-- ermine collar under the chin -->
+   <path d="M176 292 C190 276 234 274 252 290 C260 302 254 314 240 316
+            L188 316 C176 314 170 304 176 292 Z"
+         fill="url(#kit-ermine)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+   <g fill="#221b22" opacity=".8">
+     <path d="M184 306 l6 -10 l6 10 z"/><path d="M204 312 l6 -10 l6 10 z"/>
+     <path d="M224 310 l6 -10 l6 10 z"/><path d="M240 300 l6 -10 l6 10 z"/>
+   </g>
+   <!-- chain of office over the open front -->
+   <path d="M192 318 C204 344 240 344 252 318" fill="none" stroke="url(#kit-gold)" stroke-width="6" stroke-linecap="round"/>
+   <circle cx="222" cy="346" r="12" fill="url(#kit-gold)" stroke="#221b22" stroke-width="3.6"/>
+   <path d="M222 338 L226 345 L222 352 L218 345 Z" fill="#6d131c"/>
+   <!-- crown, sat on the head -->
+   <g transform="translate(0,-16)">
+     <path d="M160 126 L194 158 L216 110 L242 158 L276 122 L284 188 L152 188 Z"
+           fill="url(#kit-gold)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+     <path d="M160 128 L194 160 L216 112 L242 160 L276 124 L282 180 L208 176 Z" fill="#8a6418" opacity=".3"/>
+     <circle cx="160" cy="122" r="9" fill="#fbe9a8" stroke="#221b22" stroke-width="4"/>
+     <circle cx="216" cy="106" r="9" fill="#fbe9a8" stroke="#221b22" stroke-width="4"/>
+     <circle cx="276" cy="118" r="9" fill="#fbe9a8" stroke="#221b22" stroke-width="4"/>
+     <rect x="148" y="180" width="136" height="23" rx="11" fill="url(#kit-gold)" stroke="#221b22" stroke-width="5"/>
+     <circle cx="183" cy="192" r="5" fill="#b8343c"/><circle cx="216" cy="192" r="5" fill="#b8343c"/><circle cx="249" cy="192" r="5" fill="#b8343c"/>
+     <path d="M164 134 L176 176" stroke="#fff" stroke-width="4.5" opacity=".45" fill="none"/>
+   </g>
+ </g>
+</svg>
