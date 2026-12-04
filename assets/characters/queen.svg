@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 640" width="400" height="640" overflow="visible">
+ <defs>
+    <linearGradient id="queen-cloth" x1="0" y1="0" x2="1" y2=".25">
+      <stop offset="0" stop-color="#4e9c95"/>
+      <stop offset=".45" stop-color="#2e6f6b"/>
+      <stop offset="1" stop-color="#184a48"/>
+    </linearGradient>
+    <linearGradient id="queen-skin" x1=".1" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#fffef5"/>
+      <stop offset=".55" stop-color="#f8f1dc"/>
+      <stop offset="1" stop-color="#e0cba9"/>
+    </linearGradient>
+    <linearGradient id="queen-hair" x1="0" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#6d4140"/>
+      <stop offset="1" stop-color="#2a1717"/>
+    </linearGradient>
+    <linearGradient id="queen-metal" x1="0" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#eef2f8"/>
+      <stop offset=".45" stop-color="#c9ced8"/>
+      <stop offset="1" stop-color="#8d93a0"/>
+    </linearGradient>
+    <linearGradient id="queen-gold" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0" stop-color="#fbe9a8"/>
+      <stop offset=".45" stop-color="#e5bd55"/>
+      <stop offset="1" stop-color="#a87c1d"/>
+    </linearGradient>
+    <linearGradient id="queen-rim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity=".65"/>
+      <stop offset=".45" stop-color="#fff" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="queen-shade" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#120a12" stop-opacity=".45"/>
+      <stop offset=".55" stop-color="#120a12" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="queen-blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>
+    <filter id="queen-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+ <g class="char char-queen">
+  <ellipse cx="200" cy="612" rx="124" ry="17" fill="#0d070d" opacity=".38" filter="url(#queen-blur)"/>
+  <!-- gown back panel -->
+  <path d="M236 316 C282 350 308 424 318 500 C324 552 322 588 318 606 L252 606
+           C258 534 254 430 234 366 Z" fill="#123c3a" opacity=".6"/>
+  <!-- gown -->
+  <path d="M158 312 C120 342 92 430 84 512 C80 558 82 592 86 610 L320 610
+           C326 578 324 528 312 472 C298 404 266 330 232 308 Z"
+        fill="url(#queen-cloth)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M232 308 C266 330 298 404 312 472 C324 528 326 578 320 610 L256 610
+           C264 528 250 396 208 326 Z" fill="url(#queen-shade)"/>
+  <path d="M158 312 C130 336 104 400 92 464 C116 396 146 350 186 326 Z" fill="url(#queen-rim)" opacity=".65"/>
+  <g fill="none" stroke="#0f3a38" stroke-width="4" opacity=".55" stroke-linecap="round">
+    <path d="M112 480 C150 508 210 514 260 500"/>
+    <path d="M100 552 C152 584 226 588 288 570"/>
+  </g>
+  <g fill="none" stroke="#8fd8cf" stroke-width="3" opacity=".22">
+    <path d="M126 420 C152 444 186 456 216 456"/>
+  </g>
+  <!-- bodice + gold trim -->
+  <path d="M162 312 C186 340 224 350 258 338 C282 330 296 318 302 306
+           C312 340 308 386 294 414 C258 436 208 434 176 416 C156 400 156 352 162 312 Z"
+        fill="url(#queen-cloth)" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+  <path d="M176 416 C208 434 258 436 294 414" fill="none" stroke="url(#queen-gold)" stroke-width="8" stroke-linecap="round"/>
+  <path d="M230 340 L232 414" stroke="url(#queen-gold)" stroke-width="5" opacity=".8"/>
+  <!-- necklace -->
+  <path d="M206 318 C222 336 250 336 264 316" fill="none" stroke="url(#queen-gold)" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="235" cy="332" r="7" fill="#3f8f74" stroke="#221b22" stroke-width="3"/>
+  <!-- near arm -->
+  <path d="M296 344 C314 362 318 386 310 404" fill="none" stroke="#221b22" stroke-width="22" stroke-linecap="round"/>
+  <path d="M296 344 C314 362 318 386 310 404" fill="none" stroke="url(#queen-cloth)" stroke-width="15" stroke-linecap="round"/>
+  <circle cx="308" cy="410" r="11" fill="url(#queen-skin)" stroke="#221b22" stroke-width="4"/>
+  <!-- head -->
+  <g class="head">
+    <path d="M192 130 C152 144 138 188 146 230 C154 272 180 296 212 294
+             C236 292 252 280 260 264 L262 250
+             C282 247 322 240 342 229 C352 224 351 212 340 209
+             L266 195 L264 172 C261 142 234 118 202 112 Z"
+          fill="url(#queen-skin)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M150 218 C154 266 182 292 214 292 C238 290 254 278 260 262
+             C234 268 206 254 190 228 C172 200 166 162 180 134 C158 156 148 186 150 218 Z"
+          fill="#e2cba9" opacity=".5"/>
+    <path d="M270 208 C298 210 326 214 342 216" stroke="#221b22" stroke-width="2.6" fill="none" opacity=".35"/>
+    <ellipse cx="330" cy="222" rx="3.2" ry="2.2" fill="#221b22" opacity=".5"/>
+    <!-- eye with lashes -->
+    <path d="M254 186 C270 174 302 176 314 188 C298 202 270 202 254 196 Z"
+          fill="#fffdf6" stroke="#221b22" stroke-width="4" stroke-linejoin="round"/>
+    <circle cx="292" cy="189" r="5.4" fill="#221b22"/>
+    <circle cx="290" cy="187" r="1.7" fill="#fff"/>
+    <path d="M248 174 C270 160 306 162 318 176" fill="none" stroke="#221b22" stroke-width="7" stroke-linecap="round"/>
+    <path d="M314 178 l12 -8 M318 186 l13 -2" stroke="#221b22" stroke-width="3.5" stroke-linecap="round"/>
+    <!-- lips -->
+    <path d="M258 250 C270 258 288 258 300 250" fill="none" stroke="#221b22" stroke-width="4" stroke-linecap="round"/>
+    <path d="M262 246 C274 242 288 242 296 246" fill="none" stroke="#b8475f" stroke-width="5" stroke-linecap="round"/>
+    <!-- coiffure -->
+    <!-- hair mass behind + bun -->
+    <path d="M196 96 C150 100 124 140 128 196 C130 236 148 262 172 274
+             C160 232 164 176 186 140 Z" fill="url(#queen-hair)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+    <circle cx="150" cy="176" r="34" fill="url(#queen-hair)" stroke="#221b22" stroke-width="5"/>
+    <circle cx="150" cy="176" r="34" fill="url(#queen-rim)" opacity=".25"/>
+    <path d="M168 210 C176 232 186 250 196 262" stroke="#6d4140" stroke-width="4" fill="none" opacity=".7"/>
+    <!-- top wave over the forehead -->
+    <path d="M160 132 C176 104 216 90 250 96 C278 101 296 116 304 136
+             C284 118 258 108 230 110 C200 112 176 120 160 132 Z"
+          fill="url(#queen-hair)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M186 116 C204 100 232 94 256 100" stroke="#8a5a58" stroke-width="4" fill="none" opacity=".6"/>
+    <!-- tiara -->
+    <path d="M164 128 L170 82 L200 108 L224 70 L248 108 L278 84 L284 128 Z"
+          fill="url(#queen-gold)" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+    <circle cx="170" cy="78" r="6" fill="#fbe9a8" stroke="#221b22" stroke-width="3.4"/>
+    <circle cx="224" cy="66" r="6" fill="#fbe9a8" stroke="#221b22" stroke-width="3.4"/>
+    <circle cx="278" cy="80" r="6" fill="#fbe9a8" stroke="#221b22" stroke-width="3.4"/>
+    <rect x="158" y="120" width="128" height="18" rx="9" fill="url(#queen-gold)" stroke="#221b22" stroke-width="4.5"/>
+    <circle cx="196" cy="118" r="4" fill="#2f7d69"/><circle cx="226" cy="118" r="4" fill="#2f7d69"/><circle cx="256" cy="118" r="4" fill="#2f7d69"/>
+    <!-- earring -->
+    <rect x="150" y="222" width="5" height="18" rx="2.5" fill="url(#queen-gold)" stroke="#221b22" stroke-width="2.2"/>
+    <circle cx="152" cy="246" r="6" fill="url(#queen-gold)" stroke="#221b22" stroke-width="3"/>
+  </g>
+ </g>
+</svg>

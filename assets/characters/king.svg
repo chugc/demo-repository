@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 640" width="400" height="640" overflow="visible">
+ <defs>
+    <linearGradient id="king-cloth" x1="0" y1="0" x2="1" y2=".25">
+      <stop offset="0" stop-color="#e2585c"/>
+      <stop offset=".45" stop-color="#c0393f"/>
+      <stop offset="1" stop-color="#7d1a24"/>
+    </linearGradient>
+    <linearGradient id="king-skin" x1=".1" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#fffdf0"/>
+      <stop offset=".55" stop-color="#f6efd6"/>
+      <stop offset="1" stop-color="#dcc9a8"/>
+    </linearGradient>
+    <linearGradient id="king-hair" x1="0" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#b4b7c0"/>
+    </linearGradient>
+    <linearGradient id="king-metal" x1="0" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#eef2f8"/>
+      <stop offset=".45" stop-color="#c9ced8"/>
+      <stop offset="1" stop-color="#8d93a0"/>
+    </linearGradient>
+    <linearGradient id="king-gold" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0" stop-color="#fbe9a8"/>
+      <stop offset=".45" stop-color="#e5bd55"/>
+      <stop offset="1" stop-color="#a87c1d"/>
+    </linearGradient>
+    <linearGradient id="king-rim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity=".65"/>
+      <stop offset=".45" stop-color="#fff" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="king-shade" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#120a12" stop-opacity=".45"/>
+      <stop offset=".55" stop-color="#120a12" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="king-blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>
+    <filter id="king-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+ <g class="char char-king">
+  <ellipse cx="200" cy="612" rx="118" ry="17" fill="#0d070d" opacity=".38" filter="url(#king-blur)"/>
+  <!-- back cape: slightly offset for depth -->
+  <path d="M232 300 C274 330 300 396 312 470 C320 520 320 566 316 602 L246 602
+           C252 540 250 452 232 384 Z" fill="url(#king-cloth)" opacity=".55"/>
+  <path d="M232 300 C274 330 300 396 312 470 C320 520 320 566 316 602 L246 602
+           C252 540 250 452 232 384 Z" fill="url(#king-shade)"/>
+  <!-- main robe -->
+  <path d="M152 300 C118 322 92 398 84 488 C80 544 82 584 86 604 L318 604
+           C324 566 322 508 310 448 C296 382 266 322 234 302 Z"
+        fill="url(#king-cloth)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+  <!-- core shadow on the right, volume ramp on the left -->
+  <path d="M234 302 C266 322 296 382 310 448 C322 508 324 566 318 604 L262 604
+           C268 512 258 388 216 314 Z" fill="url(#king-shade)"/>
+  <path d="M152 300 C130 316 108 360 96 420 C120 372 148 336 186 316 Z" fill="url(#king-rim)" opacity=".75"/>
+  <!-- folds -->
+  <g fill="none" stroke="#6d1620" stroke-width="4" opacity=".5" stroke-linecap="round">
+    <path d="M116 470 C150 494 196 500 240 490"/>
+    <path d="M104 538 C148 566 214 570 272 556"/>
+  </g>
+  <g fill="none" stroke="#ffd9d9" stroke-width="3" opacity=".18" stroke-linecap="round">
+    <path d="M132 420 C158 442 188 452 216 452"/>
+  </g>
+  <!-- ermine mantle -->
+  <path d="M152 300 C176 328 214 340 252 330 C276 322 292 310 300 300
+           C312 330 306 372 292 400 C258 420 214 420 182 404 C160 392 148 350 152 300 Z"
+        fill="url(#king-hair)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M186 404 C214 420 258 420 292 400 C300 416 300 430 296 440
+           C256 462 210 460 178 440 C172 428 176 414 186 404 Z"
+        fill="url(#king-hair)" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+  <g fill="#221b22" opacity=".82">
+    <ellipse cx="196" cy="330" rx="5" ry="6.4" transform="rotate(-25 196 330)"/>
+    <ellipse cx="228" cy="340" rx="5" ry="6.4" transform="rotate(-12 228 340)"/>
+    <ellipse cx="264" cy="336" rx="5" ry="6.4" transform="rotate(10 264 336)"/>
+    <ellipse cx="200" cy="440" rx="4.6" ry="5.8"/>
+    <ellipse cx="238" cy="446" rx="4.6" ry="5.8"/>
+    <ellipse cx="272" cy="432" rx="4.6" ry="5.8"/>
+  </g>
+  <!-- robe hem fur -->
+  <path d="M86 594 L318 594" stroke="url(#king-hair)" stroke-width="22" stroke-linecap="round"/>
+  <path d="M86 594 L318 594" stroke="#221b22" stroke-width="22" stroke-linecap="round" opacity=".1"/>
+  <!-- shoes -->
+  <path d="M150 604 l52 0 l10 10 l-66 0 z" fill="#3a2f39" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M226 604 l50 0 l10 10 l-64 0 z" fill="#2f2630" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
+
+  <!-- HEAD -->
+  <g class="head">
+    <!-- back hair mass -->
+    <path d="M148 150 C104 178 96 250 110 312 C118 348 142 362 158 344
+             C138 300 132 240 142 196 Z" fill="url(#king-hair)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M148 150 C104 178 96 250 110 312 C118 348 142 362 158 344 C138 300 132 240 142 196 Z" fill="url(#king-shade)"/>
+    <!-- face: 3/4, nose to the right -->
+    <path d="M160 118 C124 128 108 166 114 208 C120 248 140 274 172 280
+             C192 284 208 276 218 264 L222 250
+             C238 247 284 240 306 230 C316 225 315 214 304 211
+             L232 198 L230 176 C227 148 202 126 172 118 Z"
+          fill="url(#king-skin)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+    <!-- far cheek shading + nose ramp -->
+    <path d="M118 200 C120 244 140 272 172 278 C190 282 206 274 214 262
+             C196 262 176 250 162 230 C146 208 140 172 152 142 C130 156 118 174 118 200 Z"
+          fill="#d9c3a0" opacity=".5"/>
+    <path d="M240 214 C262 216 288 218 302 220" stroke="#221b22" stroke-width="2.6" fill="none" opacity=".35"/>
+    <ellipse cx="292" cy="226" rx="3.4" ry="2.4" fill="#221b22" opacity=".5"/>
+    <path d="M176 246 C192 256 212 256 226 246" stroke="#d6b294" stroke-width="4" fill="none" opacity=".8"/>
+    <!-- eye -->
+    <path d="M228 176 C244 166 274 168 286 180 C270 193 242 193 228 186 Z"
+          fill="#fffdf6" stroke="#221b22" stroke-width="4" stroke-linejoin="round"/>
+    <circle cx="264" cy="180" r="5.6" fill="#221b22"/>
+    <circle cx="262" cy="178" r="1.8" fill="#fff"/>
+    <path d="M222 166 C244 152 278 154 290 166" fill="none" stroke="#221b22" stroke-width="7.5" stroke-linecap="round"/>
+    <!-- beard -->
+    <path d="M136 224 C128 286 136 348 156 388 C168 412 196 414 206 390
+             C220 352 226 288 222 240 C204 272 168 278 136 224 Z"
+          fill="url(#king-hair)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M136 224 C128 286 136 348 156 388 C168 412 196 414 206 390 C220 352 226 288 222 240 C204 272 168 278 136 224 Z" fill="url(#king-shade)"/>
+    <g fill="none" stroke="#9aa0ab" stroke-width="3.4" opacity=".75">
+      <path d="M154 250 C160 300 166 342 178 374"/>
+      <path d="M182 252 C188 302 196 344 206 372"/>
+      <path d="M204 246 C210 290 216 330 222 356"/>
+    </g>
+    <!-- moustache + mouth -->
+    <path d="M214 214 C232 202 264 204 292 213" fill="none" stroke="url(#king-hair)" stroke-width="13" stroke-linecap="round"/>
+    <path d="M214 214 C232 202 264 204 292 213" fill="none" stroke="#221b22" stroke-width="13" stroke-linecap="round" opacity=".12"/>
+    <path d="M220 226 C238 220 256 219 270 222" fill="none" stroke="#221b22" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+    <!-- scalp hair -->
+    <path d="M160 118 C122 130 106 166 110 208 C124 170 146 148 178 140 C204 134 224 142 238 160
+             C236 132 202 110 160 118 Z" fill="url(#king-hair)" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+    <!-- crown with depth -->
+    <g class="crown">
+      <path d="M118 134 L124 72 L156 106 L182 60 L208 106 L240 70 L248 134 Z"
+            fill="url(#king-gold)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M124 72 L156 106 L182 60 L208 106 L240 70 L248 134 L212 134 L204 106 L182 78 L160 110 L150 134 L118 134 Z"
+            fill="#8a6418" opacity=".35"/>
+      <circle cx="124" cy="68" r="8" fill="#fbe9a8" stroke="#221b22" stroke-width="4"/>
+      <circle cx="182" cy="56" r="8" fill="#fbe9a8" stroke="#221b22" stroke-width="4"/>
+      <circle cx="240" cy="66" r="8" fill="#fbe9a8" stroke="#221b22" stroke-width="4"/>
+      <rect x="114" y="126" width="138" height="22" rx="10" fill="url(#king-gold)" stroke="#221b22" stroke-width="5"/>
+      <circle cx="144" cy="137" r="4.6" fill="#b8343c"/><circle cx="182" cy="137" r="4.6" fill="#b8343c"/><circle cx="220" cy="137" r="4.6" fill="#b8343c"/>
+      <path d="M124 74 L138 122" stroke="#fff" stroke-width="4" opacity=".4" fill="none"/>
+    </g>
+  </g>
+ </g>
+</svg>

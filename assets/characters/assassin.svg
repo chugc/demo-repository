@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 640" width="400" height="640" overflow="visible">
+ <defs>
+    <linearGradient id="assassin-cloth" x1="0" y1="0" x2="1" y2=".25">
+      <stop offset="0" stop-color="#a97cc2"/>
+      <stop offset=".45" stop-color="#7c4f93"/>
+      <stop offset="1" stop-color="#4e2c63"/>
+    </linearGradient>
+    <linearGradient id="assassin-skin" x1=".1" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#fffdf0"/>
+      <stop offset=".55" stop-color="#f6efd6"/>
+      <stop offset="1" stop-color="#dcc9a8"/>
+    </linearGradient>
+    <linearGradient id="assassin-hair" x1="0" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#3b3044"/>
+      <stop offset="1" stop-color="#120c16"/>
+    </linearGradient>
+    <linearGradient id="assassin-metal" x1="0" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#eef2f8"/>
+      <stop offset=".45" stop-color="#c9ced8"/>
+      <stop offset="1" stop-color="#8d93a0"/>
+    </linearGradient>
+    <linearGradient id="assassin-gold" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0" stop-color="#fbe9a8"/>
+      <stop offset=".45" stop-color="#e5bd55"/>
+      <stop offset="1" stop-color="#a87c1d"/>
+    </linearGradient>
+    <linearGradient id="assassin-rim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity=".65"/>
+      <stop offset=".45" stop-color="#fff" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="assassin-shade" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#120a12" stop-opacity=".45"/>
+      <stop offset=".55" stop-color="#120a12" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="assassin-blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>
+    <filter id="assassin-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+ <g class="char char-assassin">
+  <ellipse cx="200" cy="612" rx="104" ry="15" fill="#0d070d" opacity=".38" filter="url(#assassin-blur)"/>
+  <!-- cape -->
+  <path d="M164 236 C112 280 100 380 116 462 C126 512 152 528 172 506
+           C146 448 140 356 152 292 Z" fill="#1a1220" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M164 236 C112 280 100 380 116 462 C126 512 152 528 172 506 C146 448 140 356 152 292 Z" fill="url(#assassin-shade)"/>
+  <!-- legs -->
+  <path d="M196 452 C192 500 190 552 194 594 L226 594 C222 550 224 500 230 452 Z"
+        fill="url(#assassin-cloth)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M158 452 C154 500 154 552 158 594 L190 594 C186 550 188 500 192 452 Z"
+        fill="#5f3674" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M154 592 l36 0 l12 12 l-50 0 z" fill="#2b2230" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M190 592 l36 0 l12 12 l-50 0 z" fill="#241c29" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- tunic -->
+  <path d="M176 306 C144 322 132 372 136 430 C139 470 158 492 182 490 L246 486
+           C272 482 282 438 278 392 C272 340 250 310 222 302 Z"
+        fill="url(#assassin-cloth)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M222 302 C250 310 272 340 278 392 C282 438 272 482 246 486 L206 490
+           C234 470 246 400 236 336 Z" fill="url(#assassin-shade)"/>
+  <path d="M176 306 C154 320 140 356 136 404 C150 356 166 328 196 316 Z" fill="url(#assassin-rim)" opacity=".6"/>
+  <!-- belt -->
+  <path d="M140 428 C170 448 226 450 274 434" fill="none" stroke="#33243d" stroke-width="14" stroke-linecap="round"/>
+  <rect x="192" y="426" width="26" height="24" rx="5" fill="url(#assassin-gold)" stroke="#221b22" stroke-width="4"/>
+  <!-- near arm + knife -->
+  <path d="M252 344 C276 330 292 306 300 280" fill="none" stroke="#221b22" stroke-width="24" stroke-linecap="round"/>
+  <path d="M252 344 C276 330 292 306 300 280" fill="none" stroke="url(#assassin-cloth)" stroke-width="17" stroke-linecap="round"/>
+  <circle cx="304" cy="272" r="13" fill="url(#assassin-skin)" stroke="#221b22" stroke-width="4"/>
+  <g class="weapon" transform="rotate(14 322 246)">
+    <path d="M318 168 L325 128 L332 168 L332 250 L318 250 Z" fill="url(#assassin-metal)" stroke="#221b22" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M325 132 L332 168 L332 250 L325 250 Z" fill="#6c7482" opacity=".5"/>
+    <rect x="311" y="246" width="28" height="13" rx="5" fill="url(#assassin-gold)" stroke="#221b22" stroke-width="3.5"/>
+    <rect x="319" y="257" width="13" height="24" rx="6" fill="#33243d" stroke="#221b22" stroke-width="3.5"/>
+  </g>
+  <!-- far arm -->
+  <path d="M170 330 C152 350 148 378 156 398" fill="none" stroke="#221b22" stroke-width="22" stroke-linecap="round"/>
+  <path d="M170 330 C152 350 148 378 156 398" fill="none" stroke="#5f3674" stroke-width="15" stroke-linecap="round"/>
+  <!-- ruff -->
+  <path d="M176 304 L164 266 L186 284 L190 250 L206 278 L216 244 L228 278 L248 250 L250 286 L270 266 L264 306
+           C236 326 198 326 176 304 Z"
+        fill="#fbf7ee" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+  <path d="M176 304 C198 326 236 326 264 306" fill="none" stroke="#cec6b6" stroke-width="3"/>
+  <!-- head -->
+  <g class="head">
+    <path d="M186 132 C148 146 136 186 144 224 C152 262 176 284 206 282
+             C228 280 242 270 250 254 L252 240
+             C272 237 314 231 336 220 C346 215 345 203 334 200
+             L256 186 L254 164 C251 136 226 114 196 108 Z"
+          fill="url(#assassin-skin)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M148 214 C152 258 178 282 208 280 C230 278 244 266 250 252
+             C226 258 200 246 184 222 C168 198 162 164 174 136 C154 156 146 182 148 214 Z"
+          fill="#d9c3a0" opacity=".5"/>
+    <path d="M262 200 C288 202 316 206 332 208" stroke="#221b22" stroke-width="2.6" fill="none" opacity=".35"/>
+    <ellipse cx="322" cy="214" rx="3.2" ry="2.2" fill="#221b22" opacity=".5"/>
+    <!-- eye -->
+    <path d="M246 180 C262 168 294 170 306 182 C290 196 262 196 246 190 Z"
+          fill="#fffdf6" stroke="#221b22" stroke-width="4" stroke-linejoin="round"/>
+    <circle cx="284" cy="183" r="5.4" fill="#221b22"/>
+    <circle cx="282" cy="181" r="1.7" fill="#fff"/>
+    <path d="M240 168 C262 154 298 156 310 170" fill="none" stroke="#221b22" stroke-width="7.5" stroke-linecap="round"/>
+    <!-- smirk -->
+    <path d="M248 246 C264 254 282 253 294 246" fill="none" stroke="#221b22" stroke-width="4" stroke-linecap="round"/>
+    <path d="M256 232 C268 238 282 238 290 234" fill="none" stroke="#221b22" stroke-width="3" stroke-linecap="round" opacity=".5"/>
+    <!-- beret -->
+    <path d="M136 168 C136 112 184 78 236 86 C278 92 302 120 306 158 C288 182 246 194 194 192 C164 190 146 182 136 168 Z"
+          fill="#241d29" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M136 168 C136 112 184 78 236 86 C278 92 302 120 306 158 C288 182 246 194 194 192 C164 190 146 182 136 168 Z" fill="url(#assassin-rim)" opacity=".35"/>
+    <path d="M132 164 C172 196 258 196 310 162 L314 190 C260 224 172 224 128 192 Z"
+          fill="#3b3044" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M150 122 C170 96 208 84 240 92" stroke="#6b5c7c" stroke-width="4" fill="none" opacity=".55"/>
+  </g>
+ </g>
+</svg>

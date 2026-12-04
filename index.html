@@ -62,12 +62,10 @@
   }
 
   /* king turns around -> alternate profile is swapped in (no mirroring) */
-  .actor[data-role="king"] .head-back{display:none}
-  .actor[data-role="king"] .head-front{display:block}
-  body.king-looking .actor[data-role="king"] .head-front{display:none}
-  body.king-looking .actor[data-role="king"] .head-back{display:block}
-  .actor[data-role="king"] .crown{transition:transform .18s ease}
-  body.king-looking .actor[data-role="king"] .crown{transform:translate(-34px,2px) rotate(-2deg)}
+  /* 3D king: he wheels round on the spot, so 'danger' read is motion + light */
+  .actor[data-role="king"] .head{transition:transform .22s cubic-bezier(.4,1.6,.5,1)}
+  body.king-looking .actor[data-role="king"] .head{transform:scaleX(-.92) rotate(-4deg)}
+  body.king-looking .actor[data-role="king"] .crown{transform:translate(-10px,2px) rotate(-6deg)}
 
   /* ---------- crown / role chip (top-left) ---------- */
   .crownbox{
@@ -431,205 +429,261 @@
     <div class="sprite-layer">
       <!-- KING -->
       <div class="actor walking" id="kingActor" data-role="king">
-        <svg class="sprite" viewBox="0 0 300 470" width="300" height="470" overflow="visible">
-          <defs>
-            <linearGradient id="roK" x1="0" y1="0" x2="1" y2="0.85">
-              <stop offset="0" stop-color="#d95252"/><stop offset=".45" stop-color="#bc3640"/><stop offset="1" stop-color="#8c1e28"/>
-            </linearGradient>
-            <linearGradient id="fuK" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#fdfaf3"/><stop offset="1" stop-color="#ded7c8"/>
-            </linearGradient>
-            <linearGradient id="crK" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#f9e493"/><stop offset="1" stop-color="#d7a637"/>
-            </linearGradient>
-            <linearGradient id="haK" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#fbfaf6"/><stop offset="1" stop-color="#b9bcc4"/>
-            </linearGradient>
-          </defs>
-          <g class="bob">
-            <!-- back hair -->
-            <path d="M132 96 C92 120 84 188 96 250 C104 292 126 306 142 290 C126 244 122 186 130 140 Z"
-                  fill="url(#haK)" stroke="#2a222b" stroke-width="4" stroke-linejoin="round"/>
-            <!-- robe -->
-            <path d="M118 300 C80 312 52 360 40 404 C34 428 34 440 36 448 L270 448
-                     C272 424 270 396 260 364 C248 326 228 306 206 300 Z"
-                  fill="url(#roK)" stroke="#2a222b" stroke-width="5" stroke-linejoin="round"/>
-            <path d="M70 372 C94 388 128 394 162 388" fill="none" stroke="#7c1a23" stroke-width="3.4" opacity=".4"/>
-            <path d="M60 414 C90 432 132 436 176 428" fill="none" stroke="#7c1a23" stroke-width="3.4" opacity=".3"/>
-            <path d="M118 300 C96 310 76 340 64 384 C84 344 108 320 140 310 Z" fill="#fff" opacity=".09"/>
-            <!-- ermine -->
-            <path d="M206 302 C238 334 250 392 250 444" fill="none" stroke="url(#fuK)" stroke-width="28" stroke-linecap="round"/>
-            <path d="M44 442 L262 442" stroke="url(#fuK)" stroke-width="22" stroke-linecap="round"/>
-            <g fill="#2a222b" opacity=".78">
-              <ellipse cx="218" cy="330" rx="4.8" ry="6" transform="rotate(-30 218 330)"/>
-              <ellipse cx="228" cy="362" rx="4.8" ry="6" transform="rotate(-24 228 362)"/>
-              <ellipse cx="236" cy="396" rx="4.8" ry="6" transform="rotate(-16 236 396)"/>
-              <ellipse cx="242" cy="428" rx="4.8" ry="6" transform="rotate(-8 242 428)"/>
-              <ellipse cx="62" cy="442" rx="4.8" ry="6"/><ellipse cx="96" cy="442" rx="4.8" ry="6"/>
-              <ellipse cx="130" cy="442" rx="4.8" ry="6"/><ellipse cx="164" cy="442" rx="4.8" ry="6"/>
-            </g>
-            <path d="M182 448 l40 0 l8 9 l-50 0 z" fill="#3b3039" stroke="#2a222b" stroke-width="3" stroke-linejoin="round"/>
-            <path d="M110 300 C134 320 172 322 200 306 C194 330 148 340 106 324 Z"
-                  fill="url(#fuK)" stroke="#2a222b" stroke-width="3.6" stroke-linejoin="round"/>
-            <!-- head -->
-            <g class="head">
-              <g class="head-back">
-                <!-- hair at the back of the skull (now on the right) -->
-                <path d="M186 82 C216 92 228 124 224 162 C220 202 204 232 180 244
-                         C168 250 158 246 154 238 C176 214 186 176 182 140 C180 118 174 100 162 88 Z"
-                      fill="url(#haK)" stroke="#2a222b" stroke-width="4" stroke-linejoin="round"/>
-                <!-- face turned away from us -->
-                <path d="M166 84 C192 86 210 108 210 140 C210 174 194 202 168 208
-                         C146 214 128 204 120 188 L110 170 C102 166 102 156 110 152 L120 138
-                         C124 106 142 84 166 84 Z"
-                      fill="#f7f2dd" stroke="#2a222b" stroke-width="5" stroke-linejoin="round"/>
-                <path d="M120 158 C112 160 106 158 102 154" stroke="#2a222b" stroke-width="2.4" fill="none" opacity=".38"/>
-                <!-- eye watching to the left -->
-                <path d="M150 132 C142 124 126 126 118 134 C128 144 142 144 150 138 Z"
-                      fill="#fefdf8" stroke="#2a222b" stroke-width="3.6" stroke-linejoin="round"/>
-                <circle cx="130" cy="134" r="4.6" fill="#2a222b"/>
-                <path d="M154 122 C142 113 122 115 114 126" fill="none" stroke="#2a222b" stroke-width="6.5" stroke-linecap="round"/>
-                <!-- moustache pointing left -->
-                <path d="M124 176 C112 168 96 166 84 172" fill="none" stroke="url(#haK)" stroke-width="11" stroke-linecap="round"/>
-                <path d="M124 176 C112 168 96 166 84 172" fill="none" stroke="#2a222b" stroke-width="11" stroke-linecap="round" opacity=".1"/>
-                <!-- beard hanging down the far side -->
-                <path d="M126 186 C120 226 126 268 140 296 C150 318 170 320 178 298
-                         C188 268 194 222 190 182 C178 210 146 214 126 186 Z"
-                      fill="url(#haK)" stroke="#2a222b" stroke-width="4.2" stroke-linejoin="round"/>
-                <path d="M146 208 C152 248 158 276 168 292" fill="none" stroke="#9b9faa" stroke-width="3" opacity=".7"/>
-                <path d="M166 206 C172 240 178 264 184 278" fill="none" stroke="#9b9faa" stroke-width="2.6" opacity=".5"/>
-                <!-- hair on the crown of the head -->
-                <path d="M166 84 C194 86 210 106 210 136 C200 110 186 94 162 88
-                         C142 84 124 92 116 108 C120 90 142 82 166 84 Z"
-                      fill="url(#haK)" stroke="#2a222b" stroke-width="3.6" stroke-linejoin="round"/>
-              </g>
-              <g class="head-front">
-              <path d="M136 74 C104 82 88 116 92 158 C96 194 114 220 142 226
-                       C160 230 176 224 186 212 L192 198
-                       C206 196 246 190 264 180 C274 175 273 165 263 162
-                       L204 150 L202 130 C200 106 178 86 150 78 Z"
-                    fill="#f7f2dd" stroke="#2a222b" stroke-width="5" stroke-linejoin="round"/>
-              <path d="M212 158 C230 162 250 166 262 168" stroke="#2a222b" stroke-width="2.4" fill="none" opacity=".38"/>
-              <ellipse cx="254" cy="177" rx="3" ry="2.2" fill="#2a222b" opacity=".5"/>
-              <path d="M148 190 C162 200 178 200 190 190" stroke="#d9b89e" stroke-width="3.4" fill="none" opacity=".75"/>
-              <path d="M196 128 C210 120 236 122 246 132 C232 143 208 143 196 137 Z"
-                    fill="#fefdf8" stroke="#2a222b" stroke-width="3.6" stroke-linejoin="round"/>
-              <circle cx="228" cy="132" r="5" fill="#2a222b"/>
-              <path d="M192 121 C210 110 240 112 250 122" fill="none" stroke="#2a222b" stroke-width="6.5" stroke-linecap="round"/>
-              <path d="M110 208 C104 258 108 312 122 356 C132 388 156 396 168 372
-                       C182 336 190 280 190 224 C176 246 138 250 110 208 Z"
-                    fill="url(#haK)" stroke="#2a222b" stroke-width="4.2" stroke-linejoin="round"/>
-              <path d="M126 236 C132 286 138 324 148 350" fill="none" stroke="#9b9faa" stroke-width="3" opacity=".7"/>
-              <path d="M152 234 C158 280 166 316 174 336" fill="none" stroke="#9b9faa" stroke-width="3" opacity=".55"/>
-              <path d="M182 196 C198 186 226 188 250 196" fill="none" stroke="url(#haK)" stroke-width="11" stroke-linecap="round"/>
-              <path d="M186 205 C200 200 214 199 226 201" fill="none" stroke="#2a222b" stroke-width="2.6" stroke-linecap="round" opacity=".7"/>
-              <!-- the king's own blade: shown only when he turns on the assassin behind him -->
-              <g class="rival-kit" transform="translate(94,150) rotate(-28)">
-                <circle cx="10" cy="66" r="9" fill="#f7f2dd" stroke="#2a222b" stroke-width="3.2"/>
-                <path d="M5 -18 L10 -36 L15 -18 L15 50 L5 50 Z" fill="#e2e7ef" stroke="#2a222b" stroke-width="3" stroke-linejoin="round"/>
-                <rect x="0" y="48" width="20" height="9" rx="3" fill="#d9a93c" stroke="#2a222b" stroke-width="2.8"/>
-                <rect x="6" y="56" width="9" height="16" rx="4" fill="#3c2c48" stroke="#2a222b" stroke-width="2.8"/>
-              </g>
-              <path d="M136 74 C104 84 92 112 94 146 C104 118 120 100 146 90 C166 82 186 86 198 100
-                       C196 80 168 66 136 74 Z" fill="url(#haK)" stroke="#2a222b" stroke-width="3.6" stroke-linejoin="round"/>
-                            </g>
-              <g class="crown">
-                <path d="M100 76 L104 26 L132 56 L152 20 L174 56 L200 28 L206 76 Z"
-                      fill="url(#crK)" stroke="#2a222b" stroke-width="4.2" stroke-linejoin="round"/>
-                <circle cx="104" cy="24" r="7" fill="#f9e493" stroke="#2a222b" stroke-width="3.6"/>
-                <circle cx="152" cy="17" r="7" fill="#f9e493" stroke="#2a222b" stroke-width="3.6"/>
-                <circle cx="200" cy="26" r="7" fill="#f9e493" stroke="#2a222b" stroke-width="3.6"/>
-                <rect x="96" y="70" width="114" height="19" rx="9" fill="#e7bf58" stroke="#2a222b" stroke-width="4.2"/>
-                <circle cx="120" cy="80" r="4" fill="#b8343c"/><circle cx="152" cy="80" r="4" fill="#b8343c"/><circle cx="184" cy="80" r="4" fill="#b8343c"/>
-                <path d="M106 28 L116 70" stroke="#fff" stroke-width="3" opacity=".35" fill="none"/>
-              </g>
-            </g>
-            
-          </g>
-        </svg>
+        <svg class="sprite" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 640" width="400" height="640" overflow="visible">
+ <defs>
+    <linearGradient id="king-cloth" x1="0" y1="0" x2="1" y2=".25">
+      <stop offset="0" stop-color="#e2585c"/>
+      <stop offset=".45" stop-color="#c0393f"/>
+      <stop offset="1" stop-color="#7d1a24"/>
+    </linearGradient>
+    <linearGradient id="king-skin" x1=".1" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#fffdf0"/>
+      <stop offset=".55" stop-color="#f6efd6"/>
+      <stop offset="1" stop-color="#dcc9a8"/>
+    </linearGradient>
+    <linearGradient id="king-hair" x1="0" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#b4b7c0"/>
+    </linearGradient>
+    <linearGradient id="king-metal" x1="0" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#eef2f8"/>
+      <stop offset=".45" stop-color="#c9ced8"/>
+      <stop offset="1" stop-color="#8d93a0"/>
+    </linearGradient>
+    <linearGradient id="king-gold" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0" stop-color="#fbe9a8"/>
+      <stop offset=".45" stop-color="#e5bd55"/>
+      <stop offset="1" stop-color="#a87c1d"/>
+    </linearGradient>
+    <linearGradient id="king-rim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity=".65"/>
+      <stop offset=".45" stop-color="#fff" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="king-shade" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#120a12" stop-opacity=".45"/>
+      <stop offset=".55" stop-color="#120a12" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="king-blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>
+    <filter id="king-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+ <g class="char char-king">
+  <ellipse cx="200" cy="612" rx="118" ry="17" fill="#0d070d" opacity=".38" filter="url(#king-blur)"/>
+  <!-- back cape: slightly offset for depth -->
+  <path d="M232 300 C274 330 300 396 312 470 C320 520 320 566 316 602 L246 602
+           C252 540 250 452 232 384 Z" fill="url(#king-cloth)" opacity=".55"/>
+  <path d="M232 300 C274 330 300 396 312 470 C320 520 320 566 316 602 L246 602
+           C252 540 250 452 232 384 Z" fill="url(#king-shade)"/>
+  <!-- main robe -->
+  <path d="M152 300 C118 322 92 398 84 488 C80 544 82 584 86 604 L318 604
+           C324 566 322 508 310 448 C296 382 266 322 234 302 Z"
+        fill="url(#king-cloth)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+  <!-- core shadow on the right, volume ramp on the left -->
+  <path d="M234 302 C266 322 296 382 310 448 C322 508 324 566 318 604 L262 604
+           C268 512 258 388 216 314 Z" fill="url(#king-shade)"/>
+  <path d="M152 300 C130 316 108 360 96 420 C120 372 148 336 186 316 Z" fill="url(#king-rim)" opacity=".75"/>
+  <!-- folds -->
+  <g fill="none" stroke="#6d1620" stroke-width="4" opacity=".5" stroke-linecap="round">
+    <path d="M116 470 C150 494 196 500 240 490"/>
+    <path d="M104 538 C148 566 214 570 272 556"/>
+  </g>
+  <g fill="none" stroke="#ffd9d9" stroke-width="3" opacity=".18" stroke-linecap="round">
+    <path d="M132 420 C158 442 188 452 216 452"/>
+  </g>
+  <!-- ermine mantle -->
+  <path d="M152 300 C176 328 214 340 252 330 C276 322 292 310 300 300
+           C312 330 306 372 292 400 C258 420 214 420 182 404 C160 392 148 350 152 300 Z"
+        fill="url(#king-hair)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M186 404 C214 420 258 420 292 400 C300 416 300 430 296 440
+           C256 462 210 460 178 440 C172 428 176 414 186 404 Z"
+        fill="url(#king-hair)" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+  <g fill="#221b22" opacity=".82">
+    <ellipse cx="196" cy="330" rx="5" ry="6.4" transform="rotate(-25 196 330)"/>
+    <ellipse cx="228" cy="340" rx="5" ry="6.4" transform="rotate(-12 228 340)"/>
+    <ellipse cx="264" cy="336" rx="5" ry="6.4" transform="rotate(10 264 336)"/>
+    <ellipse cx="200" cy="440" rx="4.6" ry="5.8"/>
+    <ellipse cx="238" cy="446" rx="4.6" ry="5.8"/>
+    <ellipse cx="272" cy="432" rx="4.6" ry="5.8"/>
+  </g>
+  <!-- robe hem fur -->
+  <path d="M86 594 L318 594" stroke="url(#king-hair)" stroke-width="22" stroke-linecap="round"/>
+  <path d="M86 594 L318 594" stroke="#221b22" stroke-width="22" stroke-linecap="round" opacity=".1"/>
+  <!-- shoes -->
+  <path d="M150 604 l52 0 l10 10 l-66 0 z" fill="#3a2f39" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M226 604 l50 0 l10 10 l-64 0 z" fill="#2f2630" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
+
+  <!-- HEAD -->
+  <g class="head">
+    <!-- back hair mass -->
+    <path d="M148 150 C104 178 96 250 110 312 C118 348 142 362 158 344
+             C138 300 132 240 142 196 Z" fill="url(#king-hair)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M148 150 C104 178 96 250 110 312 C118 348 142 362 158 344 C138 300 132 240 142 196 Z" fill="url(#king-shade)"/>
+    <!-- face: 3/4, nose to the right -->
+    <path d="M160 118 C124 128 108 166 114 208 C120 248 140 274 172 280
+             C192 284 208 276 218 264 L222 250
+             C238 247 284 240 306 230 C316 225 315 214 304 211
+             L232 198 L230 176 C227 148 202 126 172 118 Z"
+          fill="url(#king-skin)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+    <!-- far cheek shading + nose ramp -->
+    <path d="M118 200 C120 244 140 272 172 278 C190 282 206 274 214 262
+             C196 262 176 250 162 230 C146 208 140 172 152 142 C130 156 118 174 118 200 Z"
+          fill="#d9c3a0" opacity=".5"/>
+    <path d="M240 214 C262 216 288 218 302 220" stroke="#221b22" stroke-width="2.6" fill="none" opacity=".35"/>
+    <ellipse cx="292" cy="226" rx="3.4" ry="2.4" fill="#221b22" opacity=".5"/>
+    <path d="M176 246 C192 256 212 256 226 246" stroke="#d6b294" stroke-width="4" fill="none" opacity=".8"/>
+    <!-- eye -->
+    <path d="M228 176 C244 166 274 168 286 180 C270 193 242 193 228 186 Z"
+          fill="#fffdf6" stroke="#221b22" stroke-width="4" stroke-linejoin="round"/>
+    <circle cx="264" cy="180" r="5.6" fill="#221b22"/>
+    <circle cx="262" cy="178" r="1.8" fill="#fff"/>
+    <path d="M222 166 C244 152 278 154 290 166" fill="none" stroke="#221b22" stroke-width="7.5" stroke-linecap="round"/>
+    <!-- beard -->
+    <path d="M136 224 C128 286 136 348 156 388 C168 412 196 414 206 390
+             C220 352 226 288 222 240 C204 272 168 278 136 224 Z"
+          fill="url(#king-hair)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M136 224 C128 286 136 348 156 388 C168 412 196 414 206 390 C220 352 226 288 222 240 C204 272 168 278 136 224 Z" fill="url(#king-shade)"/>
+    <g fill="none" stroke="#9aa0ab" stroke-width="3.4" opacity=".75">
+      <path d="M154 250 C160 300 166 342 178 374"/>
+      <path d="M182 252 C188 302 196 344 206 372"/>
+      <path d="M204 246 C210 290 216 330 222 356"/>
+    </g>
+    <!-- moustache + mouth -->
+    <path d="M214 214 C232 202 264 204 292 213" fill="none" stroke="url(#king-hair)" stroke-width="13" stroke-linecap="round"/>
+    <path d="M214 214 C232 202 264 204 292 213" fill="none" stroke="#221b22" stroke-width="13" stroke-linecap="round" opacity=".12"/>
+    <path d="M220 226 C238 220 256 219 270 222" fill="none" stroke="#221b22" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+    <!-- scalp hair -->
+    <path d="M160 118 C122 130 106 166 110 208 C124 170 146 148 178 140 C204 134 224 142 238 160
+             C236 132 202 110 160 118 Z" fill="url(#king-hair)" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+    <!-- crown with depth -->
+    <g class="crown">
+      <path d="M118 134 L124 72 L156 106 L182 60 L208 106 L240 70 L248 134 Z"
+            fill="url(#king-gold)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M124 72 L156 106 L182 60 L208 106 L240 70 L248 134 L212 134 L204 106 L182 78 L160 110 L150 134 L118 134 Z"
+            fill="#8a6418" opacity=".35"/>
+      <circle cx="124" cy="68" r="8" fill="#fbe9a8" stroke="#221b22" stroke-width="4"/>
+      <circle cx="182" cy="56" r="8" fill="#fbe9a8" stroke="#221b22" stroke-width="4"/>
+      <circle cx="240" cy="66" r="8" fill="#fbe9a8" stroke="#221b22" stroke-width="4"/>
+      <rect x="114" y="126" width="138" height="22" rx="10" fill="url(#king-gold)" stroke="#221b22" stroke-width="5"/>
+      <circle cx="144" cy="137" r="4.6" fill="#b8343c"/><circle cx="182" cy="137" r="4.6" fill="#b8343c"/><circle cx="220" cy="137" r="4.6" fill="#b8343c"/>
+      <path d="M124 74 L138 122" stroke="#fff" stroke-width="4" opacity=".4" fill="none"/>
+    </g>
+  </g>
+ </g>
+</svg>
       </div>
 
       <!-- ASSASSIN -->
       <div class="actor walking" id="assassinActor" data-role="assassin">
-        <svg class="sprite" viewBox="0 0 250 360" width="250" height="360" overflow="visible">
-          <defs>
-            <linearGradient id="coA" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#a97cc2"/><stop offset="1" stop-color="#6b3f83"/>
-            </linearGradient>
-            <linearGradient id="cpA" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#2c2331"/><stop offset="1" stop-color="#140f18"/>
-            </linearGradient>
-          </defs>
-          <g class="bob">
-            <!-- long hair / cape -->
-            <path d="M96 104 C60 138 54 214 66 272 C74 308 94 318 108 302 C92 260 88 200 96 156 Z"
-                  fill="url(#cpA)" stroke="#2a222b" stroke-width="4" stroke-linejoin="round"/>
-            <!-- legs -->
-            <path d="M126 258 C122 288 120 316 122 338 L144 338 C142 314 144 288 148 258 Z"
-                  fill="#7c4f93" stroke="#2a222b" stroke-width="4" stroke-linejoin="round"/>
-            <path d="M100 258 C96 288 96 316 98 338 L120 338 C118 314 118 288 122 258 Z"
-                  fill="#6a4180" stroke="#2a222b" stroke-width="4" stroke-linejoin="round"/>
-            <path d="M96 336 l24 0 l10 8 l-36 0 z" fill="#2f2633" stroke="#2a222b" stroke-width="2.8" stroke-linejoin="round"/>
-            <path d="M120 336 l24 0 l10 8 l-36 0 z" fill="#2f2633" stroke="#2a222b" stroke-width="2.8" stroke-linejoin="round"/>
-            <!-- tunic -->
-            <path d="M108 180 C84 194 78 228 84 266 C88 290 102 300 118 298 L154 294
-                     C170 290 174 260 170 230 C164 198 150 180 132 176 Z"
-                  fill="url(#coA)" stroke="#2a222b" stroke-width="5" stroke-linejoin="round"/>
-            <path d="M132 180 C150 190 162 214 166 240 C168 258 166 276 160 288 L154 294
-                     C170 290 174 260 170 230 C164 198 150 180 132 176 Z" fill="#553568" opacity=".45"/>
-            <path d="M88 256 C108 268 142 270 166 260" fill="none" stroke="#3c2c48" stroke-width="10" stroke-linecap="round"/>
-            <rect x="116" y="254" width="17" height="18" rx="4" fill="#d9a93c" stroke="#2a222b" stroke-width="3"/>
-            <!-- arm holding the knife at chest height (default pose) -->
-            <path d="M154 210 C168 200 176 186 180 174" fill="none" stroke="#2a222b" stroke-width="18" stroke-linecap="round"/>
-            <path d="M154 210 C168 200 176 186 180 174" fill="none" stroke="url(#coA)" stroke-width="12" stroke-linecap="round"/>
-            <circle cx="182" cy="168" r="10" fill="#f7f2dd" stroke="#2a222b" stroke-width="3.4"/>
-            <g class="dagger" transform="rotate(156 186 168)">
-              <path d="M181 90 L186 74 L191 90 L191 148 L181 148 Z" fill="#e2e7ef" stroke="#2a222b" stroke-width="3" stroke-linejoin="round"/>
-              <rect x="176" y="146" width="20" height="9" rx="3" fill="#d9a93c" stroke="#2a222b" stroke-width="2.8"/>
-              <rect x="182" y="154" width="9" height="18" rx="4" fill="#3c2c48" stroke="#2a222b" stroke-width="2.8"/>
-            </g>
-            <!-- other arm -->
-            <path d="M108 204 C96 218 94 234 100 246" fill="none" stroke="#2a222b" stroke-width="17" stroke-linecap="round"/>
-            <path d="M108 204 C96 218 94 234 100 246" fill="none" stroke="#6a4180" stroke-width="11" stroke-linecap="round"/>
-            <!-- ruff -->
-            <path d="M108 178 L100 152 L116 164 L118 140 L130 160 L138 136 L146 160 L160 142 L162 166 L176 150 L172 180
-                     C154 194 126 194 108 178 Z"
-                  fill="#faf6ee" stroke="#2a222b" stroke-width="3.6" stroke-linejoin="round"/>
-            <path d="M108 178 C126 194 154 194 172 180" fill="none" stroke="#cdc5b6" stroke-width="2.4"/>
-            <!-- head -->
-            <g class="head">
-              <path d="M116 48 C88 56 76 86 82 116 C88 146 106 162 130 162
-                       C148 162 160 154 166 142 L168 132
-                       C180 130 208 126 224 118 C232 114 231 105 223 102
-                       L178 94 L176 76 C174 56 148 42 124 44 Z"
-                    fill="#f7f2dd" stroke="#2a222b" stroke-width="5" stroke-linejoin="round"/>
-              <path d="M180 100 C194 104 210 108 222 110" stroke="#2a222b" stroke-width="2.2" fill="none" opacity=".38"/>
-              <ellipse cx="214" cy="117" rx="2.8" ry="1.8" fill="#2a222b" opacity=".5"/>
-              <path d="M160 78 C172 70 194 72 204 82 C192 92 170 92 160 86 Z"
-                    fill="#fefdf8" stroke="#2a222b" stroke-width="3.4" stroke-linejoin="round"/>
-              <circle cx="190" cy="81" r="4.4" fill="#2a222b"/>
-              <path d="M156 68 C172 58 198 60 208 70" fill="none" stroke="#2a222b" stroke-width="6" stroke-linecap="round"/>
-              <path d="M164 130 C176 138 190 137 200 130" fill="none" stroke="#2a222b" stroke-width="3.2" stroke-linecap="round"/>
-              <path d="M118 140 C132 150 148 150 158 142" stroke="#d9b89e" stroke-width="3" fill="none" opacity=".6"/>
-              <path d="M74 70 C76 34 106 16 136 20 C162 24 176 40 178 58 C166 72 142 78 112 78 C94 78 82 76 74 70 Z"
-                    fill="#221a26" stroke="#2a222b" stroke-width="4" stroke-linejoin="round"/>
-              <path d="M72 66 C100 84 154 84 180 62 L182 78 C154 100 94 100 68 80 Z"
-                    fill="#3b3044" stroke="#2a222b" stroke-width="3.6" stroke-linejoin="round"/>
-              <path d="M90 38 C102 26 124 20 140 24" stroke="#5c4e6a" stroke-width="3" fill="none" opacity=".55"/>
-            </g>
-            <!-- stalking pose: arm + blade raised clear of the face (only while he hunts YOU) -->
-            <g class="stalk-arm">
-              <path d="M206 214 C226 202 240 182 246 158" fill="none" stroke="#2a222b" stroke-width="15" stroke-linecap="round"/>
-              <path d="M206 214 C226 202 240 182 246 158" fill="none" stroke="url(#coA)" stroke-width="9" stroke-linecap="round"/>
-              <circle cx="248" cy="152" r="8.5" fill="#f7f2dd" stroke="#2a222b" stroke-width="3.2"/>
-              <g transform="rotate(-14 250 140)">
-                <path d="M245 52 L250 24 L255 52 L255 136 L245 136 Z" fill="#e2e7ef" stroke="#2a222b" stroke-width="3" stroke-linejoin="round"/>
-                <rect x="240" y="134" width="20" height="9" rx="3" fill="#d9a93c" stroke="#2a222b" stroke-width="2.8"/>
-                <rect x="246" y="142" width="9" height="15" rx="4" fill="#3c2c48" stroke="#2a222b" stroke-width="2.8"/>
-              </g>
-            </g>
-          </g>
-        </svg>
+        <svg class="sprite" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 640" width="400" height="640" overflow="visible">
+ <defs>
+    <linearGradient id="assassin-cloth" x1="0" y1="0" x2="1" y2=".25">
+      <stop offset="0" stop-color="#a97cc2"/>
+      <stop offset=".45" stop-color="#7c4f93"/>
+      <stop offset="1" stop-color="#4e2c63"/>
+    </linearGradient>
+    <linearGradient id="assassin-skin" x1=".1" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#fffdf0"/>
+      <stop offset=".55" stop-color="#f6efd6"/>
+      <stop offset="1" stop-color="#dcc9a8"/>
+    </linearGradient>
+    <linearGradient id="assassin-hair" x1="0" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#3b3044"/>
+      <stop offset="1" stop-color="#120c16"/>
+    </linearGradient>
+    <linearGradient id="assassin-metal" x1="0" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#eef2f8"/>
+      <stop offset=".45" stop-color="#c9ced8"/>
+      <stop offset="1" stop-color="#8d93a0"/>
+    </linearGradient>
+    <linearGradient id="assassin-gold" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0" stop-color="#fbe9a8"/>
+      <stop offset=".45" stop-color="#e5bd55"/>
+      <stop offset="1" stop-color="#a87c1d"/>
+    </linearGradient>
+    <linearGradient id="assassin-rim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity=".65"/>
+      <stop offset=".45" stop-color="#fff" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="assassin-shade" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#120a12" stop-opacity=".45"/>
+      <stop offset=".55" stop-color="#120a12" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="assassin-blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>
+    <filter id="assassin-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+ <g class="char char-assassin">
+  <ellipse cx="200" cy="612" rx="104" ry="15" fill="#0d070d" opacity=".38" filter="url(#assassin-blur)"/>
+  <!-- cape -->
+  <path d="M164 236 C112 280 100 380 116 462 C126 512 152 528 172 506
+           C146 448 140 356 152 292 Z" fill="#1a1220" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M164 236 C112 280 100 380 116 462 C126 512 152 528 172 506 C146 448 140 356 152 292 Z" fill="url(#assassin-shade)"/>
+  <!-- legs -->
+  <path d="M196 452 C192 500 190 552 194 594 L226 594 C222 550 224 500 230 452 Z"
+        fill="url(#assassin-cloth)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M158 452 C154 500 154 552 158 594 L190 594 C186 550 188 500 192 452 Z"
+        fill="#5f3674" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M154 592 l36 0 l12 12 l-50 0 z" fill="#2b2230" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M190 592 l36 0 l12 12 l-50 0 z" fill="#241c29" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- tunic -->
+  <path d="M176 306 C144 322 132 372 136 430 C139 470 158 492 182 490 L246 486
+           C272 482 282 438 278 392 C272 340 250 310 222 302 Z"
+        fill="url(#assassin-cloth)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M222 302 C250 310 272 340 278 392 C282 438 272 482 246 486 L206 490
+           C234 470 246 400 236 336 Z" fill="url(#assassin-shade)"/>
+  <path d="M176 306 C154 320 140 356 136 404 C150 356 166 328 196 316 Z" fill="url(#assassin-rim)" opacity=".6"/>
+  <!-- belt -->
+  <path d="M140 428 C170 448 226 450 274 434" fill="none" stroke="#33243d" stroke-width="14" stroke-linecap="round"/>
+  <rect x="192" y="426" width="26" height="24" rx="5" fill="url(#assassin-gold)" stroke="#221b22" stroke-width="4"/>
+  <!-- near arm + knife -->
+  <path d="M252 344 C276 330 292 306 300 280" fill="none" stroke="#221b22" stroke-width="24" stroke-linecap="round"/>
+  <path d="M252 344 C276 330 292 306 300 280" fill="none" stroke="url(#assassin-cloth)" stroke-width="17" stroke-linecap="round"/>
+  <circle cx="304" cy="272" r="13" fill="url(#assassin-skin)" stroke="#221b22" stroke-width="4"/>
+  <g class="weapon" transform="rotate(14 322 246)">
+    <path d="M318 168 L325 128 L332 168 L332 250 L318 250 Z" fill="url(#assassin-metal)" stroke="#221b22" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M325 132 L332 168 L332 250 L325 250 Z" fill="#6c7482" opacity=".5"/>
+    <rect x="311" y="246" width="28" height="13" rx="5" fill="url(#assassin-gold)" stroke="#221b22" stroke-width="3.5"/>
+    <rect x="319" y="257" width="13" height="24" rx="6" fill="#33243d" stroke="#221b22" stroke-width="3.5"/>
+  </g>
+  <!-- far arm -->
+  <path d="M170 330 C152 350 148 378 156 398" fill="none" stroke="#221b22" stroke-width="22" stroke-linecap="round"/>
+  <path d="M170 330 C152 350 148 378 156 398" fill="none" stroke="#5f3674" stroke-width="15" stroke-linecap="round"/>
+  <!-- ruff -->
+  <path d="M176 304 L164 266 L186 284 L190 250 L206 278 L216 244 L228 278 L248 250 L250 286 L270 266 L264 306
+           C236 326 198 326 176 304 Z"
+        fill="#fbf7ee" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+  <path d="M176 304 C198 326 236 326 264 306" fill="none" stroke="#cec6b6" stroke-width="3"/>
+  <!-- head -->
+  <g class="head">
+    <path d="M186 132 C148 146 136 186 144 224 C152 262 176 284 206 282
+             C228 280 242 270 250 254 L252 240
+             C272 237 314 231 336 220 C346 215 345 203 334 200
+             L256 186 L254 164 C251 136 226 114 196 108 Z"
+          fill="url(#assassin-skin)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M148 214 C152 258 178 282 208 280 C230 278 244 266 250 252
+             C226 258 200 246 184 222 C168 198 162 164 174 136 C154 156 146 182 148 214 Z"
+          fill="#d9c3a0" opacity=".5"/>
+    <path d="M262 200 C288 202 316 206 332 208" stroke="#221b22" stroke-width="2.6" fill="none" opacity=".35"/>
+    <ellipse cx="322" cy="214" rx="3.2" ry="2.2" fill="#221b22" opacity=".5"/>
+    <!-- eye -->
+    <path d="M246 180 C262 168 294 170 306 182 C290 196 262 196 246 190 Z"
+          fill="#fffdf6" stroke="#221b22" stroke-width="4" stroke-linejoin="round"/>
+    <circle cx="284" cy="183" r="5.4" fill="#221b22"/>
+    <circle cx="282" cy="181" r="1.7" fill="#fff"/>
+    <path d="M240 168 C262 154 298 156 310 170" fill="none" stroke="#221b22" stroke-width="7.5" stroke-linecap="round"/>
+    <!-- smirk -->
+    <path d="M248 246 C264 254 282 253 294 246" fill="none" stroke="#221b22" stroke-width="4" stroke-linecap="round"/>
+    <path d="M256 232 C268 238 282 238 290 234" fill="none" stroke="#221b22" stroke-width="3" stroke-linecap="round" opacity=".5"/>
+    <!-- beret -->
+    <path d="M136 168 C136 112 184 78 236 86 C278 92 302 120 306 158 C288 182 246 194 194 192 C164 190 146 182 136 168 Z"
+          fill="#241d29" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M136 168 C136 112 184 78 236 86 C278 92 302 120 306 158 C288 182 246 194 194 192 C164 190 146 182 136 168 Z" fill="url(#assassin-rim)" opacity=".35"/>
+    <path d="M132 164 C172 196 258 196 310 162 L314 190 C260 224 172 224 128 192 Z"
+          fill="#3b3044" stroke="#221b22" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M150 122 C170 96 208 84 240 92" stroke="#6b5c7c" stroke-width="4" fill="none" opacity=".55"/>
+  </g>
+ </g>
+</svg>
       </div>
     </div>
 
@@ -770,8 +824,8 @@
     H = board.clientHeight || 900;
 
     const portrait = H > W * 1.05;
-    const kH = H * (portrait ? .42 : .60), kW = kH * (300/470);
-    const aH = H * (portrait ? .30 : .37), aW = aH * (250/360);
+    const kH = H * (portrait ? .42 : .60), kW = kH * (400/640);
+    const aH = H * (portrait ? .34 : .46), aW = aH * (400/640);
     const ground = (portrait ? .80 : .88) * H;
     // you are always on the left of the frame.
     // hunter  → king walks ahead of you (right), you close in from behind (left)
@@ -893,7 +947,6 @@
     if (kit) kit.classList.toggle('ready', !!on);
     // when you wear the crown, the rival is the armed threat behind you
     assassin.classList.toggle('threat', !!on && role === 'king');
-    king.classList.toggle('threat', !!on && role === 'assassin');
   }
 
   /* ---------------- phase machine ---------------- */
