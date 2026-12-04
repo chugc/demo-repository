@@ -41,12 +41,13 @@
     <circle cx="70" cy="192" r="3" fill="url(#bannerman-gold)"/>
   </g>
   <!-- legs -->
-  <path d="M192 458 C188 508 188 560 192 594 L224 594 C220 556 222 508 228 458 Z"
+  <g class="leg-front"><path d="M192 458 C188 508 188 560 192 594 L224 594 C220 556 222 508 228 458 Z"
         fill="url(#bannerman-cloth)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-  <path d="M156 458 C152 508 152 560 156 594 L188 594 C184 556 186 508 190 458 Z"
+    <path d="M188 592 l36 0 l12 12 l-50 0 z" fill="#2b2324" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/></g>
+  <g class="leg-back"><path d="M156 458 C152 508 152 560 156 594 L188 594 C184 556 186 508 190 458 Z"
         fill="#24506f" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-  <path d="M152 592 l36 0 l12 12 l-50 0 z" fill="#33292a" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
-  <path d="M188 592 l36 0 l12 12 l-50 0 z" fill="#2b2324" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M152 592 l36 0 l12 12 l-50 0 z" fill="#33292a" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/></g>
+  
   <!-- tabard -->
   <path d="M176 300 C144 318 134 380 140 442 C144 476 160 492 182 490 L246 486
            C272 482 282 452 278 414 C272 348 252 312 224 298 Z"

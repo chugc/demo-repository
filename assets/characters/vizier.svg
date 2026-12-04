@@ -26,8 +26,8 @@
  <g class="char char-vizier">
   <ellipse cx="200" cy="612" rx="116" ry="16" fill="#0d070d" opacity=".38" filter="url(#vizier-blur)"/>
   <!-- long robe -->
-  <path d="M186 300 C130 340 116 460 112 596 L288 596 C284 460 270 340 214 300 Z"
-        fill="url(#vizier-cloth)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/>
+  <g class="hem"><path d="M186 300 C130 340 116 460 112 596 L288 596 C284 460 270 340 214 300 Z"
+        fill="url(#vizier-cloth)" stroke="#221b22" stroke-width="6" stroke-linejoin="round"/></g>
   <path d="M214 300 C270 340 284 460 288 596 L232 596 C236 470 228 350 214 300 Z" fill="url(#vizier-shade)"/>
   <path d="M186 300 C140 336 124 434 118 560 C132 470 154 380 190 330 Z" fill="url(#vizier-rim)" opacity=".45"/>
   <!-- scroll in the near hand -->

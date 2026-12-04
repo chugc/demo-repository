@@ -35,12 +35,13 @@
     <circle cx="118" cy="240" r="5" fill="#fff3bf" opacity=".9"/>
   </g>
   <!-- ragged legs -->
-  <path d="M196 456 C192 504 192 556 196 592 L226 592 C222 554 224 504 230 456 Z"
+  <g class="leg-front"><path d="M196 456 C192 504 192 556 196 592 L226 592 C222 554 224 504 230 456 Z"
         fill="url(#rebel-cloth)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-  <path d="M160 456 C156 504 156 556 160 592 L192 592 C188 554 190 504 194 456 Z"
+    <path d="M192 590 l32 0 l12 12 l-46 0 z" fill="#2f241c" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/></g>
+  <g class="leg-back"><path d="M160 456 C156 504 156 556 160 592 L192 592 C188 554 190 504 194 456 Z"
         fill="#3c5638" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-  <path d="M156 590 l32 0 l12 12 l-46 0 z" fill="#3a2c22" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
-  <path d="M192 590 l32 0 l12 12 l-46 0 z" fill="#2f241c" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M156 590 l32 0 l12 12 l-46 0 z" fill="#3a2c22" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/></g>
+  
   <!-- hooded cloak -->
   <path d="M236 300 C282 336 300 420 300 500 C300 546 292 574 284 596 L216 596
            C230 520 232 400 214 330 Z" fill="#2b3f2c" opacity=".85"/>

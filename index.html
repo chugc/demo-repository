@@ -46,8 +46,53 @@
   #court .actor{pointer-events:auto}
   .sprite:focus{outline:none}
 
-  .actor{position:absolute;transform-origin:50% 100%;pointer-events:auto;cursor:pointer;
-         transition:left .25s ease, top .25s ease, width .25s ease, height .25s ease}
+  .actor{
+    position:absolute;z-index:2;transform-origin:50% 100%;pointer-events:auto;cursor:pointer;
+    transition:left .55s cubic-bezier(.3,.8,.4,1), top .55s cubic-bezier(.3,.8,.4,1),
+               width .45s ease, height .45s ease;
+    /* real 3D: the sprite stands on a tilted stage, so walking in from the
+       back means growing + coming down the floor, not sliding sideways */
+    transform-style:preserve-3d;
+  }
+  .actor .sprite{transform-origin:50% 100%}
+
+  /* legs: a plain walk cycle, same rhythm for everybody */
+  .walking .leg-front{animation:stepFront .62s ease-in-out infinite}
+  .walking .leg-back{animation:stepBack .62s ease-in-out infinite}
+  @keyframes stepFront{
+    0%,100%{transform:translateY(0) rotate(0deg)}
+    25%{transform:translateY(-3px) rotate(-7deg)}
+    75%{transform:translateY(1px) rotate(6deg)}
+  }
+  @keyframes stepBack{
+    0%,100%{transform:translateY(1px) rotate(6deg)}
+    25%{transform:translateY(0) rotate(0deg)}
+    75%{transform:translateY(-3px) rotate(-7deg)}
+  }
+  .walking .leg-front,.walking .leg-back{transform-box:fill-box;transform-origin:50% 8%}
+  .walking .hem{animation:hemSwing .62s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 6%}
+  @keyframes hemSwing{0%,100%{transform:rotate(-1.6deg)}50%{transform:rotate(1.6deg)}}
+  .walking .sprite{animation:spriteBob .62s ease-in-out infinite}
+  @keyframes spriteBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+
+  /* the 3D approach: a challenger starts small and deep behind the throne and
+     walks up the floor until he is standing at your back. Everything (size,
+     floor position, lean) is in one keyframe set, so nothing fights the
+     layout transitions on .actor. */
+  .actor.arriving{
+    animation:walkUp 900ms linear both;
+    transform-origin:50% 100%;
+    z-index:1;                       /* deeper than the whole row: they occlude him */
+  }
+  /* percentage translate is read against the UN-scaled box, so -30% lifts his
+     feet ~105px up the floor: he really starts back by the dais, then grows
+     and walks down to the camera plane as he closes in */
+  @keyframes walkUp{
+    from{ transform:translateY(-30%) scale(.44); opacity:0; filter:brightness(.72) blur(.8px); }
+    15% { opacity:1; }
+    60% { filter:brightness(.9) blur(.2px); }
+    to  { transform:translateY(0) scale(1);      opacity:1; filter:brightness(1) blur(0); }
+  }
   .actor svg{display:block;width:100%;height:100%;overflow:visible}
   .actor .head{transform-box:fill-box;transform-origin:50% 62%;transition:transform .16s ease}
 
@@ -55,6 +100,15 @@
   .kit{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
        opacity:0;transition:opacity .3s ease}
   .kit svg{width:100%;height:100%;display:block;overflow:visible}
+  /* the sprite's own contact shadow, painted on the floor plane */
+  .castshadow{
+    position:absolute;z-index:-1;left:50%;bottom:1.5%;width:74%;height:7%;
+    transform:translateX(-50%);border-radius:50%;
+    background:radial-gradient(ellipse at 50% 50%, rgba(12,6,12,.55), rgba(12,6,12,0) 70%);
+    filter:blur(1px);pointer-events:none;
+  }
+  .actor.walking .castshadow{animation:shadowStep .62s ease-in-out infinite}
+  @keyframes shadowStep{0%,100%{transform:translateX(-50%) scaleX(1)}50%{transform:translateX(-50%) scaleX(.9)}}
   .sprite{position:relative;width:100%;height:100%}
   .actor.crowned .kit{opacity:1}
   /* a crowned body takes its own hat off */
@@ -73,9 +127,7 @@
   .chip.king{border-color:rgba(244,217,122,.9);background:rgba(60,40,10,.8);color:#ffeec2}
 
   /* where the player stands */
-  .actor.crowned{z-index:6}
   .actor.you{filter:drop-shadow(0 0 10px rgba(126,226,168,.55))}
-  .actor.targeted{z-index:7}
   .actor.you::after{
     content:'তুমি';position:absolute;left:50%;bottom:-1.35em;transform:translateX(-50%);
     font-size:clamp(9px,.85vw,13px);font-weight:900;color:#0f2a1c;background:#7ee2a8;
@@ -86,18 +138,14 @@
   /* targeted = the one you may hit. no infinite animation: once a body has a CSS
      animation, the .leave animation can never take over on the same element */
   .actor.targeted{filter:drop-shadow(0 0 16px rgba(255,196,90,.95))}
+  /* paint order spells out the depth: walkers behind the row, the row itself,
+     then the crowned body, then whoever is actually at your throat */
+  .actor.crowned{z-index:6}
+  .actor.targeted:not(.arriving){z-index:7}
   .actor.targeted.you{filter:drop-shadow(0 0 18px rgba(255,196,90,.95)) drop-shadow(0 0 10px rgba(126,226,168,.5))}
   .actor.hit{animation:hitPop .18s ease-out}
   @keyframes hitPop{0%{transform:scale(1)}45%{transform:scale(1.06) translateY(-3px)}100%{transform:scale(1)}}
 
-  /* walking bob */
-  .walking .bob{animation:bob 1.05s ease-in-out infinite}
-  @keyframes bob{
-    0%,100%{transform:translateY(0) rotate(0deg)}
-    25%{transform:translateY(-5px) rotate(-.5deg)}
-    50%{transform:translateY(0) rotate(0deg)}
-    75%{transform:translateY(-3px) rotate(.5deg)}
-  }
 
   .actor.hitflash{animation:hitflash .5s ease-out}
 
@@ -242,8 +290,10 @@
   }
 
   @media (prefers-reduced-motion: reduce){
-    .walking .bob{animation:none}
     body.caught .board{animation:none}
+    /* land the walker where he was going, just without the travel */
+    .actor.arriving{animation-duration:1ms}
+    .walking .leg-front,.walking .leg-back,.walking .hem,.walking .sprite,.actor.walking .castshadow{animation:none}
   }
 </style>
 </head>
@@ -576,10 +626,13 @@
   const KIT = { file:'royalkit' };
 
   /* pacing */
-  const HUNT_MIN = 2600, HUNT_MAX = 4200;   // how long a king stays exposed
-  const CLOSE_IN = 1500;                    // someone closes on the throne
-  const DEFEND   = 1500;                    // you must turn and grab
-  const REVOLT   = 1900;                    // smash the revolt in time
+  /* the court moves at ONE pace. nothing here scales with level or score —
+     the only thing that grows is your streak, not the danger */
+  const HUNT_TIME = 3400;      // how long a king stays exposed
+  const WALK_IN   = 900;       // a challenger walks up from the back of the hall
+  const DEFEND    = 1900;      // you must turn and grab (clock starts on arrival)
+  const REVOLT    = 2400;      // smash the revolt in time
+  const STEP_MS   = 620;       // one stride — keep .62s in the CSS in sync
 
   /* some sandboxed previews throw on localStorage; never let that stop the boot */
   const store = {
@@ -587,7 +640,7 @@
     set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
   };
   let score = 0, best = +(store.get('murder_best') || 0);
-  let streak = 0, level = 1, revolts = 0;
+  let streak = 0, revolts = 0;
   let running = false, busy = false;
   let crownBody = 'king';      // which body is wearing the royal kit
   let phase = 'idle';          // hunt | defend | revolt | dead
@@ -601,23 +654,26 @@
   /* ---------------- layout ---------------- */
   let W = 1600, H = 900, L = null;
   /* six courtiers flanking the throne: three on the left, three on the right */
-  const SLOTS = [.13,.25,.37,.63,.75,.87];
+  const SLOTS = [.11,.215,.32,.66,.775,.89];
 
   function layout(){
     W = board.clientWidth || 1600;
     H = board.clientHeight || 900;
     const portrait = H > W * 1.05;
     const throneH = H * (portrait ? .40 : .52);
-    const bodyH   = H * (portrait ? .29 : .38);
+    const bodyH   = H * (portrait ? .26 : .38);
     const ground  = (portrait ? .79 : .88) * H;
     const throneX = .50;   /* the seat is the middle of the hall */
     L = { portrait, throneH, kingW:throneH*(400/640), bodyH, bodyW:bodyH*(400/640), ground, throneX };
     if (running || crownBody) placeAll();
   }
-  function placeAt(el, xf, hPx, wPx){
+  /* put a body on the floor: xf is his slot, feet is where he stands on the
+     tilted floor (higher on the page = further back in the hall) */
+  function placeAt(el, xf, hPx, feetY){
+    const wPx = hPx*(400/640);
     el.style.width = wPx+'px'; el.style.height = hPx+'px';
     el.style.left  = (xf*W - wPx/2)+'px';
-    el.style.top   = (L.ground - hPx)+'px';
+    el.style.top   = (feetY - hPx)+'px';
   }
   addEventListener('resize', layout, {passive:true});
 
@@ -656,6 +712,8 @@
       /* the royal robe hangs behind the body, the collar + crown sit in front:
          that is what makes a crowned body look dressed, not stacked */
       el.innerHTML =
+        /* a soft contact shadow on the floor is what glues a sprite to the ground */
+        '<div class="castshadow"></div>'+
         '<div class="kit kit-behind"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 640" '+
         'width="400" height="640" overflow="visible">'+behind+'</svg></div>'+
         /* the sprite has to travel inside its own <svg>: raw svg children pasted
@@ -680,14 +738,33 @@
       /* keep the "you" body nearest the throne on its own side so it reads at a glance */
       const youSide = order.indexOf('you');
       if (youSide > 2){ order.splice(youSide,1); order.splice(2,0,'you'); }
+      /* two ranks, like a real court: the outer pair stands nearer the camera and
+         reads larger, the middle pair stands a step deeper, the pair nearest the
+         throne deepest. That size/height difference is the 3D cue — no vanishing
+         point needed */
+      const rank = [1.00, .94, .88, .88, .94, 1.00];
       order.forEach((body,i) => {
         const el = actors[body];
         if (!el) return;
-        const xf = portrait ? (throneX + (SLOTS[i]-.5)*1.24) : SLOTS[i];
-        placeAt(el, xf, bodyH, bodyW);
+        /* the hall is narrow in portrait: pull the row in so nobody is cut off */
+        const xf = portrait ? (throneX + (SLOTS[i]-.5)*.80) : SLOTS[i];
+        const k = rank[i % rank.length];
+        placeAt(el, xf, bodyH*k, ground - H*.06*(1-k));   // deeper rank stands higher up
+        el.dataset.rank = k.toFixed(2);
       });
       const kingEl = actors[crownBody];
-      if (kingEl) placeAt(kingEl, throneX, throneH, kingW);
+      /* the crowned body steps back and a little to the right: smaller, feet
+         higher up the floor. that offset is what reads as depth on a flat
+         page, and it leaves the middle of the hall clear for the walk-ins */
+      if (kingEl){
+        /* depth = higher feet + a shadow that sits further up the floor.
+           size is left alone so the king never looks like a child */
+        const kh = bodyH*.97, kw = kh*(400/640);
+        const kx = throneX;
+        kingEl.style.width = kw+'px'; kingEl.style.height = kh+'px';
+        kingEl.style.left = (kx*W - kw/2)+'px';
+        kingEl.style.top  = (ground - kh - H*.05)+'px';
+      }
     } catch(e){ console.warn('placeAll', e); }
   }
 
@@ -800,8 +877,7 @@
 
   /* ---------------- the throne cycle ---------------- */
   function nextHunt(delay){
-    const dur = Math.max(HUNT_MIN, HUNT_MAX - (level-1)*260);
-    phase = 'hunt'; phaseStart = performance.now(); phaseDur = delay || dur;
+    phase = 'hunt'; phaseStart = performance.now(); phaseDur = delay || HUNT_TIME;
     clearMarks();
     pickThreat();
     paintKits(); roleLabel(); paintChips();
@@ -817,35 +893,66 @@
     rafId = requestAnimationFrame(loop);
   }
 
+  /* the challenger walks in from the BACK of the hall (small, far, behind the
+     throne), and only when he is breathing down your neck does the clock start */
   function startDefend(){
-    phase = 'defend'; phaseStart = performance.now();
-    phaseDur = Math.max(700, DEFEND - (level-1)*90);
+    phase = 'walkin'; phaseStart = performance.now(); phaseDur = WALK_IN;
     clearMarks();
     const el = actors[threat];
-    el.classList.add('targeted');
+    el.classList.add('targeted','walking','arriving');
     document.body.classList.add('danger');
-    alertMark.classList.add('on');
-    const r = el.getBoundingClientRect(), br = board.getBoundingClientRect();
-    alertMark.style.left = (r.left - br.left + r.width*.5)+'px';
-    alertMark.style.top  = (r.top  - br.top  + r.height*.02)+'px';
-    setMood(true, ROLES[threat].label+' তোমার পিছনে!');
-    setAction('GRAB', 'তার আগেই ধরো', true);
-    sfx.warn();
-    rafId = requestAnimationFrame(loop);
+    setMood(true, ROLES[threat].label+' পিছন থেকে আসছে…');
+    setAction('GRAB', 'আসতেই ধরো', false);
+    walkInFromBehind(el, () => {
+      el.classList.remove('walking','arriving');
+      phase = 'defend'; phaseStart = performance.now(); phaseDur = DEFEND;
+      alertMark.classList.add('on');
+      const r = el.getBoundingClientRect(), br = board.getBoundingClientRect();
+      alertMark.style.left = (r.left - br.left + r.width*.5)+'px';
+      alertMark.style.top  = (r.top  - br.top  + r.height*.02)+'px';
+      setMood(true, ROLES[threat].label+' ঘাড়ের কাছে!');
+      setAction('GRAB', 'এখনই ধরো', true);
+      sfx.warn();
+      rafId = requestAnimationFrame(loop);
+    });
+  }
+
+  /* the walk itself is the .arriving keyframe; here we only put the body on
+     its landing spot first, so the growth ends exactly where a threat should
+     stand. Kept in one place so a cancelled walk can be cleared everywhere. */
+  let walkTimer = 0;
+  function cancelWalkIn(){ clearTimeout(walkTimer); walkTimer = 0; }
+  function walkInFromBehind(el, done){
+    const {bodyH,bodyW,ground,throneX} = L;
+    const endX = throneX - .09;           // in the gap beside the king, not on the floor row
+    const nearH = bodyH*1.02;             // arrives a touch nearer than the floor row
+    el.style.left   = (endX*W - nearH*(400/640)/2)+'px';
+    el.style.top    = (ground - nearH - H*.015)+'px';
+    el.style.width  = (nearH*(400/640))+'px';
+    el.style.height = nearH+'px';
+    void el.offsetWidth;
+    clearTimeout(walkTimer);
+    walkTimer = setTimeout(done, WALK_IN + 40);
   }
 
   function startRevolt(){
-    phase = 'revolt'; phaseStart = performance.now();
-    phaseDur = Math.max(1000, REVOLT - (level-1)*110);
+    phase = 'walkin'; phaseStart = performance.now(); phaseDur = WALK_IN;
     clearMarks();
     threat = 'rebel';
-    actors.rebel.classList.add('targeted');
+    const rb = actors.rebel;
+    rb.classList.add('targeted','walking','arriving');
     document.body.classList.add('smash');
-    setMood(true, 'বিদ্রোহী সিংহাসন ভাঙছে!');
-    setAction('SMASH', 'রাজত্ব বাঁচাও', true);
-    toast('<b>বিদ্রোহ!</b> সিংহাসন ভাঙছে', 1200);
-    sfx.warn();
-    rafId = requestAnimationFrame(loop);
+    setMood(true, 'বিদ্রোহী পিছন থেকে আসছে!');
+    setAction('SMASH', 'এসেই থামাও', false);
+    toast('<b>বিদ্রোহ!</b> সিংহাসন ভাঙতে আসছে', 1200);
+    walkInFromBehind(rb, () => {
+      rb.classList.remove('walking','arriving');
+      phase = 'revolt'; phaseStart = performance.now(); phaseDur = REVOLT;
+      setMood(true, 'বিদ্রোহী সিংহাসন ভাঙছে!');
+      setAction('SMASH', 'রাজত্ব বাঁচাও', true);
+      sfx.warn();
+      rafId = requestAnimationFrame(loop);
+    });
   }
 
   function loop(now){
@@ -853,19 +960,13 @@
     const p = Math.min(1, (now - phaseStart) / (phaseDur || 1));
     sweep.setAttribute('stroke-dashoffset', (C * p).toFixed(1));
     if (p >= 1){
-      if (phase === 'hunt'){ courtKills(); return; }
+      if (phase === 'hunt'){ challengerWalksIn(); return; }
       if (phase === 'defend'){ attackerLands(); return; }
       if (phase === 'revolt'){ revoltWins(); return; }
+      if (phase === 'walkin'){ return; }   // the walk callback owns the hand-off
     }
     rafId = requestAnimationFrame(loop);
   }
-  /* if anything ever kills the raf chain, a light watchdog puts it back —
-     otherwise the hall would sit with an empty throne and nothing happening */
-  setInterval(()=>{
-    if (!running || busy) return;
-    if (phase !== 'hunt' && phase !== 'defend' && phase !== 'revolt') return;
-    try { rafId = requestAnimationFrame(loop); } catch(e){}
-  }, 450);
 
   /* ---------------- transitions ---------------- */
   /* a body gets hit, staggers out of the frame, then comes back in clean.
@@ -873,7 +974,7 @@
      class-swapped animations on the same element stop competing. */
   function bodyFalls(body, cb){
     const el = actors[body];
-    el.classList.remove('targeted');
+    el.classList.remove('targeted','walking','arriving');
     el.classList.add('hitflash','hit');
     if (body === crownBody) el.classList.remove('crowned');
     setTimeout(()=>{
@@ -893,13 +994,33 @@
     }, 340);
   }
 
+  /* the killer is not standing next to the throne: he walks up from the back */
+  function challengerWalksIn(){
+    if (busy) return;
+    busy = true; cancelAnimationFrame(rafId); clearMarks();
+    const victim = crownBody;
+    let killer = threat;
+    if (!killer || killer === victim) killer = pickThreat();
+    if (killer === victim) killer = BODIES.find(b => b !== victim && b !== 'you') || 'assassin';
+    threat = killer;
+    const el = actors[killer];
+    el.classList.add('walking','arriving');
+    setMood(true, ROLES[killer].label+' পিছন থেকে আসছে…');
+    setAction(crownBody === 'you' ? 'GRAB' : 'STAB', 'নজর রাখো', crownBody === 'you');
+    walkInFromBehind(el, () => {
+      el.classList.remove('walking','arriving');
+      busy = false;
+      courtKills(killer);
+    });
+  }
+
   /* somebody else in the court kills the king */
-  function courtKills(){
+  function courtKills(forcedKiller){
     if (busy) return;
     busy = true; cancelAnimationFrame(rafId);
     const victim = crownBody;
     /* the killer can never be the victim; if the schedule collided, pick again */
-    let killer = threat;
+    let killer = forcedKiller || threat;
     if (!killer || killer === victim) killer = pickThreat();
     if (killer === victim) killer = BODIES.find(b => b !== victim && b !== 'you') || 'assassin';
     clearMarks();
@@ -952,6 +1073,14 @@
       if (body && body !== crownBody) return;
       youTakeThrone(); return;
     }
+    if (phase === 'walkin' && threat === 'rebel'){
+      if (body && body !== 'rebel') return;
+      youSmash(); return;                  // catch him on the way in
+    }
+    if (phase === 'walkin'){
+      if (body && body !== threat) return;
+      youGrab(); return;                   // catch him on the way in
+    }
     if (phase === 'defend'){
       if (body && body !== threat && body !== 'you') return;
       youGrab(); return;
@@ -981,11 +1110,11 @@
   }
 
   function youGrab(){
-    busy = true; cancelAnimationFrame(rafId); clearMarks();
+    busy = true; cancelAnimationFrame(rafId); cancelWalkIn(); clearMarks();
     const attacker = threat;
     const bonus = Math.round(150 * Math.min(1, (1 - (performance.now()-phaseStart)/phaseDur)));
     const gain = 120 + streak*40 + bonus;
-    addScore(gain); streak++; level++;
+    addScore(gain); streak++;
     $('streakVal').textContent = streak;
     sfx.kill(); flashSlash(actors[attacker], 1); setTimeout(()=>flashBlood(actors[attacker]), 70);
     $('stateText').textContent = ROLES[attacker].label+'-কে ধরেছ — তুমি টিকে আছ';
@@ -994,14 +1123,14 @@
       busy = false;
       placeAll();
       revolts++;
-      if (score > 500 && revolts % 2 === 0) startRevolt(); else nextHunt(260);
+      if (revolts % 3 === 0) startRevolt(); else nextHunt(260);   // fixed cadence
     });
   }
 
   function youSmash(){
-    busy = true; cancelAnimationFrame(rafId); clearMarks();
-    const gain = 160 + level*20;
-    addScore(gain); level++;
+    busy = true; cancelAnimationFrame(rafId); cancelWalkIn(); clearMarks();
+    const gain = 180;
+    addScore(gain);
     sfx.smash(); flashSlash(actors.rebel, 1.25);
     actors.rebel.classList.add('hitflash');
     $('stateText').textContent = 'বিদ্রোহ চূর্ণ — সিংহাসন টিকল';
@@ -1024,11 +1153,11 @@
 
   function startRun(){
     hideOverlays();
-    score = 0; streak = 0; level = 1; revolts = 0; busy = false;
+    score = 0; streak = 0; revolts = 0; busy = false;
     $('scoreVal').textContent = '0'; $('streakVal').textContent = '0';
     BODIES.forEach(b => {
       const el = actors[b];
-      el.classList.remove('hitflash','hit','targeted','crowned');
+      el.classList.remove('hitflash','hit','targeted','crowned','arriving','walking');
       el.style.opacity = ''; el.style.transform = ''; el.style.transition = '';
     });
     crownBody = rnd(BODIES.filter(b => b !== 'you'));

@@ -43,12 +43,13 @@
            C146 448 140 356 152 292 Z" fill="#1a1220" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
   <path d="M164 236 C112 280 100 380 116 462 C126 512 152 528 172 506 C146 448 140 356 152 292 Z" fill="url(#assassin-shade)"/>
   <!-- legs -->
-  <path d="M196 452 C192 500 190 552 194 594 L226 594 C222 550 224 500 230 452 Z"
+  <g class="leg-front"><path d="M196 452 C192 500 190 552 194 594 L226 594 C222 550 224 500 230 452 Z"
         fill="url(#assassin-cloth)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-  <path d="M158 452 C154 500 154 552 158 594 L190 594 C186 550 188 500 192 452 Z"
+    <path d="M190 592 l36 0 l12 12 l-50 0 z" fill="#241c29" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/></g>
+  <g class="leg-back"><path d="M158 452 C154 500 154 552 158 594 L190 594 C186 550 188 500 192 452 Z"
         fill="#5f3674" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-  <path d="M154 592 l36 0 l12 12 l-50 0 z" fill="#2b2230" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
-  <path d="M190 592 l36 0 l12 12 l-50 0 z" fill="#241c29" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M154 592 l36 0 l12 12 l-50 0 z" fill="#2b2230" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/></g>
+  
   <!-- tunic -->
   <path d="M176 306 C144 322 132 372 136 430 C139 470 158 492 182 490 L246 486
            C272 482 282 438 278 392 C272 340 250 310 222 302 Z"

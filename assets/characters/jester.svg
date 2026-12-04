@@ -38,10 +38,11 @@
     <path d="M294 384 C306 374 334 374 346 384" fill="none" stroke="#e5bd55" stroke-width="5" stroke-linecap="round"/>
   </g>
   <!-- legs with curled shoes -->
-  <path d="M196 456 C192 504 192 556 196 590 L226 590 C222 552 224 504 230 456 Z"
-        fill="#b183d2" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-  <path d="M160 456 C156 504 156 556 160 590 L192 590 C188 552 190 504 194 456 Z"
-        fill="#c8a33c" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
+  <g class="leg-front"><path d="M196 456 C192 504 192 556 196 590 L226 590 C222 552 224 504 230 456 Z"
+        fill="#b183d2" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/></g>
+  <g class="leg-back"><path d="M160 456 C156 504 156 556 160 590 L192 590 C188 552 190 504 194 456 Z"
+        fill="#c8a33c" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/></g>
+  
   <path d="M156 588 l30 0 c14 0 20 6 26 14 c-10 6 -24 4 -34 -2 l-22 0 z" fill="#7c5a12" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
   <path d="M192 588 l30 0 c14 0 20 6 26 14 c-10 6 -24 4 -34 -2 l-22 0 z" fill="#5d3680" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
   <!-- motley body: split colours -->

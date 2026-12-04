@@ -36,12 +36,13 @@
     <rect x="324" y="404" width="13" height="38" rx="5" transform="rotate(14 331 423)" fill="#3a2c22" stroke="#221b22" stroke-width="3.4"/>
   </g>
   <!-- legs -->
-  <path d="M196 456 C192 506 192 558 196 592 L228 592 C224 554 226 506 232 456 Z"
+  <g class="leg-front"><path d="M196 456 C192 506 192 558 196 592 L228 592 C224 554 226 506 232 456 Z"
         fill="url(#player-cloth)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-  <path d="M160 456 C156 506 156 558 160 592 L192 592 C188 554 190 506 194 456 Z"
+    <path d="M192 590 l34 0 l12 12 l-48 0 z" fill="#2b2324" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/></g>
+  <g class="leg-back"><path d="M160 456 C156 506 156 558 160 592 L192 592 C188 554 190 506 194 456 Z"
         fill="#213a4d" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-  <path d="M156 590 l34 0 l12 12 l-48 0 z" fill="#33292a" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
-  <path d="M192 590 l34 0 l12 12 l-48 0 z" fill="#2b2324" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M156 590 l34 0 l12 12 l-48 0 z" fill="#33292a" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/></g>
+  
   <!-- tunic -->
   <path d="M178 300 C146 318 136 380 142 442 C146 476 162 492 184 490 L248 486
            C274 482 282 452 278 414 C272 348 252 312 224 298 Z"

@@ -48,12 +48,13 @@
     <circle cx="342" cy="288" r="13" fill="url(#guard-gold)" stroke="#221b22" stroke-width="4"/>
   </g>
 <!-- legs -->
-  <path d="M186 470 C182 512 182 558 186 594 L216 594 C212 556 214 512 220 470 Z"
+  <g class="leg-front"><path d="M186 470 C182 512 182 558 186 594 L216 594 C212 556 214 512 220 470 Z"
         fill="url(#guard-metal)" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-  <path d="M150 470 C146 512 146 558 150 594 L182 594 C178 556 180 512 184 470 Z"
+    <path d="M182 592 l36 0 l12 12 l-50 0 z" fill="#322f3b" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/></g>
+  <g class="leg-back"><path d="M150 470 C146 512 146 558 150 594 L182 594 C178 556 180 512 184 470 Z"
         fill="#6f7689" stroke="#221b22" stroke-width="5" stroke-linejoin="round"/>
-  <path d="M146 592 l36 0 l12 12 l-50 0 z" fill="#3a3644" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
-  <path d="M182 592 l36 0 l12 12 l-50 0 z" fill="#322f3b" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M146 592 l36 0 l12 12 l-50 0 z" fill="#3a3644" stroke="#221b22" stroke-width="3.5" stroke-linejoin="round"/></g>
+  
   <!-- torso -->
   <path d="M170 296 C138 320 130 388 138 452 C142 484 158 500 180 498 L242 496
            C268 494 280 466 278 430 C274 362 254 312 226 298 Z"
