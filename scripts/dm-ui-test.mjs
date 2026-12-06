@@ -243,7 +243,11 @@ await page.evaluate(() => {
 });
 await new Promise((r) => setTimeout(r, 300));
 check('the caught-links panel closes', (await count('.dialog')) === 0);
-await page.click('.list-head button.primary');
+// The narrow-window check above left the viewport at 720 px, where the rail is
+// hidden and the list header's primary button has no clickable box.
+await page.setViewport({ width: 1180, height: 760 });
+await new Promise((r) => setTimeout(r, 250));
+await page.evaluate(() => document.querySelector('.list-head button.primary')?.click());
 await page.waitForSelector('.dialog');
 await page.type('.dialog input[type="text"]', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
 await page.evaluate(() => [...document.querySelectorAll('.dialog footer button')].find((b) => b.innerText === 'Detect').click());
