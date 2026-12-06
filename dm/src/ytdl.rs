@@ -197,6 +197,9 @@ pub struct Choice {
     pub url: String,
     /// For a pair: the other half, so the UI can offer "both" and say one command.
     pub pair_url: Option<String>,
+    /// Container of the paired audio (`mp4`/`webm`), so the app can name the
+    /// second file without guessing from the URL.
+    pub pair_container: String,
 }
 
 // --------------------------------------------------------------- the page
@@ -500,6 +503,7 @@ pub fn choices(video: &Video) -> Options {
             size: f.size,
             url: f.url.clone().unwrap_or_default(),
             pair_url: None,
+            pair_container: String::new(),
         });
     }
 
@@ -516,6 +520,7 @@ pub fn choices(video: &Video) -> Options {
             size: v.size,
             url: v.url.clone().unwrap_or_default(),
             pair_url: a.url.clone(),
+            pair_container: a.container.clone(),
         });
     }
 
@@ -530,6 +535,7 @@ pub fn choices(video: &Video) -> Options {
             size: a.size,
             url: a.url.clone().unwrap_or_default(),
             pair_url: None,
+            pair_container: String::new(),
         });
     }
 
@@ -547,6 +553,16 @@ pub fn choices(video: &Video) -> Options {
     }
     if progressive.is_empty() && video.best_pair().is_some() && note.is_empty() {
         note = "This page offers no combined audio+video file; the video and its audio download as two files, and one ffmpeg command joins them.".to_string();
+    }
+    // If a pair is on offer, the note carries the command itself: "join them with
+    // ffmpeg" without the line to paste is the kind of help that ends in a search.
+    if video.best_pair().is_some() {
+        let cmd = "ffmpeg -i \"<name>.video.mp4\" -i \"<name>.audio.m4a\" -c copy \"<name>.mp4\"";
+        if note.is_empty() {
+            note = format!("1080p and above arrive as two tracks. Join them with: {cmd}");
+        } else {
+            note = format!("{note} To join the two files: {cmd}");
+        }
     }
 
     Options {
@@ -772,6 +788,11 @@ var meta = {"a": {"b": 1}};
         assert_eq!(options.choices.len(), 3, "{:?}", options.choices);
         assert_eq!(options.choices[2].kind, "audio");
         assert!(options.choices.iter().any(|c| c.kind == "video" && c.pair_url.is_some()));
+        // The UI names the second file from this, and the note must carry the
+        // command itself — advice without a pasteable line is not help.
+        let pair = options.choices.iter().find(|c| c.kind == "video").unwrap();
+        assert_eq!(pair.pair_container, "mp4");
+        assert!(options.note.contains("ffmpeg -i"), "{}", options.note);
         assert!(options.note.contains("1080p"), "the note must name the scrambled resolution: {}", options.note);
         assert!(options.note.contains("signature"), "{}", options.note);
     }
