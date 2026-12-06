@@ -465,7 +465,27 @@ pub async fn extract(url: &str) -> Result<Video, String> {
         .header(reqwest::header::ACCEPT_LANGUAGE, "en-US,en;q=0.9")
         .send()
         .await
-        .map_err(|e| format!("the page could not be reached: {e}"))?;
+        // `e` on its own reads "error sending request for url (...)": the one
+        // thing worth saying is *which* failure it was, since the fixes differ
+        // (no network, DNS, TLS, or a page that never finishes).
+        .map_err(|e| {
+            let mut cause = String::new();
+            let mut src: Option<&(dyn std::error::Error + 'static)> = std::error::Error::source(&e);
+            while let Some(inner) = src {
+                if !cause.is_empty() {
+                    cause.push_str(": ");
+                }
+                cause.push_str(&inner.to_string());
+                src = inner.source();
+            }
+            if e.is_timeout() {
+                format!("youtube.com did not answer in time ({cause}). Try again, or check that the connection can reach it.")
+            } else if e.is_connect() {
+                format!("youtube.com could not be reached ({cause}). Check the connection, a proxy, or a firewall.")
+            } else {
+                format!("the page could not be fetched: {cause}")
+            }
+        })?;
     if !res.status().is_success() {
         return Err(friendly_http(res.status().as_u16()));
     }
