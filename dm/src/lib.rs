@@ -12,3 +12,7 @@ pub mod engine;
 pub mod hls;
 pub mod paths;
 pub mod state;
+// ytdl: a YouTube *watch page* is not a file either. This reads the player data
+// out of the page and turns it into stream URLs — see `ytdl.rs` for the two
+// limits that are stated rather than hidden (separate audio, signature cipher).
+pub mod ytdl;

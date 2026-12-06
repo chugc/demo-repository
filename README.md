@@ -55,6 +55,15 @@ the extension's own popup (with a stubbed `chrome.*`) and the window's own panel
   engine in one click.
 - The bridge starts with the app, so installing it is all the setup there is.
 
+**A YouTube link works now**
+
+Paste a `youtube.com/watch`, `/shorts/`, `/live/` or `youtu.be` address into the
+window and it lists the qualities — with sizes — and downloads the one you
+choose. 1080p and above are served by YouTube as video-only, so those are offered
+as video + audio with the one `ffmpeg` command that joins them, never as a silent
+file. Formats that need the player's signature decoding are named in a note, not
+hidden.
+
 **Deliberately not done**
 
 - HLS streams (`.m3u8`, including live ones) are **not** refused any more: the app

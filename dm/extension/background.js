@@ -20,7 +20,7 @@
  * Everything here is event-driven and must survive being killed every 30
  * seconds; nothing may live only in a module variable.
  */
-import { classifyResponse, fileNameFromDisposition, humanSize } from './lib/capture.js';
+import { classifyResponse, fileNameFromDisposition, humanSize, isWatchPage } from './lib/capture.js';
 
 /** Where the app listens. The app's bridge and this must agree — a mismatch here
  *  was, in an earlier version, the reason a hand-off silently never happened. */
@@ -102,6 +102,7 @@ async function remember(item) {
     existing.taken = false;
     if (item.size) existing.size = item.size;
     if (item.stream) existing.stream = true;
+    if (item.page) existing.page = true;
   } else {
     list.unshift({
       url,
@@ -109,6 +110,8 @@ async function remember(item) {
       kind: item.kind || 'file',
       // A stream playlist is joined by the app, not saved as a text file.
       stream: !!item.stream,
+      // A watch page: the app reads the qualities out of it.
+      page: !!item.page,
       size: item.size || 0,
       pageUrl: item.pageUrl || '',
       pageTitle: item.pageTitle || '',
@@ -395,6 +398,17 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         reply({ ok: true, settings: await setSettings(msg.patch || {}) });
         return;
       }
+      case 'dm:watch-page': {
+        // The tab has a watch page in it. One row, named after the tab; the app
+        // is what reads the qualities, so nothing here parses the page.
+        const pageUrl = msg.url || sender?.tab?.url || '';
+        if (!isWatchPage(pageUrl)) {
+          reply({ ok: false, error: 'not a watch page' });
+          return;
+        }
+        reply({ ok: true, list: await remember({ url: pageUrl, name: msg.name || 'YouTube video', kind: 'video', page: true, size: 0, pageUrl, pageTitle: msg.name || '' }) });
+        return;
+      }
       case 'dm:remember': {
         const list = await remember({ ...msg.item, pageUrl: msg.item?.pageUrl || sender?.tab?.url || '' });
         reply({ ok: true, list });
@@ -517,6 +531,33 @@ chrome.commands.onCommand.addListener(async (command) => {
   if (command !== 'toggle-overlay') return;
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (tab?.id) chrome.tabs.sendMessage(tab.id, { type: 'dm:toggle-overlay' }).catch(() => {});
+});
+
+/**
+ * A watch page is worth one row before any file appears.
+ *
+ * `chrome.tabs` is not in the permission list and does not need to be: an
+ * `onUpdated` listener sees the change for its own tab and is given the URL with
+ * it, which is exactly the "this tab has a video" signal. The row is the page,
+ * not a file; pressing Get hands the app the page, and the app turns it into a
+ * download (see `dm/src/ytdl.rs`).
+ */
+chrome.tabs.onUpdated.addListener((_tabId, change, tab) => {
+  // Wait for the URL to stop changing: a page that redirects through three ad
+  // hosts would otherwise leave three rows. `remember` also merges by URL, so a
+  // reload of the same video is one row, not two.
+  const url = change.url || tab?.url || '';
+  if (change.status !== 'complete' && !change.url) return;
+  if (!isWatchPage(url)) return;
+  remember({
+    url,
+    name: tab?.title ? tab.title.replace(/\s*-\s*YouTube\s*$/i, '') : 'YouTube video',
+    kind: 'video',
+    page: true,
+    size: 0,
+    pageUrl: url,
+    pageTitle: tab?.title || '',
+  }).catch(() => {});
 });
 
 chrome.runtime.onStartup?.addListener(() => {

@@ -80,7 +80,7 @@ function rowFor(item) {
   // A stream has no size yet: saying "stream" is the useful fact, and "0 B"
   // would be a lie about a file that does not need to be small.
   sub.textContent = [
-    item.stream ? 'stream · joined by the app' : item.size ? human(item.size) : '',
+    item.page ? 'video page · the app offers the qualities' : item.stream ? 'stream · joined by the app' : item.size ? human(item.size) : '',
     item.pageTitle || hostOf(item.pageUrl) || 'this page',
   ]
     .filter(Boolean)

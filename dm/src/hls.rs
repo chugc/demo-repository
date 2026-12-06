@@ -596,6 +596,13 @@ pub async fn pending_for(dest: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The `.part` path for a destination. Public because the YouTube path in
+/// `ytdl` writes its own file and must use the same suffix, so a half-written
+/// download is recognisable as one whatever route produced it.
+pub fn part_path_for_public(dest: &Path) -> PathBuf {
+    part_path_for(dest)
+}
+
 fn part_path_for(dest: &Path) -> PathBuf {
     let mut part = dest.as_os_str().to_os_string();
     part.push(".part");

@@ -159,16 +159,20 @@ run of the [download manager workflow](../.github/workflows/dm.yml):
 
 ## What is deliberately not here
 
-* **No media site scraping.** A YouTube or Facebook page is not a file, and
-  turning one into a file means a video extractor that has to be updated every
-  few weeks. The extension catches what such a page actually *serves* over HTTP
-  (an `.mp4`, a stream's playlist); it does not pretend to resolve a page into a
-  download. YouTube is the hard case and it is worth being exact about: since
-  2025 it requires a PO Token that only its own player can mint, and its
-  `googlevideo` URLs are SABR chunk streams, so what reaches the browser is
-  neither a playlist this app can join nor a file with ranges. A YouTube `.m3u8`
-  *is* caught when the page uses one (an embedded player, a live embed); the
-  ordinary watch page is not, and no button in the window will claim it is.
+* **A watch page is supported, and its limits are named.** Paste a YouTube
+  `/watch`, `/shorts/`, `/live/` or `youtu.be` link into the window and it reads
+  the player data out of the page (`dm/src/ytdl.rs`), lists the qualities with
+  their sizes, and downloads the one you pick through the ordinary engine. What
+  it will *not* do is pretend: a page that lists only signature-ciphered formats
+  says so, and a 1080p stream (which YouTube serves as video-only) is offered as
+  the video plus its audio with the one `ffmpeg` command that joins them —
+  never as one silent file. Facebook and other sites are not extracted at all;
+  the extension catches whatever they *serve* over HTTP.
+* **No PO Token minting, no signature decoding.** Those are the two things that
+  change whenever the player does. The app uses only the direct format URLs the
+  page hands out, so it may offer 720p where a site that ships a decoder offers
+  4K. That is a deliberate trade: a feature that silently stops working once a
+  month is worse than one with a lower ceiling that keeps working.
 * **No DASH muxing.** An HLS playlist (`.m3u8`, live or VOD) *is* joined into one
   `.mp4` — segments fetched in order, a master followed to its best variant, a
   live list re-read until it ends, a pause resumable from the segments already on
