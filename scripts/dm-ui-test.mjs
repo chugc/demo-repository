@@ -233,6 +233,16 @@ check('a caught link becomes a row with its real name', /week-7\.mp4/.test(caugh
 // The case the "YouTube downloader" sites do: paste a watch link, choose a
 // quality, get a file. A watch page is not a file and must not be offered as
 // "watch · 0 B · 8 parts".
+//
+// The caught-links panel is still open over the list, so close it first: a
+// click on "New download" behind a modal overlay lands on the overlay.
+// The caught panel's own button says "Close" and lives in the footer.
+await page.evaluate(() => {
+  const btn = [...document.querySelectorAll('.dialog footer button')].find((b) => /close/i.test(b.innerText));
+  btn?.click();
+});
+await new Promise((r) => setTimeout(r, 300));
+check('the caught-links panel closes', (await count('.dialog')) === 0);
 await page.click('.list-head button.primary');
 await page.waitForSelector('.dialog');
 await page.type('.dialog input[type="text"]', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
