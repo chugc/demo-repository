@@ -87,12 +87,24 @@ pub struct Video {
 }
 
 impl Video {
-    /// The best format that is a single playable file (audio inside).
+    /// The best format that is a single playable *video* file (audio inside).
+    ///
+    /// `kind == "both"` matters: an audio-only track also reports "audio is
+    /// inside", and offering a `.m4a` as the video download is the kind of bug
+    /// that only shows up after the file has finished arriving.
     pub fn best_progressive(&self) -> Option<&Format> {
         self.formats
             .iter()
-            .filter(|f| f.with_audio && f.url.is_some())
+            .filter(|f| f.kind == "both" && f.url.is_some())
             .max_by_key(|f| (f.height, f.bitrate))
+    }
+
+    /// The best audio-only track — a podcast, or the second half of a 1080p pair.
+    pub fn best_audio(&self) -> Option<&Format> {
+        self.formats
+            .iter()
+            .filter(|f| f.kind == "audio" && f.url.is_some())
+            .max_by_key(|f| f.bitrate)
     }
 
     /// The video-only format with the highest resolution that has a URL, and the
@@ -313,16 +325,28 @@ pub fn parse_player_response(json: &str) -> Video {
 fn read_format(raw: &serde_json::Value) -> Option<Format> {
     let itag = raw.get("itag").and_then(|v| v.as_u64())?;
     let mime = raw.get("mimeType").and_then(|v| v.as_str()).unwrap_or("");
-    let container = mime.split(';').next().unwrap_or("").trim();
-    let container = container.rsplit('/').next().unwrap_or("").to_string();
+    // The *container* is what follows the slash: `video/mp4` → `mp4`. The kind
+    // is decided from the leading half, not from the container — checking
+    // `container.starts_with("audio")` is never true for a video file, and this
+    // is exactly the distinction a silent 1080p file comes from.
+    let top = mime.split(';').next().unwrap_or("").trim().to_lowercase();
+    let kind_from_mime = top.split('/').next().unwrap_or("");
+    let container = top.rsplit('/').next().unwrap_or("").to_string();
     let codec = mime
         .split("codecs=")
         .nth(1)
         .map(|c| c.trim().trim_matches('"').to_string())
         .unwrap_or_default();
-    let kind = if container.starts_with("audio") {
+    // A muxed format is announced by what it carries, never by its container:
+    // YouTube's `formats[]` entries for a 360p/720p file say `video/mp4` *and*
+    // list an audio track. `adaptiveFormats` video entries list none.
+    let has_audio_track = raw.get("audioQuality").is_some()
+        || raw.get("audioSampleRate").is_some()
+        || raw.get("audioBitrate").is_some()
+        || raw.get("audio_channels").is_some();
+    let kind = if kind_from_mime == "audio" {
         "audio"
-    } else if raw.get("audioQuality").is_some() || raw.get("audioSampleRate").is_some() {
+    } else if has_audio_track {
         "both"
     } else {
         "video"
@@ -466,7 +490,7 @@ pub fn choices(video: &Video) -> Options {
     let mut choices = Vec::new();
     let mut note = String::new();
 
-    let progressive: Vec<&Format> = video.formats.iter().filter(|f| f.with_audio && f.url.is_some()).collect();
+    let progressive: Vec<&Format> = video.formats.iter().filter(|f| f.kind == "both" && f.url.is_some()).collect();
     for f in &progressive {
         choices.push(Choice {
             kind: "progressive".into(),
@@ -492,6 +516,20 @@ pub fn choices(video: &Video) -> Options {
             size: v.size,
             url: v.url.clone().unwrap_or_default(),
             pair_url: a.url.clone(),
+        });
+    }
+
+    // Audio on its own is a legitimate download (a lecture, a podcast) and is
+    // what the 1080p pair's second half already is, so it is offered once, here.
+    if let Some(a) = video.best_audio() {
+        choices.push(Choice {
+            kind: "audio".into(),
+            label: format!("audio only · {} · {:.1} MB (itag {})", a.container, a.size as f64 / 1_048_576.0, a.itag),
+            itag: a.itag,
+            height: 0,
+            size: a.size,
+            url: a.url.clone().unwrap_or_default(),
+            pair_url: None,
         });
     }
 
@@ -678,7 +716,7 @@ mod tests {
     /// object, followed by unrelated script that also contains braces and the
     /// word "ytInitialPlayerResponse".
     const PAGE: &str = r#"<!doctype html><html><head><script>
-var ytInitialPlayerResponse = {"playabilityStatus":{"status":"OK"},"videoDetails":{"videoId":"dQw4w9WgXcQ","title":"A \"title\" with } a brace","author":"Someone","lengthSeconds":"212","thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/small.jpg"},{"url":"https://i.ytimg.com/max.jpg"}]}},"streamingData":{"formats":[{"itag":18,"mimeType":"video/mp4; codecs=\"avc1.42001E, mp4a.40.2\"","url":"https://rr1.googlevideo.com/videoplayback?itag=18","width":640,"height":360,"fps":30,"contentLength":"9000000","bitrate":500000,"audioQuality":"AUDIO_QUALITY_MEDIUM"}],"adaptiveFormats":[{"itag":137,"mimeType":"video/mp4; codecs=\"avc1.640028\"","url":"https://rr1.googlevideo.com/videoplayback?itag=137","width":1920,"height":1080,"fps":30,"contentLength":"48000000","bitrate":4000000},{"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a.40.2\"","url":"https://rr1.googlevideo.com/videoplayback?itag=140","contentLength":"3400000","bitrate":129000},{"itag":248,"mimeType":"video/webm; codecs=\"vp9\"","signatureCipher":"s=abc&url=https%3A%2F%2Frr1.googlevideo.com%2Fvideoplayback","width":1920,"height":1080,"fps":60}]}};
+var ytInitialPlayerResponse = {"playabilityStatus":{"status":"OK"},"videoDetails":{"videoId":"dQw4w9WgXcQ","title":"A \"title\" with } a brace","author":"Someone","lengthSeconds":"212","thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/small.jpg"},{"url":"https://i.ytimg.com/max.jpg"}]}},"streamingData":{"formats":[{"itag":18,"mimeType":"video/mp4; codecs=\\"avc1.42001E, mp4a.40.2\\"","url":"https://rr1.googlevideo.com/videoplayback?itag=18","width":640,"height":360,"fps":30,"contentLength":"9000000","bitrate":500000,"audioQuality":"AUDIO_QUALITY_MEDIUM"}],"adaptiveFormats":[{"itag":137,"mimeType":"video/mp4; codecs=\\"avc1.640028\\"","url":"https://rr1.googlevideo.com/videoplayback?itag=137","width":1920,"height":1080,"fps":30,"contentLength":"48000000","bitrate":4000000},{"itag":140,"mimeType":"audio/mp4; codecs=\\"mp4a.40.2\\"","url":"https://rr1.googlevideo.com/videoplayback?itag=140","contentLength":"3400000","bitrate":129000},{"itag":248,"mimeType":"video/webm; codecs=\\"vp9\\"","signatureCipher":"s=abc&url=https%3A%2F%2Frr1.googlevideo.com%2Fvideoplayback","width":1920,"height":1080,"fps":60}]}};
 var meta = {"a": {"b": 1}};
 </script></head><body>ytInitialPlayerResponse</body></html>"#;
 
@@ -687,8 +725,11 @@ var meta = {"a": {"b": 1}};
         let json = player_response_json(PAGE).expect("the blob is in the page");
         assert!(json.starts_with('{'));
         assert!(json.ends_with('}'));
-        // Balanced, which is the whole point of scanning instead of slicing.
-        assert_eq!(json.matches('{').count(), json.matches('}').count());
+        // The whole point of scanning instead of slicing: the fragment is a
+        // complete JSON object, even though the *title* contains a `}`, so a
+        // raw brace count is not balanced — validity is the check that matters.
+        assert!(serde_json::from_str::<serde_json::Value>(json).is_ok(), "the fragment must parse");
+        assert!(json.ends_with('}'));
         assert!(json.contains("A \\\"title\\\" with } a brace"));
     }
 
@@ -726,6 +767,10 @@ var meta = {"a": {"b": 1}};
         let options = choices(&video);
         assert_eq!(options.choices[0].kind, "progressive");
         assert!(options.choices[0].label.contains("360p"), "{:?}", options.choices[0]);
+        // The 1080p pair, then the audio on its own: three rows, not four, and
+        // the audio track is never mislabelled as a video.
+        assert_eq!(options.choices.len(), 3, "{:?}", options.choices);
+        assert_eq!(options.choices[2].kind, "audio");
         assert!(options.choices.iter().any(|c| c.kind == "video" && c.pair_url.is_some()));
         assert!(options.note.contains("1080p"), "the note must name the scrambled resolution: {}", options.note);
         assert!(options.note.contains("signature"), "{}", options.note);
