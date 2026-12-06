@@ -5,7 +5,7 @@
 //! is plain HTML/CSS/JS in `ui/` and talks over the commands below.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use download_manager::{bridge, engine, paths, state};
+use download_manager::{bridge, engine, paths, state, ytdl};
 
 use std::sync::{Arc, Mutex};
 
@@ -97,6 +97,13 @@ fn save_tasks(tasks: Vec<serde_json::Value>) -> Result<(), String> {
 
 /// Ask a URL what it is, so the "New download" dialog can show the real name and
 /// size before anything is written to disk.
+/// The quality menu for a watch page: what the page offers, or a sentence why
+/// nothing is offered. Separate from `probe` because it costs a page fetch.
+#[tauri::command]
+async fn video_options(url: String) -> Result<ytdl::Options, String> {
+    engine::video_for_ui(&url).await
+}
+
 #[tauri::command]
 async fn probe(url: String) -> Result<engine::Probe, String> {
     // Describes a playlist as what it is (a stream with no size), rather than as
@@ -465,6 +472,7 @@ fn main() {
             get_settings,
             set_settings,
             probe,
+            video_options,
             load_tasks,
             save_tasks,
             start,

@@ -29,7 +29,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 
-import { classifyResponse, extensionOf, fileNameFromDisposition, fileNameOf, kindOf, humanSize } from '../dm/extension/lib/capture.js';
+import { classifyResponse, extensionOf, fileNameFromDisposition, fileNameOf, kindOf, humanSize, isWatchPage } from '../dm/extension/lib/capture.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXT = path.join(ROOT, 'dm/extension');
@@ -125,6 +125,18 @@ check('every file it names exists', (() => {
 check('the shared logic is loaded before the content script', manifest.content_scripts[0].js[0] === 'lib/capture.js');
 check('it asks for the permissions it actually uses', ['downloads', 'webRequest', 'storage', 'contextMenus'].every((p) => manifest.permissions.includes(p)));
 check('and for nothing it does not use', !manifest.permissions.some((p) => ['cookies', 'notifications', 'history', 'tabs'].includes(p)), JSON.stringify(manifest.permissions));
+
+// The watch page: a page, not a file, but the one page this is for. The popup
+// offers it; the app turns it into a stream. The classifier must never call a
+// watch URL a download (it is not one), and `isWatchPage` is what the worker's
+// tab listener keys on.
+check('a watch page is recognised, and is not a download', (() => {
+  const v = classify('https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'text/html');
+  return !v.download && isWatchPage('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+})());
+check('shorts, live and youtu.be links are watch pages too', ['https://www.youtube.com/shorts/abc123', 'https://www.youtube.com/live/abc123', 'https://youtu.be/abc123'].every(isWatchPage));
+check('a search page and a stream are not', !isWatchPage('https://www.youtube.com/results?search_query=x') && !isWatchPage('https://rr1.googlevideo.com/videoplayback?itag=18'));
+
 check('the toolbar icon is the brand gradient, not a dark square', (() => {
   // The first version of the artwork put a mint arrow on a graphite tile, which
   // read as a black square on a light toolbar. The corner pixel of the 128 px

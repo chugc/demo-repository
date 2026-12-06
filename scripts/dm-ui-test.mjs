@@ -229,6 +229,35 @@ const caughtRow = await page.evaluate(() => {
 });
 check('a caught link becomes a row with its real name', /week-7\.mp4/.test(caughtRow || ''), caughtRow);
 
+// ------------------------------------------------------------ watch page
+// The case the "YouTube downloader" sites do: paste a watch link, choose a
+// quality, get a file. A watch page is not a file and must not be offered as
+// "watch · 0 B · 8 parts".
+await page.click('.list-head button.primary');
+await page.waitForSelector('.dialog');
+await page.type('.dialog input[type="text"]', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+await page.evaluate(() => [...document.querySelectorAll('.dialog footer button')].find((b) => b.innerText === 'Detect').click());
+await new Promise((r) => setTimeout(r, 600));
+const quality = await page.evaluate(() => {
+  const rows = [...document.querySelectorAll('.dialog .quality')].map((r) => r.innerText.trim());
+  const note = document.querySelector('.dialog .qualities .note')?.innerText || '';
+  const name = document.querySelectorAll('.dialog input[type="text"]')[1]?.value || '';
+  return { rows, note, name, sliderOff: document.querySelector('.dialog input[type="range"]')?.disabled === true };
+});
+check('a watch link turns the dialog into a quality list', quality.rows.length >= 2, JSON.stringify(quality.rows));
+check('the qualities are real resolutions', quality.rows.some((r) => /1080p/.test(r)) && quality.rows.some((r) => /720p/.test(r)), JSON.stringify(quality.rows));
+check('the note says what is missing and why', /signature|scrambled/i.test(quality.note), quality.note);
+check('the file name comes from the title, as .mp4', /\.mp4$/.test(quality.name), quality.name);
+check('parts are off: a video stream is one connection', quality.sliderOff);
+await page.evaluate(() => document.querySelector('.dialog footer .primary').click());
+await new Promise((r) => setTimeout(r, 900));
+const videoRow = await page.evaluate(() => {
+  const r = [...document.querySelectorAll('.row')].find((x) => /Lecture 7|week-7/.test(x.innerText));
+  return r ? r.innerText.replace(/\n/g, ' | ') : null;
+});
+check('choosing a quality downloads it', /Lecture 7/.test(videoRow || ''), videoRow);
+check('and it does not look like a part-range file', !/8 parts/.test(videoRow || ''), videoRow);
+
 check('nothing threw in the console', errors.length === 0, errors.slice(0, 3).join(' | '));
 
 await browser.close();

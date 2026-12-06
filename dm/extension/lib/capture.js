@@ -136,6 +136,27 @@ export function isStreamPlaylist(url, type = '') {
   return ext === 'm3u8' || t === 'application/vnd.apple.mpegurl' || t === 'application/x-mpegurl' || t === 'audio/mpegurl';
 }
 
+/**
+ * A YouTube *watch page* — a page, not a file, but the one page a download
+ * manager is asked about. The app reads its player data and turns it into a
+ * stream; the extension's job is only to notice it and name it, so the popup can
+ * offer "this video" instead of a list of unrelated files.
+ */
+export function isWatchPage(url) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (!/^https?:$/.test(parsed.protocol)) return false;
+  const host = parsed.host.replace(/^www\./, '').toLowerCase();
+  const path = parsed.pathname.toLowerCase();
+  if (host === 'youtu.be') return /^\/[\w-]{6,}/.test(path);
+  if (!/(^|\.)youtube\.com$/.test(host)) return false;
+  return path === '/watch' || /^\/(shorts|live|embed)\/[\w-]{6,}/.test(path);
+}
+
 /** A host whose `mime=`/`type=` parameter describes a chunk, not a file. */
 export function isChunkEndpoint(host) {
   return /(^|\.)googlevideo\.com$/i.test(String(host || ''));
@@ -270,6 +291,7 @@ if (typeof window !== 'undefined') {
     classifyResponse,
     isStreamPlaylist,
     isChunkEndpoint,
+    isWatchPage,
     kindOf,
     extensionOf,
     fileNameOf,

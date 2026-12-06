@@ -118,6 +118,7 @@
         settings: () => ipc.invoke('get_settings'),
         saveSettings: (s) => ipc.invoke('set_settings', { settings: s }),
         probe: (url) => ipc.invoke('probe', { url }),
+        videoOptions: (url) => ipc.invoke('video_options', { url }),
         start: (task, folder) => ipc.invoke('start', { task, folder: folder || null }),
         pause: (id) => ipc.invoke('pause', { id }),
         cancel: (id) => ipc.invoke('cancel', { id }),
@@ -457,12 +458,51 @@
       detectedStream = /\.m3u8?(\?|$)/i.test(urlInput.value.trim());
     });
 
+    // A watch page has no size and no parts: it has qualities. This is the one
+    // place in the window that knows the difference, so the rest of the dialog
+    // keeps working for an ordinary file.
+    let pickedVideo = null;
+    const qualityBox = el('div', { class: 'qualities', hidden: 'hidden' });
+
+    const showQualities = async (url) => {
+      qualityBox.replaceChildren();
+      qualityBox.hidden = false;
+      qualityBox.append(el('div', { class: 'hint', text: 'Reading the page…' }));
+      try {
+        const opts = await backend.videoOptions(url);
+        nameInput.value = `${opts.title || 'video'}.mp4`;
+        const rows = opts.choices.map((c, i) => {
+          const input = el('input', { type: 'radio', name: 'quality', value: String(i) });
+          if (i === 0) input.checked = true;
+          const row = el('label', { class: 'quality' }, [input, el('span', { text: c.label })]);
+          input.addEventListener('change', () => (pickedVideo = c));
+          return row;
+        });
+        pickedVideo = opts.choices[0] || null;
+        qualityBox.replaceChildren(...[
+          el('div', { class: 'hint', text: [opts.author, opts.duration ? `${Math.round(opts.duration / 60)} min` : ''].filter(Boolean).join(' · ') }),
+          ...rows,
+          opts.note ? el('div', { class: 'note' }, [el('span', { text: opts.note })]) : null,
+        ].filter(Boolean));
+        info.textContent = opts.note ? 'The note explains what is not offered.' : '';
+        partsInput.disabled = true;
+      } catch (err) {
+        qualityBox.hidden = true;
+        info.textContent = String(err);
+      }
+    };
+
     const detect = el('button', {
       class: 'ghost',
       onclick: async () => {
         const url = urlInput.value.trim();
         if (!/^https?:\/\//i.test(url)) {
           info.textContent = 'That is not an http(s) link.';
+          return;
+        }
+        if (/^https?:\/\/(www\.|m\.|music\.)?(youtube\.com\/(watch|shorts|live|embed)|youtu\.be\/)/i.test(url)) {
+          info.textContent = '';
+          await showQualities(url);
           return;
         }
         info.textContent = 'Asking the server…';
@@ -495,6 +535,17 @@
         const parts = Number(partsInput.value);
         const name = nameInput.value.trim();
         const folder = folderInput.value.trim();
+        // A quality row is a stream URL, so starting a video is starting a
+        // download of that URL — the same engine path as everything else.
+        if (pickedVideo && pickedVideo.url) {
+          const videoName = (name || 'video').replace(/\.[a-z0-9]{2,5}$/i, '') + (pickedVideo.kind === 'audio' ? '.m4a' : '.mp4');
+          closeDialog();
+          await startTask(pickedVideo.url, { name: videoName, parts: 1, folder, stream: false });
+          if (pickedVideo.pair_url) {
+            toast('This is the video track; the note shows the ffmpeg command that joins the audio.');
+          }
+          return;
+        }
         closeDialog();
         for (const [i, url] of urls.entries()) {
           await startTask(url, { name: i === 0 ? name : '', parts, folder, stream: detectedStream });
@@ -505,7 +556,7 @@
     modal(
       'New download',
       [
-        el('div', { class: 'field' }, [el('label', { text: 'Address (one per line)' }), urlInput, info]),
+        el('div', { class: 'field' }, [el('label', { text: 'Address (one per line)' }), urlInput, info, qualityBox]),
         el('div', { class: 'grid2' }, [
           el('div', { class: 'field' }, [el('label', { text: 'Save as' }), nameInput]),
           el('div', { class: 'field' }, [el('label', { text: 'Folder' }), folderInput]),
@@ -763,8 +814,10 @@
           t.stream = true;
           t.size = 0;
         }
+        // A YouTube stream is one connection: `parts: 1` would draw one
+        // full-width bar, which looks like a bar with no progress in it.
+        t.segments = event.parts === 1 ? [0] : new Array(event.parts || 1).fill(0);
         t.name = event.name || t.name;
-        t.segments = new Array(event.parts || 1).fill(0);
         break;
       case 'progress':
         t.status = 'running';
@@ -885,6 +938,21 @@
       info: async () => ({ version: 'demo', os: 'browser', arch: 'web', webview: false }),
       settings: async () => ({ folder: 'Downloads', parts: 8, maxConcurrent: 3, speedLimit: 0 }),
       saveSettings: async (s) => s,
+      // What a watch page would answer, so the quality picker can be looked at
+      // (and tested) without a network. The note is the real one: a 1080p
+      // download that leaves a silent file is the trap this UI avoids.
+      videoOptions: async () => ({
+        title: 'Lecture 7 — partial derivatives (demo)',
+        author: 'Chunarughat Govt. College',
+        duration: 1_284,
+        thumbnail: '',
+        choices: [
+          { kind: 'progressive', label: '360p · mp4 · avc1 · 8.6 MB (itag 18)', itag: 18, height: 360, size: 9_000_000, url: 'https://media.cgc.edu.bd/lectures/week-7-360.mp4', pair_url: null },
+          { kind: 'progressive', label: '720p · mp4 · avc1 · 42.0 MB (itag 22)', itag: 22, height: 720, size: 44_000_000, url: 'https://media.cgc.edu.bd/lectures/week-7-720.mp4', pair_url: null },
+          { kind: 'video', label: '1080p · mp4 · avc1 — video only, mp4 audio joins it with one command', itag: 137, height: 1080, size: 180_000_000, url: 'https://media.cgc.edu.bd/lectures/week-7-1080-video.mp4', pair_url: 'https://media.cgc.edu.bd/lectures/week-7-audio.m4a' },
+        ],
+        note: 'Up to 2160p is listed by the page but signature-scrambled; that needs the player\'s JavaScript, which changes monthly. The formats above are direct and work today.',
+      }),
       probe: async (url) => {
         // A playlist is not a file and has no length. The real probe says the
         // same thing, so the demo list looks like the app rather than better.

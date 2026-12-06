@@ -66,6 +66,10 @@ pub struct Probe {
     pub size: u64,
     pub ranges: bool,
     pub mime: String,
+    /// A watch page: the dialog offers qualities instead of a size, and the row
+    /// says "video" rather than showing a part count that means nothing.
+    #[serde(default)]
+    pub page: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -226,6 +230,7 @@ pub async fn probe(url: &str) -> Result<Probe, EngineError> {
         .to_string();
 
     Ok(Probe {
+        page: false,
         url: url.to_string(),
         final_url: res.url().to_string(),
         name: name_from(&headers, res.url().as_str()),
@@ -483,6 +488,46 @@ fn hls_name(name: &str, url: &str) -> String {
     format!("{stem}.mp4")
 }
 
+/// A YouTube watch page → one file.
+///
+/// The page is asked for its description, the best format that is a *single
+/// playable file* is picked, and that URL goes through a streaming download with
+/// a progress event per 400 ms. Nothing is transcoded, and no signature decoding
+/// is attempted: a format the page gives directly is the only kind used, so what
+/// arrives is what YouTube served.
+async fn youtube(id: &str, page: &str, folder: &Path, control: Arc<Control>, emit: Emit) -> Result<PathBuf, EngineError> {
+    let video = match crate::ytdl::extract(page).await {
+        Ok(v) => v,
+        Err(why) => {
+            emit(Event::Failed { id: id.to_string(), error: why.clone(), resumable: false });
+            return Err(EngineError::Refused(why));
+        }
+    };
+    if let Some(problem) = video.problem.clone() {
+        emit(Event::Failed { id: id.to_string(), error: problem.clone(), resumable: false });
+        return Err(EngineError::Refused(problem));
+    }
+    // Progressive only: a video-only file plays with no sound, and handing
+    // someone a silent 1080p file is worse than handing them 720p.
+    let Some(format) = video.best_progressive().cloned() else {
+        let note = crate::ytdl::choices(&video).note;
+        let why = if note.is_empty() {
+            "this video has no single file with both audio and video".to_string()
+        } else {
+            note
+        };
+        emit(Event::Failed { id: id.to_string(), error: why.clone(), resumable: false });
+        return Err(EngineError::Refused(why));
+    };
+    let Some(url) = format.url.clone() else {
+        let why = "the page listed a format but no address for it".to_string();
+        emit(Event::Failed { id: id.to_string(), error: why.clone(), resumable: false });
+        return Err(EngineError::Refused(why));
+    };
+    let dest = unique_path(folder, &video.file_name(&format.container));
+    crate::ytdl::download(id, &url, &dest, format.size, control, emit).await
+}
+
 pub async fn run(
     task: Task,
     folder: PathBuf,
@@ -507,6 +552,14 @@ pub async fn run(
 
     let name = if task.name.is_empty() { probe.name.clone() } else { sanitize(&task.name) };
     tokio::fs::create_dir_all(&folder).await?;
+
+    // A watch page is not a file either, and it is the case a download manager
+    // is asked for most often. Before any of the file paths, ask the page what
+    // it is offering and download the best single-file format it lists. A page
+    // that offers nothing usable says why, in one sentence.
+    if crate::ytdl::is_watch_page(&task.url) {
+        return youtube(&id, &task.url, &folder, control, emit).await;
+    }
 
     // A playlist is a list of segments, not a file with a length: it has to be
     // read and each segment fetched in order. Doing that here, before the sized
@@ -940,7 +993,42 @@ pub async fn probe_for_ui(url: &str) -> Result<Probe, String> {
 /// downloaded: the real probe when it works, and for a playlist the honest
 /// "no size, this is a stream" answer instead of a 200 OK with `size: 0` that
 /// looks like a broken link.
+/// Everything a watch page offers, for the dialog: the title, the qualities, and
+/// the sentence about whatever is missing. `Err` is already a sentence.
+pub async fn video_for_ui(url: &str) -> Result<crate::ytdl::Options, String> {
+    let video = crate::ytdl::extract(url).await?;
+    if let Some(problem) = video.problem.clone() {
+        return Err(problem);
+    }
+    let options = crate::ytdl::choices(&video);
+    if options.choices.is_empty() {
+        return Err(if options.note.is_empty() {
+            "this video offers no downloadable format".to_string()
+        } else {
+            options.note.clone()
+        });
+    }
+    Ok(options)
+}
+
 pub async fn describe_for_ui(url: &str) -> Result<Probe, String> {
+    // A watch page has a title, not a size: the dialog names it so the row does
+    // not say "watch" with a question mark next to it.
+    if crate::ytdl::is_watch_page(url) {
+        let video = crate::ytdl::extract(url).await?;
+        if let Some(problem) = video.problem {
+            return Err(problem);
+        }
+        return Ok(Probe {
+            url: url.to_string(),
+            final_url: url.to_string(),
+            name: video.file_name("mp4"),
+            size: 0,
+            ranges: false,
+            mime: "video/youtube".to_string(),
+            page: true,
+        });
+    }
     let mut probe = probe_for_ui(url).await?;
     let is_playlist = {
         let path = url::Url::parse(url).map(|u| u.path().to_ascii_lowercase()).unwrap_or_default();
