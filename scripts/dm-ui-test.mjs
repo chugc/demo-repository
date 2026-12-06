@@ -243,7 +243,11 @@ await page.evaluate(() => {
 });
 await new Promise((r) => setTimeout(r, 300));
 check('the caught-links panel closes', (await count('.dialog')) === 0);
-await page.click('.list-head button.primary');
+// The narrow-window check above left the viewport at 720 px, where the rail is
+// hidden and the list header's primary button has no clickable box.
+await page.setViewport({ width: 1180, height: 760 });
+await new Promise((r) => setTimeout(r, 250));
+await page.evaluate(() => document.querySelector('.list-head button.primary')?.click());
 await page.waitForSelector('.dialog');
 await page.type('.dialog input[type="text"]', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
 await page.evaluate(() => [...document.querySelectorAll('.dialog footer button')].find((b) => b.innerText === 'Detect').click());
@@ -259,14 +263,28 @@ check('the qualities are real resolutions', quality.rows.some((r) => /1080p/.tes
 check('the note says what is missing and why', /signature|scrambled/i.test(quality.note), quality.note);
 check('the file name comes from the title, as .mp4', /\.mp4$/.test(quality.name), quality.name);
 check('parts are off: a video stream is one connection', quality.sliderOff);
-await page.evaluate(() => document.querySelector('.dialog footer .primary').click());
-await new Promise((r) => setTimeout(r, 900));
-const videoRow = await page.evaluate(() => {
-  const r = [...document.querySelectorAll('.row')].find((x) => /Lecture 7|week-7/.test(x.innerText));
-  return r ? r.innerText.replace(/\n/g, ' | ') : null;
+check('the note carries the command, not just advice', /ffmpeg -i/.test(quality.note), quality.note);
+const rowsBefore = await count('.row');
+// Pick the pair (the last video row) and start it: two files must be queued,
+// because one file would be silent and the ffmpeg line would have nothing to join.
+await page.evaluate(() => {
+  const rows = [...document.querySelectorAll('.dialog .quality')];
+  const pair = rows.find((r) => /video only/.test(r.innerText));
+  const input = pair?.querySelector('input');
+  if (input) { input.checked = true; input.dispatchEvent(new Event('change', { bubbles: true })); }
 });
-check('choosing a quality downloads it', /Lecture 7/.test(videoRow || ''), videoRow);
-check('and it does not look like a part-range file', !/8 parts/.test(videoRow || ''), videoRow);
+await new Promise((r) => setTimeout(r, 150));
+const pairName = await page.evaluate(() => document.querySelectorAll('.dialog input[type="text"]')[1]?.value || '');
+check('choosing a pair names the joined file', /\.mp4$/.test(pairName), pairName);
+await page.evaluate(() => document.querySelector('.dialog footer .primary').click());
+await new Promise((r) => setTimeout(r, 1200));
+const videoRows = await page.evaluate(() =>
+  [...document.querySelectorAll('.row')]
+    .filter((x) => /Lecture 7/.test(x.innerText))
+    .map((x) => x.innerText.replace(/\n/g, ' | ')));
+check('choosing a pair queues both halves', videoRows.length === 2 && (await count('.row')) === rowsBefore + 2, videoRows.join(' // '));
+check('the two files are named as a pair', videoRows.some((r) => /\.video\.mp4/.test(r)) && videoRows.some((r) => /\.audio\.m4a/.test(r)), videoRows.join(' // '));
+check('and it does not look like a part-range file', !videoRows.some((r) => /8 parts/.test(r)), videoRows.join(' // '));
 
 check('nothing threw in the console', errors.length === 0, errors.slice(0, 3).join(' | '));
 

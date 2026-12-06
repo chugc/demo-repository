@@ -470,12 +470,19 @@
       qualityBox.append(el('div', { class: 'hint', text: 'Reading the page…' }));
       try {
         const opts = await backend.videoOptions(url);
-        nameInput.value = `${opts.title || 'video'}.mp4`;
+        // The "Save as" line must match what will actually land in the folder:
+        // .m4a for an audio-only row, .mp4 for a pair (the file ffmpeg makes),
+        // .mp4 for a single playable stream.
+        const nameFor = (c) => `${(opts.title || 'video').replace(/[\\/:*?"<>|]/g, '-')}${c?.kind === 'audio' ? '.m4a' : '.mp4'}`;
+        nameInput.value = nameFor(opts.choices[0]);
         const rows = opts.choices.map((c, i) => {
           const input = el('input', { type: 'radio', name: 'quality', value: String(i) });
           if (i === 0) input.checked = true;
           const row = el('label', { class: 'quality' }, [input, el('span', { text: c.label })]);
-          input.addEventListener('change', () => (pickedVideo = c));
+          input.addEventListener('change', () => {
+            pickedVideo = c;
+            nameInput.value = nameFor(c);
+          });
           return row;
         });
         pickedVideo = opts.choices[0] || null;
@@ -484,7 +491,9 @@
           ...rows,
           opts.note ? el('div', { class: 'note' }, [el('span', { text: opts.note })]) : null,
         ].filter(Boolean));
-        info.textContent = opts.note ? 'The note explains what is not offered.' : '';
+        // The note carries the limits (scrambled formats, the ffmpeg line), so
+        // the line above stays empty rather than saying "see the note".
+        info.textContent = '';
         partsInput.disabled = true;
       } catch (err) {
         qualityBox.hidden = true;
@@ -538,12 +547,22 @@
         // A quality row is a stream URL, so starting a video is starting a
         // download of that URL — the same engine path as everything else.
         if (pickedVideo && pickedVideo.url) {
-          const videoName = (name || 'video').replace(/\.[a-z0-9]{2,5}$/i, '') + (pickedVideo.kind === 'audio' ? '.m4a' : '.mp4');
+          const base = (name || 'video').replace(/\.[a-z0-9]{2,5}$/i, '');
           closeDialog();
-          await startTask(pickedVideo.url, { name: videoName, parts: 1, folder, stream: false });
           if (pickedVideo.pair_url) {
-            toast('This is the video track; the note shows the ffmpeg command that joins the audio.');
+            // 1080p and up is served as two tracks. Downloading only the video
+            // would leave a silent file and an ffmpeg command with nothing to
+            // join, so both halves are queued, named so they sort together.
+            // Not awaited one after the other: `startTask` waits for the engine to
+            // answer, and the second row should appear at once, not after the
+            // first has connected.
+            const audioExt = pickedVideo.pair_container === 'webm' ? 'webm' : 'm4a';
+            startTask(pickedVideo.url, { name: `${base}.video.mp4`, parts: 1, folder });
+            startTask(pickedVideo.pair_url, { name: `${base}.audio.${audioExt}`, parts: 1, folder });
+            toast(`Two files queued: ${base}.video.mp4 + ${base}.audio.${audioExt}. The note has the ffmpeg line that joins them.`);
+            return;
           }
+          startTask(pickedVideo.url, { name: `${base}${pickedVideo.kind === 'audio' ? '.m4a' : '.mp4'}`, parts: 1, folder });
           return;
         }
         closeDialog();
@@ -949,9 +968,10 @@
         choices: [
           { kind: 'progressive', label: '360p · mp4 · avc1 · 8.6 MB (itag 18)', itag: 18, height: 360, size: 9_000_000, url: 'https://media.cgc.edu.bd/lectures/week-7-360.mp4', pair_url: null },
           { kind: 'progressive', label: '720p · mp4 · avc1 · 42.0 MB (itag 22)', itag: 22, height: 720, size: 44_000_000, url: 'https://media.cgc.edu.bd/lectures/week-7-720.mp4', pair_url: null },
-          { kind: 'video', label: '1080p · mp4 · avc1 — video only, mp4 audio joins it with one command', itag: 137, height: 1080, size: 180_000_000, url: 'https://media.cgc.edu.bd/lectures/week-7-1080-video.mp4', pair_url: 'https://media.cgc.edu.bd/lectures/week-7-audio.m4a' },
+          { kind: 'video', label: '1080p · mp4 · avc1 — video only, the mp4 audio track joins it', itag: 137, height: 1080, size: 180_000_000, url: 'https://media.cgc.edu.bd/lectures/week-7-1080-video.mp4', pair_url: 'https://media.cgc.edu.bd/lectures/week-7-audio.m4a', pair_container: 'mp4' },
+          { kind: 'audio', label: 'audio only · mp4 · 3.2 MB (itag 140)', itag: 140, height: 0, size: 3_400_000, url: 'https://media.cgc.edu.bd/lectures/week-7-audio.m4a', pair_url: null },
         ],
-        note: 'Up to 2160p is listed by the page but signature-scrambled; that needs the player\'s JavaScript, which changes monthly. The formats above are direct and work today.',
+        note: 'Up to 2160p is listed by the page but signature-scrambled; that needs the player\'s JavaScript, which changes monthly. The formats above are direct and work today. To join the two files: ffmpeg -i "<name>.video.mp4" -i "<name>.audio.m4a" -c copy "<name>.mp4"',
       }),
       probe: async (url) => {
         // A playlist is not a file and has no length. The real probe says the
