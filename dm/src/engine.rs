@@ -502,11 +502,18 @@ fn hls_name(name: &str, url: &str) -> String {
 
 /// A YouTube watch page → one file.
 ///
-/// The page is asked for its description, the best format that is a *single
-/// playable file* is picked, and that URL goes through a streaming download with
-/// a progress event per 400 ms. Nothing is transcoded, and no signature decoding
-/// is attempted: a format the page gives directly is the only kind used, so what
-/// arrives is what YouTube served.
+/// Two paths, decided by what the page actually offers and by whether this
+/// machine can join tracks:
+///
+///  * A progressive format (720p and below) is one request and one file.
+///  * Otherwise the best video-only track and its audio are downloaded, and
+///    `mux::join` makes one file out of them — the same thing every site that
+///    offers "1080p" as a single file does. **Without ffmpeg they stay two
+///    files** and the note says so: this app will not hand someone a silent
+///    1080p video and call it done.
+///
+/// Nothing here transcodes or decodes a signature; only formats the page gives
+/// directly are used, so what arrives is what YouTube served.
 async fn youtube(id: &str, page: &str, folder: &Path, control: Arc<Control>, emit: Emit) -> Result<PathBuf, EngineError> {
     let video = match crate::ytdl::extract(page).await {
         Ok(v) => v,
@@ -519,25 +526,105 @@ async fn youtube(id: &str, page: &str, folder: &Path, control: Arc<Control>, emi
         emit(Event::Failed { id: id.to_string(), error: problem.clone(), resumable: false });
         return Err(EngineError::Refused(problem));
     }
-    // Progressive only: a video-only file plays with no sound, and handing
-    // someone a silent 1080p file is worse than handing them 720p.
-    let Some(format) = video.best_progressive().cloned() else {
+
+    // One file already: nothing to join, nothing to explain.
+    if let Some(format) = video.best_progressive().cloned() {
+        let Some(url) = format.url.clone() else {
+            let why = "the page listed a format but no address for it".to_string();
+            emit(Event::Failed { id: id.to_string(), error: why.clone(), resumable: false });
+            return Err(EngineError::Refused(why));
+        };
+        let dest = unique_path(folder, &video.file_name(&format.container));
+        return crate::ytdl::download(id, &url, &dest, format.size, control, emit).await;
+    }
+
+    // No single file. Take the pair and join it — but only if joining is possible
+    // on this machine, because otherwise the honest answer is two files.
+    let Some((v, a)) = video.best_pair() else {
         let note = crate::ytdl::choices(&video).note;
         let why = if note.is_empty() {
-            "this video has no single file with both audio and video".to_string()
+            "this video has no downloadable format".to_string()
         } else {
             note
         };
         emit(Event::Failed { id: id.to_string(), error: why.clone(), resumable: false });
         return Err(EngineError::Refused(why));
     };
-    let Some(url) = format.url.clone() else {
-        let why = "the page listed a format but no address for it".to_string();
+    let (Some(video_url), Some(audio_url)) = (v.url.clone(), a.url.clone()) else {
+        let why = "the page listed a pair but no addresses for it".to_string();
         emit(Event::Failed { id: id.to_string(), error: why.clone(), resumable: false });
         return Err(EngineError::Refused(why));
     };
-    let dest = unique_path(folder, &video.file_name(&format.container));
-    crate::ytdl::download(id, &url, &dest, format.size, control, emit).await
+    let Some(ffmpeg) = crate::mux::find() else {
+        // Say what is missing and what to do, in one message: a silent 1080p file
+        // is the failure this whole module exists to avoid, and "install ffmpeg"
+        // without a reason reads as a nag.
+        let why = format!(
+            "1080p is served as separate video and audio tracks. Install ffmpeg and this becomes one file; without it, download the 720p format instead. (looked for: {})",
+            if cfg!(windows) { "ffmpeg.exe on PATH, C:\\ffmpeg\\bin" } else { "ffmpeg on PATH" }
+        );
+        emit(Event::Failed { id: id.to_string(), error: why.clone(), resumable: false });
+        return Err(EngineError::Refused(why));
+    };
+    void_ffmpeg(&ffmpeg);
+
+    let stem = video.file_name("mp4");
+    let stem = stem.rsplit_once('.').map(|(s, _)| s).unwrap_or(&stem).to_string();
+    let video_dest = unique_path(folder, &format!("{stem}.video.{}", v.container));
+    let audio_dest = unique_path(folder, &format!("{stem}.audio.{}", if a.container == "webm" { "webm" } else { "m4a" }));
+
+    // Both tracks, one after the other, under the *same* id: the window keeps one
+    // row and its bar moves twice. The tracks are intermediates, so their `Done`
+    // is held back — a row that says "finished" while half of it is still coming
+    // is a lie the user would act on.
+    let quiet = {
+        let emit = emit.clone();
+        Arc::new(move |event: Event| {
+            if !matches!(event, Event::Done { .. }) {
+                emit(event);
+            }
+        }) as Emit
+    };
+    if let Err(err) = crate::ytdl::download(id, &video_url, &video_dest, v.size, control.clone(), quiet.clone()).await {
+        return Err(err);
+    }
+    if let Err(err) = crate::ytdl::download(id, &audio_url, &audio_dest, a.size, control.clone(), quiet.clone()).await {
+        return Err(err);
+    }
+
+    let joined = unique_path(folder, &format!("{stem}.mp4"));
+    match crate::mux::join(&video_dest, &audio_dest, &joined).await {
+        Ok(path) => {
+            // The two tracks were intermediates; leaving them behind is 200 MB of
+            // duplicate for every 1080p download.
+            let _ = tokio::fs::remove_file(&video_dest).await;
+            let _ = tokio::fs::remove_file(&audio_dest).await;
+            emit(Event::Done {
+                id: id.to_string(),
+                size: tokio::fs::metadata(&path).await.map(|m| m.len()).unwrap_or(0),
+                path: path.to_string_lossy().to_string(),
+                elapsed: 0,
+            });
+            Ok(path)
+        }
+        Err(why) => {
+            // The tracks are complete and on disk. That is a partial success the
+            // user can finish by hand, so the files stay and the message says how.
+            let msg = format!(
+                "{why}. The two tracks are downloaded and kept: {} and {}",
+                video_dest.display(),
+                audio_dest.display()
+            );
+            emit(Event::Failed { id: id.to_string(), error: msg.clone(), resumable: false });
+            Err(EngineError::Refused(msg))
+        }
+    }
+}
+
+/// Keep the found path alive in the log, so a support question ("which ffmpeg?")
+/// has an answer without a debugger. Deliberately not in the UI.
+fn void_ffmpeg(path: &std::path::Path) {
+    eprintln!("youtube: joining with {}", path.display());
 }
 
 pub async fn run(

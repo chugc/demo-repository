@@ -269,12 +269,18 @@ check('the note says what is missing and why', /signature|scrambled/i.test(quali
 check('the file name comes from the title, as .mp4', /\.mp4$/.test(quality.name), quality.name);
 check('parts are off: a video stream is one connection', quality.sliderOff);
 check('the note carries the command, not just advice', /ffmpeg -i/.test(quality.note), quality.note);
+// The demo has no ffmpeg, so the pair row must say "two files" and never claim a
+// single joined file it cannot produce.
+check('a machine without ffmpeg is offered two files, not a promise', quality.rows.some((r) => /two files/i.test(r)), JSON.stringify(quality.rows));
 const rowsBefore = await count('.row');
 // Pick the pair (the last video row) and start it: two files must be queued,
 // because one file would be silent and the ffmpeg line would have nothing to join.
 await page.evaluate(() => {
   const rows = [...document.querySelectorAll('.dialog .quality')];
-  const pair = rows.find((r) => /video only/.test(r.innerText));
+  // Match the resolution, not the explanatory tail: that tail is exactly what
+  // changes between "one file" and "two files", so keying on it made this test
+  // brittle to the very thing it is checking.
+  const pair = rows.find((r) => /1080p/.test(r.innerText));
   const input = pair?.querySelector('input');
   if (input) { input.checked = true; input.dispatchEvent(new Event('change', { bubbles: true })); }
 });
