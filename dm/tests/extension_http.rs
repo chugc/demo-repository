@@ -15,6 +15,16 @@ use download_manager::bridge;
 
 const EXT_ORIGIN: &str = "chrome-extension://jmjopbpfmnfidaglpebafdpoojgckcli";
 
+/// `bridge::take_queued` is process-wide — it is the app's one hand-off queue —
+/// and cargo runs these tests in parallel threads. Any test that drains it must
+/// hold this, or one test's `take` steals another's link and both fail at
+/// random. (An earlier version of this file had exactly that bug, visible only
+/// as a 1-in-8 flake on CI.)
+fn queue_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Start the bridge on a free port and return it.
 async fn start_bridge() -> u16 {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("bind");
@@ -162,6 +172,7 @@ async fn a_fetch_link_is_issued_once_and_for_a_public_url_only() {
 
 #[tokio::test]
 async fn a_queued_download_waits_for_the_app_to_take_it() {
+    let _guard = queue_lock();
     let port = start_bridge().await;
     let reply = request(
         port,
@@ -190,6 +201,7 @@ async fn the_bridge_still_serves_its_old_endpoints() {
 
 #[tokio::test]
 async fn a_session_goes_with_the_link_but_only_to_its_own_host() {
+    let _guard = queue_lock();
     let port = start_bridge().await;
     let _ = bridge::take_queued(); // a previous test in this process may have left one
 
