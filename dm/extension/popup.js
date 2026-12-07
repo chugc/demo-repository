@@ -208,23 +208,43 @@ async function catchPage() {
         const seen = new Set();
         const add = (url) => {
           if (!url || seen.has(url) || !/^https?:/i.test(url)) return;
-          if (!/\.(zip|rar|7z|tar|gz|iso|img|exe|msi|dmg|pkg|deb|rpm|apk|pdf|epub|mkv|mp4|avi|mov|webm|mp3|flac|wav|m4a|docx?|xlsx?|pptx?)(\?|#|$)/i.test(url)) return;
+          // Two reasons a link is worth offering: it names a file, or the page
+          // says it is one (`download`, `attachment`). The second half is what an
+          // extensionless `/getfile?id=7` needs — the URL says nothing, the link
+          // does.
+          const namesAFile = /\.(zip|rar|7z|tar|gz|tgz|bz2|xz|iso|img|exe|msi|dmg|pkg|deb|rpm|apk|pdf|epub|mkv|mp4|avi|mov|webm|mp3|flac|wav|m4a|docx?|xlsx?|pptx?|jar|crx|ttf|otf|woff2?)(\?|#|$)/i.test(url);
+          if (!namesAFile) return;
           seen.add(url);
           out.push(url);
         };
-        for (const a of document.querySelectorAll('a[href]')) add(a.href);
+        // An `<a download>` or a `?dl=` is an explicit request for a file even
+        // when the path has no extension.
+        for (const a of document.querySelectorAll('a[href]')) {
+          const href = a.href;
+          if (!/^https?:/i.test(href)) continue;
+          if (a.hasAttribute('download') || /[?&](dl|download|attachment)=/i.test(href)) {
+            if (!seen.has(href)) {
+              seen.add(href);
+              out.push(href);
+            }
+            continue;
+          }
+          add(href);
+        }
         for (const el of document.querySelectorAll('video, audio, source')) add(el.currentSrc || el.src);
         for (const entry of performance.getEntriesByType('resource') || []) add(entry.name);
-        return { urls: out.slice(0, 100), title: document.title };
+        return { urls: [...new Set(out)].slice(0, 200), title: document.title };
       },
     });
     const urls = result?.result?.urls || [];
-    for (const url of urls) {
-      await send({ type: 'dm:remember', item: { url, name: url.split('/').pop().split('?')[0] } });
-    }
-    $('foot').textContent = urls.length ? `Found ${urls.length} file${urls.length === 1 ? '' : 's'}` : 'No file links on this page';
+    // Found, then sent — in one press. This is the "grab everything and hand it
+    // over" behaviour the extension exists for; leaving the user to press Get on
+    // each row afterwards is the busywork this avoids. The worker owns both
+    // halves, because it has the identity and the app connection.
+    const sent = await send({ type: 'dm:catch-page', urls, pageUrl: state.tabUrl || '' });
+    $('foot').textContent = sent?.text || (urls.length ? `${urls.length} caught` : 'No file links on this page');
     await paintFromStorage();
-refresh();
+    refresh();
     if (urls.length) $('list').scrollTo({ top: 0 });
   } catch (err) {
     $('foot').textContent = `Could not read this page (${err?.message || err})`;
@@ -278,6 +298,41 @@ $('minSize').addEventListener('change', async (e) => {
 refresh();
 });
 $('catch-page').addEventListener('click', catchPage);
+
+/**
+ * "Get all": everything waiting goes to the app in one request.
+ *
+ * This is the whole point of the extension being the main path — find the files,
+ * press once, they are downloading. The worker does the scoping (each link with
+ * its own host's session) and the app reports how many it accepted, so a partial
+ * success is stated as a number rather than implied.
+ */
+$('get-all').addEventListener('click', async () => {
+  const button = $('get-all');
+  button.disabled = true;
+  button.textContent = 'Sending…';
+  try {
+    const res = await send({ type: 'dm:download-all' });
+    if (res?.ok) {
+      button.textContent = 'Sent';
+      $('foot').textContent = res.text || `Sent ${res.accepted || 0}`;
+      await paintFromStorage();
+      refresh();
+    } else {
+      button.textContent = 'Get all';
+      button.disabled = false;
+      $('foot').textContent = res?.text || 'Could not reach the app.';
+    }
+  } catch (err) {
+    button.textContent = 'Get all';
+    button.disabled = false;
+    $('foot').textContent = String(err);
+  }
+  setTimeout(() => {
+    button.textContent = 'Get all';
+    button.disabled = false;
+  }, 1800);
+});
 $('clear').addEventListener('click', async () => {
   await send({ type: 'dm:clear' });
   await paintFromStorage();

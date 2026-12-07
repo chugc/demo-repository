@@ -138,4 +138,14 @@ footer {
 }
 .ghost:hover { background: var(--surface); color: var(--text); }
 .foot { margin-left: auto; font-size: 10px; color: var(--text-3); text-align: right; }
+
+/* "Get all": the one action that makes the extension the way this app is used
+   rather than a side door. Same accent as a row's Get, so it reads as the same
+   action applied to everything. */
+.primary {
+  background: var(--accent); border: 0; border-radius: 6px; padding: 4px 10px;
+  cursor: pointer; font-size: 11px; font-weight: 650; color: var(--accent-ink);
+}
+.primary:hover { filter: brightness(1.08); }
+.primary[disabled] { opacity: 0.5; cursor: default; filter: none; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

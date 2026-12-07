@@ -247,3 +247,44 @@ async fn a_session_goes_with_the_link_but_only_to_its_own_host() {
         "a cookie for another host must not travel with this link: {identity:?}"
     );
 }
+
+#[tokio::test]
+async fn many_links_arrive_in_one_request_and_one_bad_one_does_not_lose_the_rest() {
+    let _guard = queue_lock();
+    let port = start_bridge().await;
+    let _ = bridge::take_queued();
+
+    let reply = request(
+        port,
+        "POST",
+        "/extension/download-all",
+        &[("Origin", EXT_ORIGIN), ("Content-Type", "application/json")],
+        r#"{"links":[
+            {"url":"https://files.example.com/a.zip","name":"a.zip"},
+            {"url":"https://files.example.com/b.pdf","name":"b.pdf"},
+            {"url":"http://127.0.0.1:8787/health","name":"local"},
+            {"url":"file:///etc/passwd","name":"nope"},
+            {"url":"https://portal.example.edu/c.pdf","name":"c.pdf","identity":{"host":"portal.example.edu","headers":[["cookie","sid=1"]]}}
+        ]}"#,
+    )
+    .await;
+    assert_eq!(reply.status, 200, "{}", reply.head);
+    let body: serde_json::Value = serde_json::from_str(&reply.body).expect("json");
+    assert_eq!(body["accepted"], 3, "three public links, two refused: {body}");
+    assert_eq!(
+        body["refused"].as_array().map(|a| a.len()),
+        Some(2),
+        "the private and the file:// link are named back: {body}"
+    );
+
+    let queued = bridge::take_queued();
+    let urls: Vec<&str> = queued.iter().map(|(u, _, _)| u.as_str()).collect();
+    assert_eq!(urls.len(), 3, "only the accepted links are queued: {urls:?}");
+    // The session travels with the one link it belongs to, and only that one.
+    let with_session: Vec<&str> = queued
+        .iter()
+        .filter(|(_, _, id)| id.get("cookie").is_some())
+        .map(|(u, _, _)| u.as_str())
+        .collect();
+    assert_eq!(with_session, vec!["https://portal.example.edu/c.pdf"]);
+}
