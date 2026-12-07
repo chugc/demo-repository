@@ -5,7 +5,7 @@
 //! is plain HTML/CSS/JS in `ui/` and talks over the commands below.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use download_manager::{bridge, engine, paths, state, ytdl};
+use download_manager::{bridge, engine, identity, paths, state, ytdl};
 
 use std::sync::{Arc, Mutex};
 
@@ -290,7 +290,7 @@ fn task_for_handoff(
     url: String,
     name: String,
     folder: String,
-    identity: crate::identity::Identity,
+    identity: identity::Identity,
 ) -> state::Task {
     state::Task {
         id: format!("x{}", uuid::Uuid::new_v4().simple()),
