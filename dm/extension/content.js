@@ -92,8 +92,10 @@
       font: inherit; font-size: 11px; font-weight: 600; background: #63f1c7; color: #04231d; }
     #dm-catcher button.go[disabled] { opacity: .5; cursor: default; }
     #dm-catcher .empty { padding: 14px 10px; color: #8b95a9; font-size: 11.5px; text-align: center; }
-    #dm-catcher .foot { padding: 7px 10px; border-top: 1px solid #1c2431; color: #6b788c;
-      font-size: 10.5px; background: #131a24; }
+    #dm-catcher .foot { display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+      border-top: 1px solid #1c2431; color: #6b788c; font-size: 10.5px; background: #131a24; }
+    #dm-catcher .foot span { min-width: 0; }
+    #dm-catcher .send-all { flex: 0 0 auto; }
   `;
   document.documentElement.append(style);
 
@@ -187,7 +189,26 @@
     list.className = 'list';
     const foot = document.createElement('div');
     foot.className = 'foot';
-    foot.textContent = 'These are links this page exposes. For a playing video, use the toolbar icon.';
+    // The whole point of the badge is "these files, now". One press sends every
+    // link the panel lists to the app instead of asking for a click per row.
+    const sendAll = document.createElement('button');
+    sendAll.className = 'go send-all';
+    sendAll.textContent = 'Send all';
+    sendAll.onclick = async () => {
+      if (!items.length) return;
+      sendAll.disabled = true;
+      sendAll.textContent = '…';
+      const res = await send({ type: 'dm:catch-page', urls: items.map((i) => i.url), pageUrl: location.href });
+      sendAll.textContent = res?.ok ? 'Sent' : 'Failed';
+      foot.textContent = res?.text || (res?.ok ? 'Sent to download manager' : 'download manager is not running');
+      setTimeout(() => {
+        sendAll.disabled = false;
+        sendAll.textContent = 'Send all';
+      }, 1800);
+    };
+    const note = document.createElement('span');
+    note.textContent = 'These are links this page exposes. For a playing video, use the toolbar icon.';
+    foot.append(sendAll, note);
     wrap.append(head, list, foot);
 
     panel.append(badge, wrap);

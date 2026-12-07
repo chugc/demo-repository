@@ -274,6 +274,31 @@ async function handToApp(url, name) {
   return res.json();
 }
 
+/**
+ * Queue many links in one request.
+ *
+ * The popup's "Get all" and the page catcher find a dozen files at once; a
+ * `POST` per file would be a dozen round trips and a locked popup. Each link is
+ * expanded with its own host's identity here, so a bulk send is exactly as
+ * scoped as a single one.
+ */
+async function handManyToApp(items) {
+  const identities = await chrome.storage.local.get(KEY.identity);
+  const map = identities[KEY.identity] || {};
+  const links = items.map((item) => handoffBody(item.url, item.name, map));
+  const res = await fetchWithTimeout(
+    `${APP}/extension/download-all`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ links }),
+    },
+    5000,
+  );
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `app ${res.status}`);
+  return res.json();
+}
+
 async function noteHandoff(entry) {
   const stored = await chrome.storage.local.get(KEY.handoffs);
   const list = Array.isArray(stored[KEY.handoffs]) ? stored[KEY.handoffs] : [];
@@ -518,6 +543,36 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         reply({ ok: true, list });
         return;
       }
+      // The page catcher's links, in one go, and straight on to the app: a
+      // "catch this page" that only fills a list is the busywork this replaces.
+      case 'dm:catch-page': {
+        const found = Array.isArray(msg.urls) ? msg.urls.filter((u) => /^https?:/i.test(String(u))) : [];
+        if (!found.length) {
+          reply({ ok: true, added: 0, text: 'No file links on this page' });
+          return;
+        }
+        for (const url of found.slice(0, 200)) {
+          await remember({
+            url,
+            name: url.split('/').pop().split('?')[0] || 'download',
+            pageUrl: sender?.tab?.url || msg.pageUrl || '',
+          });
+        }
+        if (!(await appPresent(true))) {
+          reply({ ok: true, added: found.length, text: `${found.length} caught — the app is not running, so they are kept here` });
+          return;
+        }
+        const all = await getCaught();
+        const mine = all.filter((x) => found.includes(x.url));
+        try {
+          const result = await handManyToApp(mine);
+          for (const item of mine) await markTaken(item.url);
+          reply({ ok: true, added: found.length, accepted: result.accepted || 0, text: `Sent ${result.accepted || found.length} to download manager` });
+        } catch (err) {
+          reply({ ok: true, added: found.length, text: `${found.length} caught, but the app refused: ${err?.message || err}` });
+        }
+        return;
+      }
       case 'dm:forget': {
         reply({ ok: true, list: await forget(msg.url) });
         return;
@@ -562,6 +617,39 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
           reply({ ok: true, via: 'browser', text: 'The browser is downloading it directly' });
         } catch (err) {
           reply({ ok: false, text: `The browser refused: ${err?.message || err}` });
+        }
+        return;
+      }
+      case 'dm:download-all': {
+        // Everything waiting, or the list the caller named. One request to the
+        // app, and the rows are marked as taken so the badge drops.
+        const all = await getCaught();
+        const wanted = Array.isArray(msg.items) && msg.items.length ? msg.items : all.filter((x) => !x.taken);
+        if (!wanted.length) {
+          reply({ ok: false, text: 'Nothing caught to send' });
+          return;
+        }
+        if (!(await appPresent(true))) {
+          reply({ ok: false, text: 'Start download manager™ from the Start menu — the app is not answering.' });
+          return;
+        }
+        try {
+          const result = await handManyToApp(wanted);
+          for (const item of wanted) await markTaken(item.url);
+          await noteHandoff({ url: `${wanted.length} links`, ok: true, via: 'app', name: '' });
+          // The list may include a link the app refused (a private address the
+          // extension somehow kept); saying how many landed is the honest report.
+          reply({
+            ok: true,
+            via: 'app',
+            accepted: result.accepted || 0,
+            refused: result.refused || [],
+            text: result.accepted
+              ? `Sent ${result.accepted} link${result.accepted === 1 ? '' : 's'}`
+              : 'The app refused every link',
+          });
+        } catch (err) {
+          reply({ ok: false, text: `Could not reach the app: ${err?.message || err}` });
         }
         return;
       }
@@ -613,6 +701,18 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     const found = hit?.result?.urls || [];
     for (const url of found) {
       await remember({ url, name: url.split('/').pop().split('?')[0], pageUrl: tab?.url, pageTitle: hit?.result?.title });
+    }
+    // Right-click → catch the page is a request to download those files, not to
+    // look at a list of them.
+    if (found.length && (await appPresent(true))) {
+      const list = (await getCaught()).filter((x) => found.includes(x.url));
+      try {
+        await handManyToApp(list);
+        for (const item of list) await markTaken(item.url);
+        await noteHandoff({ url: `${list.length} links from a page`, ok: true, via: 'app', name: '' });
+      } catch (err) {
+        await noteHandoff({ url: `${list.length} links from a page`, ok: false, reason: String(err) });
+      }
     }
     chrome.action.setBadgeText({ text: found.length ? String(Math.min(found.length, 99)) : '' }).catch(() => {});
     return;

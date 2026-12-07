@@ -132,6 +132,25 @@ check('and for nothing it does not use', !manifest.permissions.some((p) => ['coo
 check('a session is read from webRequest, never from the cookies API', manifest.permissions.includes('webRequest') && !manifest.permissions.includes('cookies'), JSON.stringify(manifest.permissions));
 
 
+
+// ------------------------------------------------------------ one press, all
+// The extension is meant to be the way this app is used: find the files, press
+// once, they are downloading. The message and the endpoint have to exist, or
+// that is a button that does nothing.
+check('the popup has one button that sends everything', (() => {
+  const html = fs.readFileSync(path.join(EXT, 'popup.html'), 'utf8');
+  return /id="get-all"/.test(html);
+})());
+check('the worker answers the bulk message', (() => {
+  const js = fs.readFileSync(path.join(EXT, 'background.js'), 'utf8');
+  return /case 'dm:download-all'/.test(js) && /\/extension\/download-all/.test(js);
+})());
+check('the page catcher sends in one request, not one per file', (() => {
+  const js = fs.readFileSync(path.join(EXT, 'popup.js'), 'utf8');
+  // One `dm:catch-page` call, and no loop of `dm:remember` left behind.
+  return /dm:catch-page/.test(js) && !/for \(const url of urls\)/.test(js);
+})());
+
 // ------------------------------------------------------- session forwarding
 // The IDM case: a file only a signed-in browser can fetch. The extension must
 // carry exactly the headers a session needs, and nothing that describes a

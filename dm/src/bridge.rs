@@ -636,6 +636,65 @@ async fn extension_api(
             respond_cors(socket, status, "application/json", text.as_bytes(), cors).await
         }
 
+        // Many links in one request. The popup's "Get all" and the page catcher
+        // both find a dozen files at once; a POST per file would be a dozen
+        // round trips, a dozen CORS preflights, and a popup that looks frozen.
+        //
+        // Every link goes through the same checks as the single route — public
+        // http(s) only, a sanitised name, an identity that covers its own host —
+        // and each answer is reported separately, so one refused URL in a page of
+        // twenty does not lose the other nineteen.
+        ("download-all", "POST") => {
+            #[derive(serde::Deserialize)]
+            struct Item {
+                url: String,
+                #[serde(default)]
+                name: String,
+                #[serde(default)]
+                identity: crate::identity::Identity,
+            }
+            #[derive(serde::Deserialize)]
+            struct Ask {
+                #[serde(default)]
+                links: Vec<Item>,
+            }
+            let Ok(ask) = serde_json::from_slice::<Ask>(body) else {
+                return respond_cors(socket, 400, "application/json", br#"{"ok":false,"error":"expected {links:[...]}"}"#, cors).await;
+            };
+            let mut accepted = 0usize;
+            let mut refused: Vec<String> = Vec::new();
+            // Bounded like the inbox: a page that hands over a thousand links is
+            // a page that will be told about the first 200 of them.
+            for item in ask.links.into_iter().take(MAX_CAUGHT) {
+                let url = item.url.trim().to_string();
+                if !is_public_http(&url) {
+                    refused.push(url);
+                    continue;
+                }
+                let name = if item.name.trim().is_empty() {
+                    crate::engine::name_from(&reqwest::header::HeaderMap::new(), &url)
+                } else {
+                    crate::engine::sanitize(&item.name)
+                };
+                let identity = if item.identity.covers(&url) {
+                    item.identity
+                } else {
+                    crate::identity::Identity::default()
+                };
+                if crate::engine::queue_from_extension_with(url.clone(), name, identity) {
+                    inbox.mark_taken(&url);
+                    accepted += 1;
+                } else {
+                    refused.push(url);
+                }
+            }
+            let (status, text) = json(
+                200,
+                serde_json::json!({ "ok": true, "accepted": accepted, "refused": refused }),
+            );
+            respond_cors(socket, status, "application/json", text.as_bytes(), cors).await
+        }
+
         _ => respond_cors(socket, 404, "application/json", br#"{"ok":false,"error":"no such endpoint"}"#, cors).await,
     }
 }

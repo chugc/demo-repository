@@ -4,6 +4,22 @@ The half of the app that lives in the browser. The app downloads; the extension
 is what *notices* things worth downloading, including the links a page never
 offers as a link.
 
+## One press, all of it
+
+The extension is the way this app is meant to be used, not a side door. On a page
+with twelve handouts you should not be clicking twelve times:
+
+| Where | What one press does |
+| --- | --- |
+| Popup → **Get all** | Every waiting link goes to the app in **one** `POST /extension/download-all`, each with its own host's session. |
+| Popup → **Catch this page** | Scrapes the page (links, `<a download>`, `?dl=`, players, everything the page already fetched), then sends all of it — no list-then-click step. |
+| Right-click → **Catch every file on this page** | Same scrape and send, without opening the popup. |
+| On-page badge → **Send all** | The floating panel's list, sent in one go. |
+
+The app reports `{accepted, refused}` for the batch, so "sent 11 of 12" is a
+number rather than a hope — a single private or malformed link does not lose the
+other eleven.
+
 ## What it does, in the order it matters
 
 | | |
