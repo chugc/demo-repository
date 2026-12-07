@@ -174,6 +174,15 @@ run of the [download manager workflow](../.github/workflows/dm.yml):
 
 ## What is deliberately not here
 
+* **1080p becomes one file when the machine has ffmpeg.** YouTube serves 1080p
+  and above as a video-only track plus separate audio. With `ffmpeg` on `PATH`
+  (or in `C:\ffmpeg\bin`), both tracks are downloaded and joined with
+  `-c copy` — no re-encode, a container rewrite that takes a second and cannot
+  lose quality — and the two intermediates are deleted. Without it, the 1080p row
+  says *"two files; install ffmpeg to join them"* instead of promising a single
+  file, and the note carries the exact command. Nothing is bundled: a static
+  ffmpeg is 80–120 MB, which would undo the one number this app is proud of.
+  See [`src/mux.rs`](src/mux.rs).
 * **A watch page is supported, and its limits are named.** Paste a YouTube
   `/watch`, `/shorts/`, `/live/` or `youtu.be` link into the window and it reads
   the player data out of the page (`dm/src/ytdl.rs`), lists the qualities with

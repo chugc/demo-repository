@@ -14,6 +14,10 @@ pub mod hls;
 // session-protected link downloads here at all — see `identity.rs` for the rule
 // that headers never follow a redirect to another host.
 pub mod identity;
+// mux: joining a video-only track and its audio into one file, when the machine
+// has ffmpeg. Never bundles a muxer — see `mux.rs` for why and for what the
+// window says when there is none.
+pub mod mux;
 pub mod paths;
 pub mod state;
 // ytdl: a YouTube *watch page* is not a file either. This reads the player data

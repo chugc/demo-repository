@@ -119,6 +119,9 @@
         saveSettings: (s) => ipc.invoke('set_settings', { settings: s }),
         probe: (url) => ipc.invoke('probe', { url }),
         videoOptions: (url) => ipc.invoke('video_options', { url }),
+        // Whether ffmpeg is here decides what a 1080p row promises: one file, or
+        // two and a command. The row must not promise what the machine cannot do.
+        canJoin: () => ipc.invoke('can_join').catch(() => false),
         start: (task, folder) => ipc.invoke('start', { task, folder: folder || null }),
         pause: (id) => ipc.invoke('pause', { id }),
         cancel: (id) => ipc.invoke('cancel', { id }),
@@ -462,6 +465,9 @@
     // place in the window that knows the difference, so the rest of the dialog
     // keeps working for an ordinary file.
     let pickedVideo = null;
+    // Set per dialog open: whether this machine can mux a video-only track with
+    // its audio, which changes what the 1080p row says it will produce.
+    let videoJoinable = false;
     const qualityBox = el('div', { class: 'qualities', hidden: 'hidden' });
 
     const showQualities = async (url) => {
@@ -469,7 +475,8 @@
       qualityBox.hidden = false;
       qualityBox.append(el('div', { class: 'hint', text: 'Reading the page…' }));
       try {
-        const opts = await backend.videoOptions(url);
+        const [opts, canJoin] = await Promise.all([backend.videoOptions(url), backend.canJoin().catch(() => false)]);
+        videoJoinable = !!canJoin;
         // The "Save as" line must match what will actually land in the folder:
         // .m4a for an audio-only row, .mp4 for a pair (the file ffmpeg makes),
         // .mp4 for a single playable stream.
@@ -478,7 +485,18 @@
         const rows = opts.choices.map((c, i) => {
           const input = el('input', { type: 'radio', name: 'quality', value: String(i) });
           if (i === 0) input.checked = true;
-          const row = el('label', { class: 'quality' }, [input, el('span', { text: c.label })]);
+          // A pair row says what it will actually produce on *this* machine: one
+          // file when ffmpeg is present, two files plus the command when it is
+          // not. Promising "1080p, one file" without a muxer is the trap.
+          // Keep the resolution (the reason to pick this row) and replace only the
+          // tail that described the tracks.
+          const qualityPart = (c.label || '').split(' — ')[0];
+          const label = c.pair_url && !videoJoinable
+            ? `${qualityPart} — video and audio as two files; install ffmpeg to join them`
+            : c.pair_url
+              ? `${qualityPart} — one file, joined with ffmpeg`
+              : c.label;
+          const row = el('label', { class: 'quality' }, [input, el('span', { text: label })]);
           input.addEventListener('change', () => {
             pickedVideo = c;
             nameInput.value = nameFor(c);
@@ -549,6 +567,17 @@
         if (pickedVideo && pickedVideo.url) {
           const base = (name || 'video').replace(/\.[a-z0-9]{2,5}$/i, '');
           closeDialog();
+          if (pickedVideo.pair_url && videoJoinable) {
+            // ffmpeg is here, so the engine fetches both tracks, joins them and
+            // reports one row from start to finish. That is the "1080p as one
+            // file" path every competing site has.
+            // The URL is the watch page, not a stream: the engine reads the page
+            // itself and takes the pair, so the row survives a reload and the
+            // resume record is keyed by the page rather than a URL that expires.
+            startTask(raw, { name: `${base}.mp4`, parts: 1, folder });
+            toast(`Downloading ${base}.mp4 at the quality you picked — the two tracks are joined when they finish.`);
+            return;
+          }
           if (pickedVideo.pair_url) {
             // 1080p and up is served as two tracks. Downloading only the video
             // would leave a silent file and an ffmpeg command with nothing to
@@ -979,6 +1008,10 @@
       // What a watch page would answer, so the quality picker can be looked at
       // (and tested) without a network. The note is the real one: a 1080p
       // download that leaves a silent file is the trap this UI avoids.
+      // In the demo (a plain browser, no ffmpeg) the honest answer is "no", so the
+      // picker shows the two-file wording — the path a machine without ffmpeg
+      // sees, which is the one that must not promise a single file.
+      canJoin: async () => false,
       videoOptions: async () => ({
         title: 'Lecture 7 — partial derivatives (demo)',
         author: 'Chunarughat Govt. College',

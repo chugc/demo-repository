@@ -5,7 +5,7 @@
 //! is plain HTML/CSS/JS in `ui/` and talks over the commands below.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use download_manager::{bridge, engine, identity, paths, state, ytdl};
+use download_manager::{bridge, engine, identity, mux, paths, state, ytdl};
 
 use std::sync::{Arc, Mutex};
 
@@ -102,6 +102,16 @@ fn save_tasks(tasks: Vec<serde_json::Value>) -> Result<(), String> {
 #[tauri::command]
 async fn video_options(url: String) -> Result<ytdl::Options, String> {
     engine::video_for_ui(&url).await
+}
+
+/// Whether this machine can join a video-only track and its audio into one file.
+///
+/// The dialog uses it to label the 1080p row honestly: "one file" when ffmpeg is
+/// there, "two files + the command" when it is not. A single flag rather than the
+/// path, because the window has no business showing a filesystem path.
+#[tauri::command]
+fn can_join() -> bool {
+    mux::find().is_some()
 }
 
 #[tauri::command]
@@ -485,6 +495,7 @@ fn main() {
             set_settings,
             probe,
             video_options,
+            can_join,
             load_tasks,
             save_tasks,
             start,
