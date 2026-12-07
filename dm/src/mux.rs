@@ -95,19 +95,32 @@ pub async fn join(video: &Path, audio: &Path, out: &Path) -> Result<PathBuf, Str
         }
     }
 
-    let mut command = tokio::process::Command::new(&ffmpeg);
-    command
-        .args(args(video, audio, out))
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        // Windows: a console window flashing up behind the app for one second is
-        // the kind of detail that makes an app feel broken.
-        .creation_flags_hidden();
-
-    let output = command
-        .output()
+    // `std::process`, on a blocking thread.
+    //
+    // Not `tokio::process`: that needs tokio's `process` feature, which this
+    // workspace does not enable, and a join is one short-lived child whose whole
+    // duration is a `-c copy` pass — there is nothing to multiplex. Blocking one
+    // worker for a second is cheaper than a feature that exists to stream a
+    // child's output, which this never reads while it runs.
+    let mut args_v = args(video, audio, out);
+    // The closure must be `'static + Send` for `spawn_blocking`, so the path is
+    // moved in rather than borrowed.
+    let ffmpeg = ffmpeg.clone();
+    let run = move || {
+        let mut command = std::process::Command::new(&ffmpeg);
+        command
+            .args(std::mem::take(&mut args_v))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            // Windows: a console window flashing up behind the app for a second
+            // is the kind of detail that makes an app feel broken.
+            .hidden();
+        command.output()
+    };
+    let output = tokio::task::spawn_blocking(run)
         .await
+        .map_err(|e| format!("ffmpeg could not be run ({e})"))?
         .map_err(|e| format!("ffmpeg could not be started ({e})"))?;
 
     if !output.status.success() {
@@ -130,13 +143,14 @@ pub async fn join(video: &Path, audio: &Path, out: &Path) -> Result<PathBuf, Str
 /// `CREATE_NO_WINDOW`, only on Windows. A tiny trait so the call site above reads
 /// the same on every platform.
 trait Hidden {
-    fn creation_flags_hidden(&mut self) -> &mut Self;
+    fn hidden(&mut self) -> &mut Self;
 }
 
-impl Hidden for tokio::process::Command {
-    fn creation_flags_hidden(&mut self) -> &mut Self {
+impl Hidden for std::process::Command {
+    fn hidden(&mut self) -> &mut Self {
         #[cfg(windows)]
         {
+            use std::os::windows::process::CommandExt;
             // 0x08000000 = CREATE_NO_WINDOW.
             self.creation_flags(0x0800_0000);
         }
