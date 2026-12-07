@@ -277,7 +277,10 @@ const rowsBefore = await count('.row');
 // because one file would be silent and the ffmpeg line would have nothing to join.
 await page.evaluate(() => {
   const rows = [...document.querySelectorAll('.dialog .quality')];
-  const pair = rows.find((r) => /video only/.test(r.innerText));
+  // Match the resolution, not the explanatory tail: that tail is exactly what
+  // changes between "one file" and "two files", so keying on it made this test
+  // brittle to the very thing it is checking.
+  const pair = rows.find((r) => /1080p/.test(r.innerText));
   const input = pair?.querySelector('input');
   if (input) { input.checked = true; input.dispatchEvent(new Event('change', { bubbles: true })); }
 });
