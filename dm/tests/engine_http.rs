@@ -302,6 +302,7 @@ fn task(url: &str, parts: u32, id: &str) -> Task {
         ranges: vec![],
         status: "queued".into(),
         folder: String::new(),
+        identity: Default::default(),
     }
 }
 
@@ -379,7 +380,7 @@ fn the_engine_can_reach_the_fake_cdn_with_one_request() {
         let _guard = serial();
         let cdn = start_cdn(body(2048), Behaviour::default()).await;
         let url = cdn.url("probe.bin");
-        let probed = tokio::time::timeout(Duration::from_secs(5), engine::probe(&url))
+        let probed = tokio::time::timeout(Duration::from_secs(5), engine::probe(&url, &Default::default()))
             .await
             .expect("probe did not return within 5 s — the client is stuck, not the server");
         let probed = probed.expect("probe failed");

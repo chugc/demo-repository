@@ -55,6 +55,26 @@ page ──download──▶ chrome.downloads ──▶ service worker
                                    app (127.0.0.1:8787) ──▶ engine ──▶ file
 ```
 
+### The browser's session goes with the link
+
+A file behind a portal login has no public URL: fetched anonymously it is a 403,
+which is why a plain link opener fails where IDM succeeds. IDM succeeds because it
+forwards the browser's own session, and so does this.
+
+`chrome.webRequest.onSendHeaders` fires after the browser has decided what to
+send, so `Cookie`, `Referer`, `User-Agent` and `Authorization` are readable
+there. They are kept per host, and attached to the hand-off body as
+`{"identity": {"host": …, "headers": [[name, value], …]}}`.
+
+What keeps that from being a cookie leak:
+
+| Rule | Why |
+| --- | --- |
+| A fixed allow-list — seven names, never `Range`, `Host`, `Content-Length`, `Connection` or `Sec-Fetch-*` | Those describe *that* request. Replaying them describes a different one: a forwarded `Content-Length` is a corrupt download, and a forwarded `Range` is one part of a file where a whole one was wanted. |
+| Identities are keyed by host, and applied only to that exact host | A sub-domain is a different jar, and a redirect to another host is otherwise the natural way a session escapes. The app re-checks this on arrival (`dm/src/identity.rs`) rather than trusting the extension. |
+| Values are re-filtered in Rust on deserialisation | The hand-off body is not a trusted format. Control characters are stripped, the allow-list is re-applied, and the length is bounded — so a compromised extension cannot inject a header through JSON. |
+| Nothing is shown or logged | The popup displays *which hosts* have a session, never a value. There is no UI that prints a cookie. |
+
 The bridge refuses every `Origin` that is not `chrome-extension://…`,
 `moz-extension://…` or the app's own window, so an open web page cannot read the
 list or queue a download. A `POST` is preflighted, which is where that is
@@ -83,3 +103,7 @@ than a silent green tick.
 - **DRM-protected video is not downloadable**, by design and by law.
 - **`blob:` and `data:` downloads** cannot be handed to the app; they are offered
   to the browser instead.
+- **Session forwarding is not a cookie jar.** It covers the requests the browser
+  actually makes while you are on a page. A link whose session has already
+  expired, or a signed URL that has timed out, still fails — and the app says so
+  with the server's own refusal rather than pretending.

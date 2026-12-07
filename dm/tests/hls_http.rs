@@ -170,7 +170,7 @@ async fn a_master_playlist_becomes_one_file_in_order() {
     let (log, emit) = collect();
     let dest = dir.join("lecture.mp4");
     let (playlist, live) = media_playlist(&url).await;
-    let out = hls::download("hls1", &url, &dest, playlist, 0, Arc::new(Control::default()), emit)
+    let out = hls::download("hls1", &url, &dest, playlist, 0, Arc::new(Control::default()), emit, Arc::new(Default::default()))
         .await
         .expect("the playlist downloads");
     assert!(!live, "a playlist with ENDLIST is not live");
@@ -201,7 +201,7 @@ async fn a_drm_stream_is_refused_with_a_sentence_and_leaves_no_file() {
     let url = format!("http://127.0.0.1:{}/drm.m3u8", stage.port);
     let (playlist, _) = media_playlist(&url).await;
     let (log, emit) = collect();
-    let err = hls::download("hls2", &url, &dir.join("protected.mp4"), playlist, 0, Arc::new(Control::default()), emit)
+    let err = hls::download("hls2", &url, &dir.join("protected.mp4"), playlist, 0, Arc::new(Control::default()), emit, Arc::new(Default::default()))
         .await
         .expect_err("DRM must not be downloaded");
     assert!(format!("{err}").contains("DRM"), "{err}");
@@ -227,7 +227,7 @@ async fn a_playlist_that_cannot_be_read_says_which_step_failed() {
     );
     playlist.live = false;
     let (log, emit) = collect();
-    let err = hls::download("hls3", &url, &dir.join("x.mp4"), playlist, 0, Arc::new(Control::default()), emit)
+    let err = hls::download("hls3", &url, &dir.join("x.mp4"), playlist, 0, Arc::new(Control::default()), emit, Arc::new(Default::default()))
         .await
         .expect_err("a missing variant is not a download");
     let text = format!("{err}").to_lowercase();
@@ -250,7 +250,7 @@ async fn a_live_playlist_is_followed_until_it_ends() {
     std::fs::create_dir_all(&dir).unwrap();
     let dest = dir.join("live.mp4");
     let (_, emit) = collect();
-    let out = hls::download("live", &url, &dest, playlist, 0, Arc::new(Control::default()), emit)
+    let out = hls::download("live", &url, &dest, playlist, 0, Arc::new(Control::default()), emit, Arc::new(Default::default()))
         .await
         .expect("the live stream finishes");
     let bytes = std::fs::read(&out).expect("file");
@@ -276,7 +276,7 @@ async fn a_paused_stream_keeps_its_segments_and_resumes_them() {
     control.paused.store(true, Ordering::Relaxed);
     let playlist = hls::parse(&url, &hls::fetch_text_for_test(&url).await.expect("playlist"));
     let (_, emit) = collect();
-    let part = hls::download("p", &url, &dest, playlist, 0, control, emit)
+    let part = hls::download("p", &url, &dest, playlist, 0, control, emit, Arc::new(Default::default()))
         .await
         .expect("pause is not an error");
     assert_eq!(part, dir.join("paused.mp4.part"));
@@ -287,7 +287,7 @@ async fn a_paused_stream_keeps_its_segments_and_resumes_them() {
     // part file alone instead of claiming the file was done.
     let playlist = hls::parse(&url, &hls::fetch_text_for_test(&url).await.expect("playlist"));
     let (log, emit) = collect();
-    let out = hls::download("p", &url, &dest, playlist, 0, Arc::new(Control::default()), emit)
+    let out = hls::download("p", &url, &dest, playlist, 0, Arc::new(Control::default()), emit, Arc::new(Default::default()))
         .await
         .expect("the run after a pause finishes");
     let bytes = std::fs::read(&out).expect("file");

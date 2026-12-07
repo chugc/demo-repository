@@ -51,6 +51,21 @@ would mean something got bundled that should not be. The full Windows artifact
   `Content-Disposition: attachment` — so the browser's Save dialog works. Loopback,
   link-local and private addresses are refused, so the bridge cannot be turned
   into a way to read a local service from a web page.
+* **The browser's own session goes with the link.** This is the capability that
+  separates a download manager from a link opener, and the one IDM was always
+  right about: a handout behind a portal login has no public URL, so a fresh
+  request is a 403. The extension reads the headers the browser *already sent*
+  (`onSendHeaders`: `Cookie`, `Referer`, `User-Agent`, `Authorization`) and hands
+  them over with the link; the app sends them, so the file downloads exactly as
+  it would in the tab. Three rules bound it: only a fixed allow-list of headers
+  is ever carried (never `Content-Length`, `Range`, `Host` or hop-by-hop ones),
+  a session is only ever applied to the host it came from — a redirect to
+  another host gets a plain request — and the value is re-filtered in Rust on
+  arrival, so a malformed or hostile extension cannot inject one. Nothing is
+  stored beyond what is needed for the next hand-off, and the popup shows which
+  hosts it has a session for (hosts only, never a cookie value).
+  See [`src/identity.rs`](src/identity.rs) and `tests/identity_http.rs`, which
+  serves a 403-until-authenticated file from a real socket and downloads it.
 * **The extension.** `dm/extension` watches the browser (`chrome.downloads`,
   `chrome.webRequest`), takes a download over by asking the app on
   `127.0.0.1:8787`, falls back to the browser if the app is closed, and lists
@@ -65,7 +80,7 @@ would mean something got bundled that should not be. The full Windows artifact
 ## Test
 
 ```bash
-cargo test --all                       # 15 unit + 12 engine HTTP + 7 extension HTTP
+cargo test --all                       # unit + engine/extension/identity HTTP tests
 node ../scripts/dm-ui-test.mjs         # 33 checks on the window in Chromium
 node ../scripts/dm-extension-test.mjs  # the extension: classifier here, browser in CI
 ```

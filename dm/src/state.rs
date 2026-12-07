@@ -28,6 +28,11 @@ pub struct Task {
     pub status: String,
     #[serde(default)]
     pub folder: String,
+    /// The browser's cookie/referer/UA for this host, when the extension caught
+    /// the link. Empty for anything typed into the window. Skipped on the wire
+    /// when empty, so existing task files and the demo are unchanged.
+    #[serde(default, skip_serializing_if = "crate::identity::Identity::is_empty")]
+    pub identity: crate::identity::Identity,
 }
 
 /// What is already on disk for a URL: where the file is, how big it is, and how

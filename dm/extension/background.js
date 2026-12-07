@@ -20,7 +20,7 @@
  * Everything here is event-driven and must survive being killed every 30
  * seconds; nothing may live only in a module variable.
  */
-import { classifyResponse, fileNameFromDisposition, humanSize, isWatchPage } from './lib/capture.js';
+import { classifyResponse, fileNameFromDisposition, handoffBody, humanSize, identityFrom, isWatchPage } from './lib/capture.js';
 
 /** Where the app listens. The app's bridge and this must agree — a mismatch here
  *  was, in an earlier version, the reason a hand-off silently never happened. */
@@ -32,6 +32,7 @@ const KEY = {
   caught: 'dm.caught',
   seenApp: 'dm.seenApp',
   handoffs: 'dm.handoffs',
+  identity: 'dm.identity',
 };
 
 /** Defaults that make the extension useful the moment it is installed. */
@@ -127,6 +128,45 @@ async function remember(item) {
   return list;
 }
 
+/**
+ * The headers a session lives in, chosen by `identityFrom` in `lib/capture.js`.
+ *
+ * This is the whole reason a download manager beats a link: the browser is
+ * already authenticated, so its `Cookie`/`Referer`/`User-Agent` make a protected
+ * file work. What is kept, and what must never be, is decided in one place and
+ * re-checked in Rust — see `lib/capture.js#identityFrom` and
+ * `dm/src/identity.rs`.
+ */
+
+/** Identities are per host, so they are stored under it and never merged across. */
+async function saveIdentity(host, headers) {
+  if (!host || !headers.length) return;
+  const stored = await chrome.storage.local.get(KEY.identity);
+  const map = stored[KEY.identity] && typeof stored[KEY.identity] === 'object' ? stored[KEY.identity] : {};
+  map[host] = { headers, at: Date.now() };
+  // Bounded: a browser left open for a week visits thousands of hosts, and a
+  // storage entry per host is not why this extension exists.
+  const keys = Object.keys(map);
+  if (keys.length > 120) {
+    keys.sort((a, b) => (map[a].at || 0) - (map[b].at || 0));
+    for (const k of keys.slice(0, keys.length - 120)) delete map[k];
+  }
+  await chrome.storage.local.set({ [KEY.identity]: map });
+}
+
+async function identityFor(url) {
+  let host = '';
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return undefined;
+  }
+  const stored = await chrome.storage.local.get(KEY.identity);
+  const hit = (stored[KEY.identity] || {})[host];
+  if (!hit || !Array.isArray(hit.headers) || !hit.headers.length) return undefined;
+  return { host, headers: hit.headers };
+}
+
 async function forget(url) {
   const list = (await getCaught()).filter((x) => x.url !== url);
   await chrome.storage.local.set({ [KEY.caught]: list });
@@ -217,9 +257,17 @@ async function bridgeLink(url, name) {
 
 /** Hand a download to the app: it downloads, the extension just reports. */
 async function handToApp(url, name) {
+  // The browser's headers for this host, so a session-protected file downloads
+  // the way it would in the browser. `undefined` when nothing was captured, and
+  // the app then sends a plain request exactly as before.
+  const identity = await identityFor(url).catch(() => undefined);
   const res = await fetchWithTimeout(
     `${APP}/extension/download`,
-    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, name }) },
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(handoffBody(url, name, identity ? { [identity.host]: identity } : {})),
+    },
     2000,
   );
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `app ${res.status}`);
@@ -380,6 +428,46 @@ chrome.webRequest.onHeadersReceived.addListener(
   ['responseHeaders', 'extraHeaders'],
 );
 
+/**
+ * The browser's own headers for a request — the one thing that makes a
+ * session-protected link downloadable.
+ *
+ * `onSendHeaders` (not `onBeforeSendHeaders`) is the right event: it fires after
+ * the browser has decided what it will send, so `Cookie` and `Referer` are
+ * present, and it cannot be used to modify anything. `extraHeaders` is required
+ * for `Cookie` to appear at all in MV3.
+ *
+ * The headers are stored per host and only kept for a while: this is a hand-off
+ * mechanism, not a cookie jar. Nothing here is forwarded to the app unless the
+ * user actually asks for that file.
+ */
+chrome.webRequest.onSendHeaders.addListener(
+  (details) => {
+    try {
+      if (details.tabId < 0) return; // not a page: our own bridge traffic
+      if (!/^https?:/i.test(details.url)) return;
+      // Cheap gate first: only requests that could be a download.
+      const type = details.type;
+      if (!['main_frame', 'sub_frame', 'media', 'object', 'xmlhttprequest', 'other'].includes(type)) return;
+      let host = '';
+      try {
+        host = new URL(details.url).hostname.toLowerCase();
+      } catch {
+        return;
+      }
+      const headers = identityFrom(details.requestHeaders || []);
+      // A `Cookie` is what this is for; a bare `User-Agent` alone is worth
+      // keeping too (some CDNs check it), but not worth a write per image.
+      if (!headers.length) return;
+      saveIdentity(host, headers).catch(() => {});
+    } catch {
+      /* a page must never see this throw */
+    }
+  },
+  { urls: ['<all_urls>'], types: ['main_frame', 'sub_frame', 'media', 'object', 'xmlhttprequest', 'other'] },
+  ['requestHeaders', 'extraHeaders'],
+);
+
 // --------------------------------------------------------------- popup API
 /**
  * The popup, the content script and the context menu all talk to the worker
@@ -390,8 +478,24 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
     switch (msg?.type) {
       case 'dm:state': {
-        const [settings, list, seen] = await Promise.all([getSettings(), getCaught(), appPresent(true)]);
-        reply({ ok: true, settings, list, app: { up: seen, port: APP_PORT }, tabUrl: sender?.tab?.url || '' });
+        const [settings, list, seen, stored] = await Promise.all([
+          getSettings(),
+          getCaught(),
+          appPresent(true),
+          chrome.storage.local.get(KEY.identity),
+        ]);
+        // Which hosts the extension has a session for. Not the headers — the
+        // popup never needs a cookie value, and a value that is never passed is
+        // a value that cannot be logged.
+        const signedIn = Object.keys(stored[KEY.identity] || {}).sort();
+        reply({
+          ok: true,
+          settings,
+          list,
+          signedIn,
+          app: { up: seen, port: APP_PORT },
+          tabUrl: sender?.tab?.url || '',
+        });
         return;
       }
       case 'dm:settings': {

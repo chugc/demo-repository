@@ -632,7 +632,22 @@
           el('div', { class: 'caught-row' }, [
             el('div', { class: 'meta' }, [
               el('div', { class: 'name', text: c.name || c.url.split('/').pop().split('?')[0] || 'download' }),
-              el('div', { class: 'hint', text: [c.kind, fmtBytes(c.size), fmtAgo(c.seenAt), c.pageUrl ? new URL(c.pageUrl).host : ''].filter(Boolean).join(' · ') }),
+              el('div', {
+                class: 'hint',
+                text: [
+                  c.kind,
+                  fmtBytes(c.size),
+                  // The one fact that explains why this link works here when it
+                  // would 403 in a fresh client: the browser's own session goes
+                  // with it.
+                  c.identity?.headers?.length ? 'browser session' : '',
+                  fmtAgo(c.seenAt),
+                  c.pageUrl ? new URL(c.pageUrl).host : '',
+                ].filter(Boolean).join(' · '),
+                title: c.identity?.headers?.length
+                  ? `Downloaded with the browser's own session for ${c.identity.host} (cookie, referer, user-agent). Never sent to another host.`
+                  : '',
+              }),
             ]),
             el('button', {
               class: 'primary small',
@@ -654,6 +669,10 @@
                   // A playlist is not a file: no size, and the row keeps the
                   // stripe instead of a bar that pretends to know.
                   stream: !!c.stream,
+                  // A session-protected link was caught with the browser's own
+                  // headers; without them the app's request is anonymous and the
+                  // server answers 403. Only for the host they belong to.
+                  ...(c.identity?.headers?.length ? { identity: c.identity } : {}),
                   startedAt: Date.now(),
                 };
                 upsert(task);
@@ -1037,7 +1056,18 @@
       caughtLinks: async () => ({
         waiting: 2,
         links: [
-          { url: 'https://files.cgc.edu.bd/handbook-2026.zip', name: 'handbook-2026.zip', kind: 'archive', size: 18_400_000, pageUrl: 'https://cgc.edu.bd/notice', seenAt: Date.now() - 120_000 },
+          // This one was caught behind a sign-in, so it carries the browser's
+          // session: the row says "browser session" and the download would 403
+          // without it. The other one is a plain public link.
+          {
+            url: 'https://portal.cgc.edu.bd/files/handbook-2026.zip',
+            name: 'handbook-2026.zip',
+            kind: 'archive',
+            size: 18_400_000,
+            pageUrl: 'https://portal.cgc.edu.bd/notice',
+            seenAt: Date.now() - 120_000,
+            identity: { host: 'portal.cgc.edu.bd', headers: [['cookie', 'sid=demo'], ['referer', 'https://portal.cgc.edu.bd/notice']] },
+          },
           { url: 'https://media.cgc.edu.bd/lecture/week-7.mp4', name: 'week-7.mp4', kind: 'video', size: 240_000_000, pageUrl: 'https://cgc.edu.bd/courses', seenAt: Date.now() - 900_000 },
         ],
       }),

@@ -70,6 +70,21 @@ header .who b { font-size: 12.5px; font-weight: 650; letter-spacing: -0.01em; }
 .settings input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px; }
 .note { margin: 2px 0 0; font-size: 10.5px; color: var(--text-3); }
 
+/* The session line: a fact about capability, not a decoration. Muted, because
+   it is reassurance rather than something to act on. */
+.session {
+  margin: 0 10px 2px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .tabs { display: flex; gap: 4px; padding: 8px 10px 0; }
 .tabs button {
   flex: 1; padding: 5px 6px; font-size: 11px; cursor: pointer; border-radius: 7px;

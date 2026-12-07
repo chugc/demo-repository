@@ -217,6 +217,11 @@ await page.waitForSelector('.dialog');
 await new Promise((r) => setTimeout(r, 300));
 const listed = await page.evaluate(() => [...document.querySelectorAll('.caught-row')].map((r) => r.innerText));
 check('the caught-links panel lists the extension\'s links', listed.length >= 1, listed.join(' | '));
+// A link caught behind a sign-in is downloadable because the browser's own
+// session goes with it; the panel has to say so, or the row looks ordinary and a
+// 403 later looks like a bug.
+check('a link caught with a browser session says so', listed.some((r) => /browser session/i.test(r)), listed.join(' | '));
+check('a public link does not claim a session', listed.some((r) => /week-7/.test(r) && !/browser session/i.test(r)), listed.join(' | '));
 await page.evaluate(() => {
   const row = [...document.querySelectorAll('.caught-row')].find((r) => /week-7/.test(r.innerText));
   [...row.querySelectorAll('button')].find((b) => /download/i.test(b.innerText))?.click();
