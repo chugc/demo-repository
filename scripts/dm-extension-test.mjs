@@ -29,7 +29,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 
-import { classifyResponse, extensionOf, fileNameFromDisposition, fileNameOf, kindOf, humanSize, isWatchPage } from '../dm/extension/lib/capture.js';
+import { classifyResponse, extensionOf, fileNameFromDisposition, fileNameOf, handoffBody, identityFrom, kindOf, humanSize, isWatchPage } from '../dm/extension/lib/capture.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXT = path.join(ROOT, 'dm/extension');
@@ -125,6 +125,54 @@ check('every file it names exists', (() => {
 check('the shared logic is loaded before the content script', manifest.content_scripts[0].js[0] === 'lib/capture.js');
 check('it asks for the permissions it actually uses', ['downloads', 'webRequest', 'storage', 'contextMenus'].every((p) => manifest.permissions.includes(p)));
 check('and for nothing it does not use', !manifest.permissions.some((p) => ['cookies', 'notifications', 'history', 'tabs'].includes(p)), JSON.stringify(manifest.permissions));
+// Session forwarding reads the headers of a request the browser is already
+// making. That needs `webRequest`, not the `cookies` API — and asking for
+// `cookies` would grant read access to every cookie in the profile, which is a
+// far larger power than reading one request's own header.
+check('a session is read from webRequest, never from the cookies API', manifest.permissions.includes('webRequest') && !manifest.permissions.includes('cookies'), JSON.stringify(manifest.permissions));
+
+
+// ------------------------------------------------------- session forwarding
+// The IDM case: a file only a signed-in browser can fetch. The extension must
+// carry exactly the headers a session needs, and nothing that describes a
+// different request.
+check('a session carries its cookie, referer and user-agent', (() => {
+  const id = identityFrom([
+    { name: 'Cookie', value: 'sid=abc; theme=dark' },
+    { name: 'Referer', value: 'https://portal.example.edu/course/7' },
+    { name: 'User-Agent', value: 'Mozilla/5.0 (Windows NT 10.0)' },
+  ]);
+  return id.length === 3 && id[0][1] === 'sid=abc; theme=dark';
+})());
+check('framing and hop-by-hop headers are never forwarded', (() => {
+  const id = identityFrom([
+    { name: 'Content-Length', value: '999' },
+    { name: 'Range', value: 'bytes=0-99' },
+    { name: 'Host', value: 'evil.example' },
+    { name: 'Connection', value: 'keep-alive' },
+    { name: 'Sec-Fetch-Site', value: 'same-origin' },
+    { name: 'Transfer-Encoding', value: 'chunked' },
+  ]);
+  return id.length === 0;
+})());
+check('an oversized cookie is dropped, not truncated into a broken session', (() => {
+  const id = identityFrom([{ name: 'cookie', value: 'a'.repeat(9000) }, { name: 'referer', value: 'https://x/' }]);
+  return id.length === 1 && id[0][0] === 'referer';
+})());
+check('the hand-off body names the host, and only that host\'s headers', (() => {
+  const identities = {
+    'portal.example.edu': { headers: [['cookie', 'sid=abc']] },
+  };
+  const mine = handoffBody('https://portal.example.edu/a.pdf', 'a.pdf', identities);
+  const other = handoffBody('https://elsewhere.org/a.pdf', 'a.pdf', identities);
+  return mine.identity?.host === 'portal.example.edu'
+    && mine.identity.headers[0][1] === 'sid=abc'
+    && other.identity === undefined;
+})());
+check('a link with nothing captured sends the old, plain body', (() => {
+  const body = handoffBody('https://x.org/a.zip', 'a.zip', {});
+  return body.url === 'https://x.org/a.zip' && body.name === 'a.zip' && body.identity === undefined;
+})());
 
 // The watch page: a page, not a file, but the one page this is for. The popup
 // offers it; the app turns it into a stream. The classifier must never call a

@@ -13,7 +13,7 @@
 const send = (msg) => chrome.runtime.sendMessage(msg).catch((err) => ({ ok: false, error: String(err) }));
 
 const $ = (id) => document.getElementById(id);
-let state = { list: [], settings: {}, app: { up: false }, tabUrl: '' };
+let state = { list: [], settings: {}, app: { up: false }, tabUrl: '', signedIn: [] };
 let tab = 'file';
 let scanning = false;
 
@@ -40,6 +40,24 @@ function renderState() {
   el.textContent = state.app.up
     ? `App connected on 127.0.0.1:${state.app.port || 8787}`
     : `App not running — the browser will save files`;
+}
+
+/**
+ * The one line that says why this is not just a link opener: on these hosts the
+ * app can send the browser's own session, so a file behind a login downloads.
+ * Hosts only, never a header value — the popup has no reason to hold a cookie.
+ */
+function renderSession() {
+  const el = $('session');
+  if (!el) return;
+  const hosts = state.signedIn || [];
+  el.textContent = hosts.length
+    ? `Session forwarding on: ${hosts.slice(0, 3).join(', ')}${hosts.length > 3 ? ` +${hosts.length - 3}` : ''}`
+    : '';
+  el.title = hosts.length
+    ? 'These hosts answered a page with a sign-in. A file caught there is downloaded with the cookies the browser used, and only to that host.'
+    : '';
+  el.hidden = !hosts.length;
 }
 
 function renderTabs() {
@@ -167,8 +185,9 @@ async function refresh() {
     $('state').textContent = 'The extension’s worker is not answering — reload it from chrome://extensions';
     return;
   }
-  state = { ...state, ...res, list: res.list || [], settings: res.settings || {} };
+  state = { ...state, ...res, list: res.list || [], settings: res.settings || {}, signedIn: res.signedIn || [] };
   renderState();
+  renderSession();
   renderTabs();
   renderList();
   renderSettings();

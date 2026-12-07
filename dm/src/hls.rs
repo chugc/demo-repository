@@ -232,6 +232,7 @@ pub async fn download(
     max_height: u32,
     control: Arc<Control>,
     emit: Emit,
+    identity: Arc<crate::identity::Identity>,
 ) -> Result<PathBuf, EngineError> {
     let part_path = part_path_for(dest);
 
@@ -245,7 +246,7 @@ pub async fn download(
         // A master playlist never carries `#EXT-X-ENDLIST` — that tag belongs to
         // the media playlist inside it — so "live" is decided from the file the
         // hop lands on, not from the master.
-        let text = match fetch_text(&variant.url).await {
+        let text = match fetch_text(&variant.url, &identity).await {
             Ok(t) => t,
             Err(err) => {
                 // A variant that cannot be fetched is the stream's own playlist
@@ -366,12 +367,12 @@ pub async fn download(
                 return Ok(part_path);
             }
 
-            let bytes = match fetch_any(&segment.url).await {
+            let bytes = match fetch_any(&segment.url, &identity).await {
                 Ok(b) => b,
                 Err(err) => {
                     // One bad segment in a 600-segment stream must not throw the
                     // whole download away: retry once, then say which one failed.
-                    match fetch_any(&segment.url).await {
+                    match fetch_any(&segment.url, &identity).await {
                         Ok(b) => b,
                         Err(_) => {
                             let msg = format!("segment {} could not be fetched: {err}", done + 1);
@@ -422,7 +423,7 @@ pub async fn download(
             continue; // handled at the top of the loop
         }
         tokio::time::sleep(Duration::from_secs_f64((target as f64 / 2.0).clamp(1.0, 6.0))).await;
-        let text = match fetch_text(url).await {
+        let text = match fetch_text(url, &identity).await {
             Ok(t) => t,
             Err(err) => {
                 if idle_rounds > 8 {
@@ -496,11 +497,11 @@ pub async fn download(
 /// at `http://127.0.0.1:8787/...` and turn the downloader into a probe of the
 /// machine it runs on. The app already refuses a private address the user typed;
 /// the same rule has to hold for an address a playlist names.
-async fn fetch_any(url: &str) -> Result<Vec<u8>, String> {
+async fn fetch_any(url: &str, identity: &crate::identity::Identity) -> Result<Vec<u8>, String> {
     if !ALLOW_LOOPBACK.load(Ordering::Relaxed) && !is_public_http(url) {
         return Err(format!("refused a non-public address ({})", host_of(url)));
     }
-    fetch_bytes(url).await
+    fetch_bytes(url, identity).await
 }
 
 /// Test-only escape hatch for the guard above: the integration tests serve a
@@ -524,12 +525,16 @@ fn host_of(url: &str) -> String {
         .unwrap_or_else(|| "unknown".into())
 }
 
-async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
-    let res = client()
-        .get(url)
-        // A stream segment is served from the same place as the playlist; a
-        // referrer is what most CDNs want and none mind.
-        .header(reqwest::header::ACCEPT, "*/*")
+async fn fetch_bytes(url: &str, identity: &crate::identity::Identity) -> Result<Vec<u8>, String> {
+    let res = identity
+        .apply(
+            client()
+                .get(url)
+                // A stream segment is served from the same place as the playlist;
+                // a referrer is what most CDNs want and none mind.
+                .header(reqwest::header::ACCEPT, "*/*"),
+            url,
+        )
         .send()
         .await
         .map_err(|e| e.to_string())?;
@@ -546,15 +551,15 @@ async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
 
 /// A playlist as text. Playlists are UTF-8 by spec; a BOM or a stray byte must
 /// not lose the whole list, so this is lossy on purpose.
-async fn fetch_text(url: &str) -> Result<String, String> {
-    let bytes = fetch_any(url).await?;
+async fn fetch_text(url: &str, identity: &crate::identity::Identity) -> Result<String, String> {
+    let bytes = fetch_any(url, identity).await?;
     Ok(String::from_utf8_lossy(&bytes).to_string())
 }
 
 /// `fetch_text`, for the integration tests: a playlist is text, and a test that
 /// re-implements this fetch would not be testing the code that runs.
 pub async fn fetch_text_for_test(url: &str) -> Result<String, String> {
-    fetch_text(url).await
+    fetch_text(url, &crate::identity::Identity::default()).await
 }
 
 /// Replace the pending-segment list after `url` has been taken off it.

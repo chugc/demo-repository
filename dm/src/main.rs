@@ -238,10 +238,10 @@ fn caught_links(limit: Option<usize>) -> serde_json::Value {
 async fn drain_queue(app: &tauri::AppHandle) -> usize {
     let queued = bridge::take_queued();
     let n = queued.len();
-    for (url, name) in queued {
+    for (url, name, identity) in queued {
         let rt = app.state::<Runtime>();
         let folder = rt.settings.lock().unwrap().folder.clone();
-        let task = task_for_handoff(url, name, folder);
+        let task = task_for_handoff(url, name, folder, identity);
         // `start` only sets up the transfer and spawns it, so awaiting it is a
         // short wait, not the download.
         if let Err(err) = start(app.clone(), app.state::<Runtime>(), task, None).await {
@@ -286,7 +286,12 @@ fn name_for(url: &str, name: &str) -> String {
 /// The same app command the window uses, for a link the extension queued: the
 /// URL goes through the same public-address check and the same engine, so a
 /// hand-off cannot become a way to download `127.0.0.1`.
-fn task_for_handoff(url: String, name: String, folder: String) -> state::Task {
+fn task_for_handoff(
+    url: String,
+    name: String,
+    folder: String,
+    identity: crate::identity::Identity,
+) -> state::Task {
     state::Task {
         id: format!("x{}", uuid::Uuid::new_v4().simple()),
         name: name_for(&url, &name),
@@ -296,6 +301,10 @@ fn task_for_handoff(url: String, name: String, folder: String) -> state::Task {
         ranges: Vec::new(),
         status: "queued".into(),
         folder,
+        // The bridge already dropped an identity for another host; keeping the
+        // assignment here means a future caller of this function cannot pass one
+        // through by accident.
+        identity,
     }
 }
 
@@ -324,13 +333,13 @@ mod extension_handoff {
     fn a_playlist_link_is_queued_as_the_video_it_will_become() {
         // The extension names the stream `<stem>.mp4`; the app must not add a
         // second suffix, and a bare `.m3u8` name must become `.mp4` too.
-        let task = task_for_handoff("https://x/live/index.m3u8".into(), "class-7.mp4".into(), "D".into());
+        let task = task_for_handoff("https://x/live/index.m3u8".into(), "class-7.mp4".into(), "D".into(), Default::default());
         assert_eq!(task.name, "class-7.mp4");
         assert_eq!(task.size, 0);
         // With no name the URL's own last segment is used; the `.m3u8` → `.mp4`
         // rename is the engine's job (it is what opens the file), not the
         // queue's, so the name here is still the playlist's.
-        let task = task_for_handoff("https://x/live/index.m3u8".into(), "".into(), "D".into());
+        let task = task_for_handoff("https://x/live/index.m3u8".into(), "".into(), "D".into(), Default::default());
         assert_eq!(task.name, "index.m3u8");
         assert!(task.id.starts_with('x'));
     }
@@ -345,7 +354,10 @@ mod extension_handoff {
         bridge::push_queued("https://x/b.mp4".into(), "b.mp4".into());
         let taken = bridge::take_queued();
         assert_eq!(
-            taken,
+            taken
+                .iter()
+                .map(|(u, n, _)| (u.clone(), n.clone()))
+                .collect::<Vec<_>>(),
             vec![
                 ("https://x/a.zip".to_string(), "a.zip".to_string()),
                 ("https://x/b.mp4".to_string(), "b.mp4".to_string()),

@@ -174,7 +174,7 @@ async fn a_queued_download_waits_for_the_app_to_take_it() {
     assert_eq!(reply.status, 200, "{}", reply.head);
     let queued = bridge::take_queued();
     assert!(
-        queued.iter().any(|(u, n)| u == "https://files.example.com/handbook.zip" && n == "handbook.zip"),
+        queued.iter().any(|(u, n, _)| u == "https://files.example.com/handbook.zip" && n == "handbook.zip"),
         "the app must be handed the link and its name: {queued:?}"
     );
 }
@@ -186,4 +186,52 @@ async fn the_bridge_still_serves_its_old_endpoints() {
     let port = start_bridge().await;
     let health = request(port, "GET", "/health", &[], "").await;
     assert_eq!(health.status, 200);
+}
+
+#[tokio::test]
+async fn a_session_goes_with_the_link_but_only_to_its_own_host() {
+    let port = start_bridge().await;
+    let _ = bridge::take_queued(); // a previous test in this process may have left one
+
+    // The shape the extension sends after `onSendHeaders`.
+    let reply = request(
+        port,
+        "POST",
+        "/extension/download",
+        &[("Origin", EXT_ORIGIN), ("Content-Type", "application/json")],
+        r#"{"url":"https://portal.example.edu/files/handout.pdf","name":"handout.pdf","identity":{"host":"portal.example.edu","headers":[["cookie","sid=session-42"],["referer","https://portal.example.edu/course/7"],["content-length","999"]]}}"#,
+    )
+    .await;
+    assert_eq!(reply.status, 200, "{}", reply.head);
+    let queued = bridge::take_queued();
+    let (_, _, identity) = queued
+        .iter()
+        .find(|(u, _, _)| u.contains("handout.pdf"))
+        .expect("the link must be queued");
+    assert_eq!(identity.host, "portal.example.edu");
+    // The cookie and referer survive; the framing header never reaches the app.
+    assert_eq!(identity.get("cookie"), Some("sid=session-42"));
+    assert_eq!(identity.get("referer"), Some("https://portal.example.edu/course/7"));
+    assert_eq!(identity.get("content-length"), None, "framing headers are dropped on arrival too");
+
+    // A session addressed to another host is thrown away rather than stored: a
+    // link can be caught on one site and point at another.
+    let reply = request(
+        port,
+        "POST",
+        "/extension/download",
+        &[("Origin", EXT_ORIGIN), ("Content-Type", "application/json")],
+        r#"{"url":"https://cdn.other.org/a.zip","name":"a.zip","identity":{"host":"portal.example.edu","headers":[["cookie","sid=session-42"]]}}"#,
+    )
+    .await;
+    assert_eq!(reply.status, 200, "{}", reply.head);
+    let queued = bridge::take_queued();
+    let (_, _, identity) = queued
+        .iter()
+        .find(|(u, _, _)| u.contains("a.zip"))
+        .expect("the link must still be queued");
+    assert!(
+        identity.is_empty(),
+        "a cookie for another host must not travel with this link: {identity:?}"
+    );
 }

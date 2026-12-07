@@ -68,6 +68,10 @@ pub struct Caught {
     /// Set by the app when the link has been queued for download.
     #[serde(default)]
     pub taken: bool,
+    /// The browser's cookie/referer/UA for this link's host, as the extension
+    /// saw it. Empty when the extension could not read the request headers.
+    #[serde(default, skip_serializing_if = "crate::identity::Identity::is_empty")]
+    pub identity: crate::identity::Identity,
     /// A playlist the app has to join (HLS), not a file to save as it stands.
     /// Carried through the inbox so the window can show a stream row from the
     /// first click, before any progress event arrives.
@@ -233,23 +237,30 @@ pub fn is_public_http(url: &str) -> bool {
 /// function is a *different* static per function, so `push` and `take` would
 /// have their own queues and a hand-off would silently never arrive. A test
 /// caught exactly that.
-fn queued_links() -> &'static Mutex<Vec<(String, String)>> {
-    static QUEUED: OnceLock<Mutex<Vec<(String, String)>>> = OnceLock::new();
+fn queued_links() -> &'static Mutex<Vec<(String, String, crate::identity::Identity)>> {
+    static QUEUED: OnceLock<Mutex<Vec<(String, String, crate::identity::Identity)>>> = OnceLock::new();
     QUEUED.get_or_init(|| Mutex::new(Vec::new()))
 }
 
-pub fn take_queued() -> Vec<(String, String)> {
+pub fn take_queued() -> Vec<(String, String, crate::identity::Identity)> {
     let mut queue = queued_links().lock().unwrap();
     std::mem::take(&mut *queue)
 }
 
-pub fn push_queued(url: String, name: String) {
+/// Queue a link with the browser's identity for it. A hand-off without an
+/// identity is the same call with `Identity::default()`, which sends nothing
+/// extra — the old behaviour.
+pub fn push_queued_with(url: String, name: String, identity: crate::identity::Identity) {
     let mut queue = queued_links().lock().unwrap();
-    // Bounded: a page that fires a thousand hand-offs must not grow this
-    // without limit while the app is busy downloading something else.
+    // Bounded: a page that fires a thousand hand-offs must not grow this without
+    // limit while the app is busy downloading something else.
     if queue.len() < 200 {
-        queue.push((url, name));
+        queue.push((url, name, identity));
     }
+}
+
+pub fn push_queued(url: String, name: String) {
+    push_queued_with(url, name, crate::identity::Identity::default());
 }
 
 pub fn ticket_url(port: u16, token: &str) -> String {
@@ -594,6 +605,11 @@ async fn extension_api(
                 url: String,
                 #[serde(default)]
                 name: String,
+                /// The browser's cookie/referer/UA for this host. Optional: an
+                /// older extension, or the popup's own fallback, omits it and
+                /// gets the plain request it always got.
+                #[serde(default)]
+                identity: crate::identity::Identity,
             }
             let Ok(ask) = serde_json::from_slice::<Ask>(body) else {
                 return respond_cors(socket, 400, "application/json", br#"{"ok":false,"error":"expected {url}"}"#, cors).await;
@@ -606,7 +622,15 @@ async fn extension_api(
             } else {
                 crate::engine::sanitize(&ask.name)
             };
-            let queued = crate::engine::queue_from_extension(ask.url.clone(), name);
+            // A cookie for another host is worse than no cookie: it is a header
+            // the server did not ask for on a URL it does not belong to. The
+            // extension is trusted for content, not for scope.
+            let identity = if ask.identity.covers(&ask.url) {
+                ask.identity
+            } else {
+                crate::identity::Identity::default()
+            };
+            let queued = crate::engine::queue_from_extension_with(ask.url.clone(), name, identity);
             inbox.mark_taken(&ask.url);
             let (status, text) = json(200, serde_json::json!({ "ok": queued }));
             respond_cors(socket, status, "application/json", text.as_bytes(), cors).await

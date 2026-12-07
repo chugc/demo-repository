@@ -10,6 +10,10 @@ pub mod engine;
 // `hls.rs` for what is supported (plain, AES-free, live) and what is refused
 // (DRM) with a sentence instead of a broken file.
 pub mod hls;
+// identity: the browser's cookie/referer/UA for one host. This is why a
+// session-protected link downloads here at all — see `identity.rs` for the rule
+// that headers never follow a redirect to another host.
+pub mod identity;
 pub mod paths;
 pub mod state;
 // ytdl: a YouTube *watch page* is not a file either. This reads the player data

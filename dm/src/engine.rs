@@ -171,9 +171,13 @@ pub fn sanitize(name: &str) -> String {
 }
 
 /// Ask the server what it will give us.
-pub async fn probe(url: &str) -> Result<Probe, EngineError> {
+///
+/// `identity` is the browser's headers for this host, when the extension caught
+/// the link. Applying them is what makes a session-protected download work; see
+/// `identity.rs`. An empty identity is the old behaviour, exactly.
+pub async fn probe(url: &str, identity: &crate::identity::Identity) -> Result<Probe, EngineError> {
     let client = client();
-    let mut res = client.head(url).send().await?;
+    let mut res = identity.apply(client.head(url), url).send().await?;
     // Some CDNs answer HEAD with 405/403 but serve GET fine; fall back before
     // deciding the link is broken.
     if !res.status().is_success() {
@@ -181,9 +185,8 @@ pub async fn probe(url: &str) -> Result<Probe, EngineError> {
         // must be dropped *and drained*. A body left unread keeps the
         // connection checked out of the pool, and the next request on this host
         // then waits for it — which looks like a hang, not a slow server.
-        let mut probe_res = client
-            .get(url)
-            .header(reqwest::header::RANGE, "bytes=0-0")
+        let mut probe_res = identity
+            .apply(client.get(url).header(reqwest::header::RANGE, "bytes=0-0"), url)
             .send()
             .await?;
         // One byte was asked for; anything more is discarded.
@@ -349,6 +352,7 @@ async fn fetch_part(
     done: u64,
     counter: Arc<AtomicU64>,
     speed_limit: Arc<AtomicU64>,
+    identity: Arc<crate::identity::Identity>,
 ) -> Result<(), EngineError> {
     let mut cursor = start + done;
     let mut failures = 0u32;
@@ -359,9 +363,10 @@ async fn fetch_part(
         if control.paused.load(Ordering::Relaxed) {
             return Ok(());
         }
-        let res = client
-            .get(&url)
-            .header(reqwest::header::RANGE, format!("bytes={cursor}-{end}"))
+        // Each retry re-applies the identity: a resend is a new request and the
+        // server has to see the same cookie or it is a 403 on the second try.
+        let res = identity
+            .apply(client.get(&url).header(reqwest::header::RANGE, format!("bytes={cursor}-{end}")), &url)
             .send()
             .await;
         let res = match res {
@@ -447,7 +452,10 @@ async fn fetch_part(
 /// Fetch a URL that might be an HLS playlist and parse it. `None` means "this is
 /// an ordinary file, carry on"; an error means the playlist was fetched but is
 /// not usable, and the caller stops with a sentence.
-async fn fetch_playlist(url: &str) -> Result<Option<crate::hls::Playlist>, EngineError> {
+async fn fetch_playlist(
+    url: &str,
+    identity: &crate::identity::Identity,
+) -> Result<Option<crate::hls::Playlist>, EngineError> {
     // The cheap test first: only `.m3u8` (with or without a query) and the two
     // playlist MIME types. A GET on every download to see whether it is a
     // playlist would double the requests for every file.
@@ -458,9 +466,13 @@ async fn fetch_playlist(url: &str) -> Result<Option<crate::hls::Playlist>, Engin
     if !looks_like {
         return Ok(None);
     }
-    let res = client()
-        .get(url)
-        .header(reqwest::header::ACCEPT, "application/vnd.apple.mpegurl,application/x-mpegurl,*/*")
+    let res = identity
+        .apply(
+            client()
+                .get(url)
+                .header(reqwest::header::ACCEPT, "application/vnd.apple.mpegurl,application/x-mpegurl,*/*"),
+            url,
+        )
         .send()
         .await
         .map_err(EngineError::Net)?;
@@ -535,8 +547,25 @@ pub async fn run(
     emit: Emit,
     speed_limit: u64,
 ) -> Result<PathBuf, EngineError> {
+    // The task carries the browser's identity when the extension caught it; a
+    // task typed into the window carries none, and behaves exactly as before.
+    let identity = Arc::new(task.identity.clone());
+    run_with(task, folder, control, emit, speed_limit, identity).await
+}
+
+/// `run`, with an identity supplied by the caller rather than carried by the
+/// task — the window's own downloads pass the default, and tests pass whatever
+/// the fixture server is checking.
+pub async fn run_with(
+    task: Task,
+    folder: PathBuf,
+    control: Arc<Control>,
+    emit: Emit,
+    speed_limit: u64,
+    identity: Arc<crate::identity::Identity>,
+) -> Result<PathBuf, EngineError> {
     let id = task.id.clone();
-    let probe = match probe(&task.url).await {
+    let probe = match probe(&task.url, &identity).await {
         Ok(p) => p,
         Err(EngineError::Http(code)) => {
             emit(Event::Failed { id, error: friendly_http(code), resumable: false });
@@ -568,7 +597,7 @@ pub async fn run(
     // A playlist that is not a playlist (a login page served with an `.m3u8`
     // name) is a refusal with a sentence, and the window has to hear it — a task
     // that stops without an event would sit there looking busy.
-    let playlist = match fetch_playlist(&probe.final_url).await {
+    let playlist = match fetch_playlist(&probe.final_url, &identity).await {
         Ok(p) => p,
         Err(err) => {
             emit(Event::Failed { id: id.clone(), error: err.to_string(), resumable: false });
@@ -581,7 +610,7 @@ pub async fn run(
         // live stream. That is the only signal the format gives, so `live` is
         // decided here rather than inside the parser.
         playlist.live = !playlist.ended && !playlist.segments.is_empty();
-        return crate::hls::download(&id, &probe.final_url, &dest, playlist, 0, control, emit).await;
+        return crate::hls::download(&id, &probe.final_url, &dest, playlist, 0, control, emit, identity).await;
     }
 
     // No size or no ranges: one stream straight to the file. Slower, but honest
@@ -589,7 +618,7 @@ pub async fn run(
     if probe.size == 0 || !probe.ranges {
         let dest = unique_path(&folder, &name);
         let url = probe.final_url.clone();
-        return single_stream(&id, &url, &dest, probe, control, emit).await;
+        return single_stream(&id, &url, &dest, probe, control, emit, identity).await;
     }
 
     let total = probe.size;
@@ -715,8 +744,9 @@ pub async fn run(
         let control = control.clone();
         let limit = limit.clone();
         let counter = counters[index].clone();
+        let identity = identity.clone();
         workers.push(tokio::spawn(async move {
-            fetch_part(client(), url, file, control, start, end, done, counter, limit).await
+            fetch_part(client(), url, file, control, start, end, done, counter, limit, identity).await
         }));
     }
 
@@ -834,6 +864,7 @@ async fn single_stream(
     probe: Probe,
     control: Arc<Control>,
     emit: Emit,
+    identity: Arc<crate::identity::Identity>,
 ) -> Result<PathBuf, EngineError> {
     let part_path = part_path_for(dest);
     // Resume a single stream too, and honestly: if the server will serve a
@@ -853,7 +884,7 @@ async fn single_stream(
         path: dest.to_string_lossy().to_string(),
     });
 
-    let mut request = client().get(url);
+    let mut request = identity.apply(client().get(url), url);
     if have > 0 {
         request = request.header(reqwest::header::RANGE, format!("bytes={have}-"));
     }
@@ -968,17 +999,28 @@ pub async fn record(task: &Task) {
 /// the one place that knows what "a download" is, so the queue lives beside it
 /// rather than in the bridge that received it.
 pub fn queue_from_extension(url: String, name: String) -> bool {
+    queue_from_extension_with(url, name, crate::identity::Identity::default())
+}
+
+/// The same, with the browser's identity for the link. This is the path that
+/// makes a session-protected download work: the cookie the browser used is sent
+/// with the app's own request, and only to the host it belongs to.
+pub fn queue_from_extension_with(
+    url: String,
+    name: String,
+    identity: crate::identity::Identity,
+) -> bool {
     if url.trim().is_empty() {
         return false;
     }
-    crate::bridge::push_queued(url, name);
+    crate::bridge::push_queued_with(url, name, identity);
     true
 }
 
 /// Probe is also used by the UI's "detect" action, where a failure must read as
 /// a sentence rather than a debug string.
 pub async fn probe_for_ui(url: &str) -> Result<Probe, String> {
-    match probe(url).await {
+    match probe(url, &crate::identity::Identity::default()).await {
         Ok(p) => Ok(p),
         // A playlist has no Content-Length worth showing and is not a file the
         // window should offer to split into parts: the dialog shows "stream",

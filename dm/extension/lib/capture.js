@@ -243,6 +243,57 @@ export function classifyResponse(response) {
 }
 
 /** `video`, `audio`, `image`, `document`, `archive`, `program`, `font`, or `file`. */
+/**
+ * The headers a session lives in — the ones worth carrying from the browser to
+ * the app, and the only ones.
+ *
+ * A fixed list, not "everything the browser sent": `Content-Length`, `Range`,
+ * `Host`, `Connection` and `Sec-Fetch-*` describe *that* request, and replaying
+ * them describes a different one. The Rust side keeps the same list
+ * (`dm/src/identity.rs`); both enforce it so neither is the only guard.
+ */
+export const IDENTITY_HEADERS = ['cookie', 'referer', 'user-agent', 'origin', 'authorization', 'accept', 'accept-language'];
+
+/**
+ * Pick the forwarding headers out of a `requestHeaders` array.
+ *
+ * Order is preserved (the first `Cookie` wins — the browser does not send two)
+ * and an oversized value is dropped rather than truncated, because a truncated
+ * cookie is an invalid session that looks like a server bug.
+ */
+export function identityFrom(headers = []) {
+  const out = [];
+  for (const h of headers || []) {
+    const name = String(h?.name || '').toLowerCase();
+    if (!IDENTITY_HEADERS.includes(name)) continue;
+    const value = String(h?.value ?? h?.binaryValue ?? '');
+    if (!value || value.length > 8192) continue;
+    if (out.some(([n]) => n === name)) continue;
+    out.push([name, value]);
+  }
+  return out;
+}
+
+/**
+ * A caught link plus the browser's identity for its host — the body the app's
+ * bridge expects. `undefined` when nothing was captured, so the caller can send
+ * the old, smaller body and the app takes its old path.
+ */
+export function handoffBody(url, name, identities = {}) {
+  const body = { url, name };
+  let host = '';
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return body;
+  }
+  const hit = identities?.[host];
+  if (hit && Array.isArray(hit.headers) && hit.headers.length) {
+    body.identity = { host, headers: hit.headers };
+  }
+  return body;
+}
+
 export function kindOf(type = '', ext = '') {
   const t = String(type).toLowerCase();
   if (t.startsWith('video/')) return 'video';
@@ -292,6 +343,9 @@ if (typeof window !== 'undefined') {
     isStreamPlaylist,
     isChunkEndpoint,
     isWatchPage,
+    identityFrom,
+    handoffBody,
+    IDENTITY_HEADERS,
     kindOf,
     extensionOf,
     fileNameOf,
